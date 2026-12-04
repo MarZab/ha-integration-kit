@@ -516,6 +516,17 @@ def test_kit_status_shows_the_version_and_edited_template_files(
     assert "  custom_components/demo_thing/_kit/panel.py" in second.stdout
 
     kit.write_text(kit.read_text().removesuffix("# local edit\n"))
+    answers = out / ".copier-answers.yml"
+    released = answers.read_text()
+    for commit, expected in [
+        # kit:update -- --vcs-ref <commit> after the newest release: no plain kit:update (copier
+        # refuses it as a downgrade) until a newer one
+        ("v0.2.0.1-2-gabc1234", "newest     v0.2.0.1; this is 2 kit commits after v0.2.0.1"),
+        ("v0.1.0-1-gabc1234", "newest     v0.2.0.1: mise run kit:update"),
+    ]:
+        answers.write_text(released.replace("_commit: v0.1.0", f"_commit: {commit}"))
+        assert expected in status().stdout, commit
+    answers.write_text(released)
     (out / "tools" / "kit" / "scripts" / "own.py").write_text("")
     third = status()
     assert third.returncode == 1
