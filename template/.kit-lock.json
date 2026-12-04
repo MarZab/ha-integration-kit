@@ -11,6 +11,7 @@
     "custom_components/{domain}/_kit/llm.py": "e21ffd4a72d1c295",
     "custom_components/{domain}/_kit/panel.py": "630e7e6c8ecd1573",
     "custom_components/{domain}/_kit/renames.py": "06d62a9573a0c023",
+    "custom_components/{domain}/_kit/rows.py": "dd02fd688913d8e9",
     "custom_components/{domain}/_kit/services.py": "82a88859fc81f83e",
     "custom_components/{domain}/_kit/sqlite.py": "93a6165010eff46b",
     "custom_components/{domain}/_kit/websocket.py": "7d79f630f7e823da",
@@ -43,11 +44,12 @@
     "tests/kit/test_llm.py": "4244e03438e0cdb4",
     "tests/kit/test_panel.py": "687edd8fee872fb7",
     "tests/kit/test_renames.py": "64a11d280dcfbad1",
+    "tests/kit/test_rows.py": "f67dd541009e6d89",
     "tests/kit/test_services.py": "8ee4d078ef9aa825",
     "tests/kit/test_sqlite.py": "8aa025d1458bad2b",
     "tests/kit/test_websocket.py": "24251a4f65838c7e",
     "tools/kit/.ruff.toml": "0ee68a955ec47476",
-    "tools/kit/AGENTS.md": "6a7a58644aacf5b1",
+    "tools/kit/AGENTS.md": "fc94d50614e3cb8f",
     "tools/kit/check": "e30565614b06c876",
     "tools/kit/clean": "cc46e25af0ca7d5f",
     "tools/kit/compose.yaml": "395cd141a9cc70ee",
@@ -99,8 +101,10 @@
     "database": [
       "custom_components/{domain}/_kit/backup.py",
       "custom_components/{domain}/_kit/database.py",
+      "custom_components/{domain}/_kit/rows.py",
       "custom_components/{domain}/_kit/sqlite.py",
       "tests/kit/test_database.py",
+      "tests/kit/test_rows.py",
       "tests/kit/test_sqlite.py"
     ],
     "dev": [

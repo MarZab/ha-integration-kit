@@ -2,6 +2,10 @@
 
 ## 2026.12.0.1
 
+- **Tables and rows** (`database` feature): `_kit/rows.py` declares the tables once in Python;
+  the schema, the upgrades from every older version, the column lists and the conversion of rows
+  come from them, and `Q` builds WHERE clauses with their values as parameters.
+  `upgrade_differences` tests the upgrades.
 - `kit:status` says "kit" where it said "template".
 
 ## 2026.12.0
