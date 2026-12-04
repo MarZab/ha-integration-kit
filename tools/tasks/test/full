@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Generate a component, run its setup, check and hassfest"
+set -euo pipefail
+uv run pytest -m full -s "$@"

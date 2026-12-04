@@ -1,0 +1,146 @@
+/* "When to use it" boxes: !!! when "When to use it" */
+:root {
+  --md-admonition-icon--when: url('data:image/svg+xml;charset=utf-8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M11 2h2v2h5l3 3-3 3h-5v2h-2v-2H5V4h6V2m2 12h-2v8h2v-8M6 13h5v-1H6l-2 2 2 2h5v-1H6v-2z"/></svg>');
+}
+/* Plain, quiet: a thin rule on the left, a small grey heading, no icon or colours. */
+.md-typeset .admonition.when {
+  border: 0;
+  border-left: 2px solid var(--md-default-fg-color--lighter);
+  border-radius: 0;
+  box-shadow: none;
+  background: none;
+  padding: 0 0 0 1em;
+  font-size: inherit;
+}
+.md-typeset .when > .admonition-title {
+  background: none;
+  padding: 0;
+  margin: 0;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--md-default-fg-color--light);
+}
+.md-typeset .when > .admonition-title::before {
+  display: none;
+}
+.md-typeset .when p {
+  margin: 0.4em 0;
+}
+
+/* The Git-icon "Source" dropdown right after a heading's title (assets/source.js). */
+.md-typeset .kit-source {
+  display: inline-block;
+  vertical-align: middle;
+  position: relative;
+  margin: 0 0 0 0.4em;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  background: none;
+  overflow: visible;
+  font-size: 0.65rem;
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 1.6;
+}
+.md-typeset .kit-source > summary {
+  display: flex;
+  padding: 0.25em;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--md-default-fg-color--light);
+  font-weight: 400;
+  cursor: pointer;
+  list-style: none;
+}
+.md-typeset .kit-source > summary::-webkit-details-marker {
+  display: none;
+}
+.md-typeset .kit-source > summary::before,
+.md-typeset .kit-source > summary::after {
+  display: none;
+}
+.md-typeset .kit-source > summary:hover,
+.md-typeset .kit-source[open] > summary {
+  color: var(--md-accent-fg-color);
+}
+.md-typeset .kit-source > summary svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  fill: currentColor;
+}
+.md-typeset h1 .kit-source > summary svg {
+  width: 1.4rem;
+  height: 1.4rem;
+}
+.md-typeset .kit-source > ul {
+  position: absolute;
+  left: 0;
+  z-index: 3;
+  min-width: 16em;
+  margin: 0.4em 0 0;
+  padding: 0.5em 0.8em;
+  list-style: none;
+  white-space: nowrap;
+  background: var(--md-default-bg-color);
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: 0.3em;
+  box-shadow: var(--md-shadow-z2);
+}
+[dir] .md-typeset .kit-source li {
+  margin: 0.15em 0;
+  margin-left: 0;
+  padding: 0;
+}
+.md-typeset .kit-source li::before {
+  display: none;
+}
+.md-typeset .kit-source li.test:not(.test ~ .test)::before,
+.md-typeset .kit-source li.feature::before {
+  display: block;
+  position: static;
+  margin-top: 0.4em;
+  background: none;
+  -webkit-mask-image: none;
+  mask-image: none;
+  width: auto;
+  height: auto;
+  color: var(--md-default-fg-color--light);
+  font-size: 0.6rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.md-typeset .kit-source li.test:not(.test ~ .test)::before {
+  content: "Tests";
+}
+.md-typeset .kit-source li.feature::before {
+  content: "In kit.toml";
+}
+
+/* Screenshots side by side at one height (![...](a.png){ .shot style="--ratio: 1.58" } in one
+   paragraph, --ratio its width / height): each takes a share of the row as wide as it is. */
+.md-typeset p:has(> img.shot) {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+}
+.md-typeset img.shot {
+  flex: var(--ratio, 1) 1 0;
+  min-width: 0;
+  height: auto;
+  border-radius: 0.2rem;
+  box-shadow: var(--md-shadow-z1);
+}
+
+/* Tables use the page's full width. */
+.md-typeset__table {
+  display: block;
+  width: 100%;
+}
+.md-typeset__table table:not([class]) {
+  display: table;
+  width: 100%;
+}

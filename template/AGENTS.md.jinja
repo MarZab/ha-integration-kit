@@ -1,0 +1,38 @@
+# Agent instructions
+
+## What this project is
+
+**{{ name }}** (`{{ domain }}`): {{ description.rstrip('.') }}. A Home Assistant custom
+integration, distributed through HACS.
+
+The shipped product is `custom_components/{{ domain }}/`. Everything else is developer tooling.
+
+Read [tools/kit/AGENTS.md](tools/kit/AGENTS.md) first: it describes the tooling, the shared code and
+the files that come from ha-component-kit. This file holds what is particular to
+{{ name }}, and wins when the two disagree.
+
+## Home Assistant conventions
+
+Follow what core integrations do. When unsure, look at a current core integration of the same
+shape, the [developer docs](https://developers.home-assistant.io) and the
+[integration quality scale](https://developers.home-assistant.io/docs/core/integration-quality-scale/);
+keep `custom_components/{{ domain }}/quality_scale.yaml` current.
+
+- **Manifest**: `domain` and `name` first, then keys alphabetical. Keep `requirements` minimal.
+- **Config entries**: a typed `ConfigEntry` alias; state on `entry.runtime_data`.
+- **Errors**: user-facing errors carry a translation key; every text is in
+  `translations/en.json`.
+- **I/O**: nothing blocking in the event loop; file and network work runs in the executor or is
+  async.
+- **Logging**: `_LOGGER = logging.getLogger(__name__)`, no f-strings in log calls.
+
+## Hard rules
+
+1. **Version**: `manifest.json` is the single source; release tags `vX.Y.Z` match it. Only
+   `mise run release` changes it.
+
+## Ask the human before
+
+- Adding a runtime requirement to `manifest.json`.
+- Changing an action's name, fields or response, the storage format, or a URL others use.
+- Removing a feature or an option.

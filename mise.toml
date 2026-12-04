@@ -1,0 +1,13 @@
+# ha-component-kit's own tooling. Components made from it have their own mise.toml.
+#   mise run setup | test | test:full | lock | lint
+
+[tools]
+python = "3.14"
+uv = "0.13.6"
+
+[env]
+# Our own .venv, also when checked out inside another mise project that points uv elsewhere.
+UV_PROJECT_ENVIRONMENT = "{{config_root}}/.venv"
+
+[task_config]
+includes = ["tools/tasks"]

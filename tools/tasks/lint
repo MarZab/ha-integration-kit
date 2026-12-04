@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="ruff on the tooling, and on a component rendered from it"
+set -euo pipefail
+uv run ruff check tools tests
+uv run python tools/lint_template.py

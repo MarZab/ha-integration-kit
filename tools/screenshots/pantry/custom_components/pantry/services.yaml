@@ -1,0 +1,8 @@
+count:
+  fields:
+    shelf:
+      required: true
+      example: jams
+      selector:
+        select:
+          options: [jams, spices, pickles]

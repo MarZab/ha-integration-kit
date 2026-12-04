@@ -1,0 +1,53 @@
+---
+title: Start a component
+---
+
+# Start a component
+
+A new component starts with the same layout, the same tasks and the same checks as every other
+component.
+
+You need [mise](https://mise.jdx.dev/) (it installs Python, uv and, with a panel, node at the
+versions the kit pins) and git. Docker, for the dev Home Assistant.
+
+## A new integration
+
+```bash
+uvx copier==9.19.1 copy gh:MarZab/ha-component-kit ha-<name>
+cd ha-<name>
+git init && git add -A && git commit -m "From ha-component-kit"
+mise install && mise run setup && mise run check
+```
+
+copier asks for the domain, the name, the GitHub repository, the Home Assistant versions, whether
+there is a sidebar panel, and the [features](features.md). Pick only what you know you need;
+adding a feature later is one line and an update.
+
+What you get is a small integration that already works: a config flow, diagnostics, system
+health and, with a panel, a page and the WebSocket command it calls. It passes `mise run check`
+as it is. `mise run dev:up` and `mise run dev:install` show it in a Home Assistant of its own:
+
+![The new integration in its dev Home Assistant](assets/integration.png)
+
+## Updating
+
+The kit keeps improving: a fix in ha-component-kit reaches every component with an update.
+Its versions follow Home Assistant: `2026.12.0` is the kit for Home Assistant 2026.12.0 (the
+version new components start on), and `2026.12.0.1` a kit change before the next Home
+Assistant release.
+
+```bash
+mise run kit:status     # the kit version, the newest release, edited kit files
+mise run kit:update     # the newest release (needs a clean working tree)
+mise run kit:update -- --vcs-ref main   # the kit's main branch, or any tag
+```
+
+The update merges the kit's changes into a clean tree; conflicts are left as markers (or
+`.rej` files). It adds the features `kit.toml` asks for, and warns about kit files the component
+does not use. Commit the result after `mise run check`.
+
+<!-- agents -->
+- Never edit `.copier-answers.yml` by hand; `mise run kit:update` changes it.
+- A change the kit needs goes into the ha-component-kit repository, then `mise run kit:update`
+  here; never patch kit files in the component.
+<!-- /agents -->

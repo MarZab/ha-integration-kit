@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.cache/
+
+# Frontend: dependencies, and the built panel (mise run frontend:build)
+node_modules/
+/custom_components/*/frontend/
+
+# Docker dev stack
+.dev/ha-config/
+.dev/screenshots/
+
+# Local
+.env
+.idea/
+.vscode/
+.DS_Store

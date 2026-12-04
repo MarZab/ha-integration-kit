@@ -1,0 +1,73 @@
+{%- set cls = domain | replace('_', ' ') | title | replace(' ', '') -%}
+"""{{ name }}: {{ description }}"""
+
+from __future__ import annotations
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+{%- if panel %}
+from homeassistant.exceptions import ConfigEntryError
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.typing import ConfigType
+
+from . import websocket
+from ._kit.panel import (
+    FrontendMissing,
+    Panel,
+    async_register_panel,
+    async_remove_panel,
+    async_serve_frontend,
+)
+from .const import DOMAIN, TITLE
+{%- endif %}
+
+type {{ cls }}ConfigEntry = ConfigEntry[None]
+{%- if panel %}
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+PANEL = Panel(
+    domain=DOMAIN,
+    element="{{ domain | replace('_', '-') }}-panel",
+    title=TITLE,
+    icon="mdi:puzzle",
+)
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    websocket.async_register_commands(hass)
+    return True
+{%- endif %}
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: {{ cls }}ConfigEntry,
+) -> bool:
+{%- if panel %}
+    try:
+        version = await async_serve_frontend(hass, PANEL)
+    except FrontendMissing as err:
+        raise ConfigEntryError(
+            translation_domain=DOMAIN,
+            translation_key="frontend_missing",
+            translation_placeholders=err.translation_placeholders,
+        ) from err
+    await async_register_panel(hass, PANEL, version)
+{%- endif %}
+    return True
+
+
+async def async_unload_entry(
+    hass: HomeAssistant,
+    entry: {{ cls }}ConfigEntry,
+) -> bool:
+    return True
+{%- if panel %}
+
+
+async def async_remove_entry(
+    hass: HomeAssistant,
+    entry: {{ cls }}ConfigEntry,
+) -> None:
+    async_remove_panel(hass, PANEL)
+{%- endif %}

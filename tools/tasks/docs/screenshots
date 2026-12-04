@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Retake the docs' screenshots (Docker; --keep, names)"
+set -euo pipefail
+uv run python tools/screenshots/take.py "$@"

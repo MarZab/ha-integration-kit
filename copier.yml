@@ -1,0 +1,182 @@
+# Home Assistant custom integration template.
+#
+#   new component:      uvx copier==9.19.1 copy gh:MarZab/ha-component-kit ha-<name>
+#   template update:    mise run kit:update   (in the component)
+#
+# Two kinds of files are generated:
+# - component-owned starters (_skip_if_exists): written once, then the component's own;
+# - template-owned files (tools/kit/, the _kit folders, mise.toml, pyproject.toml, CI...): copier
+#   update rewrites them. Do not edit them in a component; change the template instead.
+
+_exclude:
+  # without the starter (an existing integration adopts the template): none of the starter
+  # integration's files. AGENTS.md, CLAUDE.md, CHANGELOG.md, quality_scale.yaml and brand/ are still
+  # written when the integration has none (copier never overwrites them).
+  - "{% if not starter %}custom_components/*/__init__.py*{% endif %}"
+  - "{% if not starter %}custom_components/*/const.py*{% endif %}"
+  - "{% if not starter %}custom_components/*/config_flow.py*{% endif %}"
+  - "{% if not starter %}custom_components/*/manifest.json*{% endif %}"
+  - "{% if not starter %}custom_components/*/strings.json*{% endif %}"
+  - "{% if not starter %}custom_components/*/translations{% endif %}"
+  - "{% if not starter %}custom_components/*/*websocket.py*{% endif %}"
+  - "{% if not starter %}custom_components/*/diagnostics.py*{% endif %}"
+  - "{% if not starter %}custom_components/*/system_health.py*{% endif %}"
+  - "{% if not starter %}tests/__init__.py{% endif %}"
+  - "{% if not starter %}tests/conftest.py{% endif %}"
+  - "{% if not starter %}tests/test_*{% endif %}"
+  - "{% if not starter %}tests/*test_panel.py*{% endif %}"
+  - "{% if not starter %}*frontend*/src/*-panel.ts*{% endif %}"
+  - "{% if not starter %}*frontend*/test/*-panel.test.ts*{% endif %}"
+  - "{% if not starter %}/README.md*{% endif %}"
+  - "{% if not starter %}/LICENSE*{% endif %}"
+  - "{% if not starter %}/hacs.json*{% endif %}"
+  - ".ruff_cache"
+  - ".mypy_cache"
+  - ".pytest_cache"
+  - "__pycache__"
+  - ".venv"
+
+_min_copier_version: "9.19.1"
+_subdirectory: template
+_answers_file: .copier-answers.yml
+_envops:
+  keep_trailing_newline: true
+
+domain:
+  type: str
+  help: Integration domain (lowercase letters, digits, underscores)
+  validator: >-
+    {% if not (domain | regex_search('^[a-z][a-z0-9_]*$')) %}lowercase letters, digits and underscores, starting with a letter{% endif %}
+
+name:
+  type: str
+  help: Integration name, as shown in Home Assistant
+  default: "{{ domain | replace('_', ' ') | title }}"
+
+description:
+  type: str
+  help: One sentence about the integration
+  default: "{{ name }} for Home Assistant"
+
+github_repo:
+  type: str
+  help: GitHub repository (owner/name)
+  default: "MarZab/ha-{{ domain | replace('_', '-') }}"
+
+codeowner:
+  type: str
+  help: GitHub user named in manifest.json codeowners
+  default: "{{ github_repo.split('/')[0] }}"
+
+integration_type:
+  type: str
+  help: manifest.json integration_type
+  default: service
+  choices: [device, entity, hardware, helper, hub, service, system, virtual]
+
+iot_class:
+  type: str
+  help: manifest.json iot_class
+  default: local_push
+  choices: [assumed_state, calculated, cloud_polling, cloud_push, local_polling, local_push]
+
+min_ha_version:
+  type: str
+  help: Oldest Home Assistant the integration supports (hacs.json)
+  default: "2026.12.0"
+
+ha_version:
+  type: str
+  help: >-
+    Home Assistant the tests run on (pytest-homeassistant of the same version pins it; the dev
+    HA runs it too). A release at or after min_ha_version.
+  default: "2026.12.0"
+
+starter:
+  type: bool
+  help: >-
+    Write the starter integration (a new component)? No when adopting an existing integration:
+    only the tooling and the shared code are written, the integration's own files are left alone.
+  default: true
+
+panel:
+  type: bool
+  help: >-
+    A sidebar panel? Adds a Lit + TypeScript panel built with Vite (frontend/, node via mise,
+    frontend:build|test|type; built files are not committed, releases ship a zip), the panel kit
+    (_kit/panel.py, frontend/src/kit/), a starter panel and websocket command,
+    dev:panel (Playwright, on demand), the frontend, http, panel_custom and websocket_api
+    dependencies, and home-assistant-frontend (~270 MB) to the test dependencies.
+  default: false
+
+features:
+  type: str
+  multiselect: true
+  help: >-
+    The kit's parts this component uses (more later: kit.toml, then mise run kit:update). database: SQLite store, schema upgrades, backup hold;
+    grants: who may do what with its things, the grant editor; assist: Assist tools; entities:
+    entities refreshed from its database, following entity renames; dev: the Docker dev Home Assistant
+    (install, dev:*, devha); next_ha: the weekly tests on the next Home Assistant.
+  choices: [database, grants, assist, entities, dev, next_ha]
+  default: [database, grants, assist, entities, dev, next_ha]
+
+# One switch per feature for the file names ({% if database %}...): computed, not asked or saved.
+database: {type: bool, default: "{{ 'database' in features }}", when: false}
+grants: {type: bool, default: "{{ 'grants' in features }}", when: false}
+assist: {type: bool, default: "{{ 'assist' in features }}", when: false}
+entities: {type: bool, default: "{{ 'entities' in features }}", when: false}
+dev: {type: bool, default: "{{ 'dev' in features }}", when: false}
+next_ha: {type: bool, default: "{{ 'next_ha' in features }}", when: false}
+
+frontend_version:
+  type: str
+  when: "{{ panel }}"
+  help: >-
+    home-assistant-frontend that ha_version's frontend integration requires (the panel tests load
+    it); keep the default. `mise run kit:ha -- <version>` sets both, a kit test checks them.
+  default: "20261125.4"
+
+_skip_if_exists:
+  - "kit.toml"
+  - "custom_components/{{ domain }}/__init__.py"
+  - "custom_components/{{ domain }}/const.py"
+  - "custom_components/{{ domain }}/config_flow.py"
+  - "custom_components/{{ domain }}/manifest.json"
+  - "custom_components/{{ domain }}/strings.json"
+  - "custom_components/{{ domain }}/translations/en.json"
+  - "custom_components/{{ domain }}/quality_scale.yaml"
+  - "custom_components/{{ domain }}/diagnostics.py"
+  - "custom_components/{{ domain }}/system_health.py"
+  - "custom_components/{{ domain }}/brand/icon.png"
+  - "custom_components/{{ domain }}/brand/icon@2x.png"
+  - "tests/__init__.py"
+  - "tests/conftest.py"
+  - "tests/test_config_flow.py"
+  - "tests/test_init.py"
+  - "tests/test_panel.py"
+  - "tests/test_diagnostics.py"
+  - "tests/test_system_health.py"
+  - "custom_components/{{ domain }}/websocket.py"
+  - "frontend/src/{{ domain | replace('_', '-') }}-panel.ts"
+  - "frontend/test/{{ domain | replace('_', '-') }}-panel.test.ts"
+  # anchored at the root: unanchored, "AGENTS.md" would also keep tools/kit/AGENTS.md from updates
+  - /tools/README.md
+  - /ruff.toml
+  - /README.md
+  - /AGENTS.md
+  - /CLAUDE.md
+  - /CHANGELOG.md
+  - /LICENSE
+  - /hacs.json
+
+_message_after_copy: |
+  Created {{ name }} ({{ domain }}). Next, in {{ _copier_conf.dst_path }}:
+    git init -b main && mise trust && mise install
+    mise run setup        # dependencies, writes uv.lock (commit it)
+    mise run check        # lint, types, tests
+    mise run dev:up       # Home Assistant on http://localhost:8123
+    mise run install      # load the integration there and add it
+
+_message_after_update: |
+  Template updated. Review the diff (and any conflict markers), then:
+    mise run setup && mise run check

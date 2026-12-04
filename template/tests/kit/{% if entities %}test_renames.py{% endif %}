@@ -1,0 +1,92 @@
+"""Tests of the renames kit (_kit/renames.py), from ha-component-kit.
+
+Do not edit: `mise run kit:update` replaces this folder.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import importlib
+from types import ModuleType
+
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
+from pytest_homeassistant.common import MockConfigEntry
+
+from .plugin import component_domain
+
+
+def _kit() -> ModuleType:
+    return importlib.import_module(f"custom_components.{component_domain()}._kit.renames")
+
+
+async def test_renames_of_watched_domains_reach_the_action(hass: HomeAssistant) -> None:
+    kit = _kit()
+    entry = MockConfigEntry(domain="kit_test")
+    entry.add_to_hass(hass)
+    entry.mock_state(hass, ConfigEntryState.LOADED)
+    registry = er.async_get(hass)
+    person = registry.async_get_or_create("person", "person", "ana", suggested_object_id="ana")
+    light = registry.async_get_or_create("light", "demo", "lamp", suggested_object_id="lamp")
+    seen: list[tuple[str, str]] = []
+
+    async def renamed(old: str, new: str) -> None:
+        seen.append((old, new))
+
+    unsub = kit.async_track_renames(hass, entry, ["person"], renamed)
+    registry.async_update_entity(person.entity_id, new_entity_id="person.anna")
+    registry.async_update_entity(light.entity_id, new_entity_id="light.lamp_2")
+    registry.async_update_entity("person.anna", name="Anna")  # not a rename
+    await asyncio.sleep(0)
+    assert seen == []  # until the person has a state under the new id
+    hass.states.async_set("person.anna", "home")
+    await hass.async_block_till_done()
+    assert seen == [("person.ana", "person.anna")]
+
+    unsub()
+    registry.async_update_entity("person.anna", new_entity_id="person.ana")
+    await hass.async_block_till_done()
+    assert len(seen) == 1
+
+
+async def test_a_rename_without_a_state_goes_ahead_after_the_wait(hass: HomeAssistant) -> None:
+    kit = _kit()
+    entry = MockConfigEntry(domain="kit_test")
+    entry.add_to_hass(hass)
+    entry.mock_state(hass, ConfigEntryState.LOADED)
+    registry = er.async_get(hass)
+    person = registry.async_get_or_create("person", "person", "bor", suggested_object_id="bor")
+    seen: list[tuple[str, str]] = []
+
+    async def renamed(old: str, new: str) -> None:
+        seen.append((old, new))
+
+    kit.async_track_renames(hass, entry, ["person"], renamed, wait=0.01)
+    registry.async_update_entity(person.entity_id, new_entity_id="person.boris")
+    await hass.async_block_till_done()
+    assert seen == [("person.bor", "person.boris")]
+
+
+async def test_unique_ids_follow_the_renamed_id(hass: HomeAssistant) -> None:
+    kit = _kit()
+    entry = MockConfigEntry(domain="kit_test")
+    entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+    own = registry.async_get_or_create(
+        "todo",
+        "kit_test",
+        f"{entry.entry_id}_todo_person.ana",
+        config_entry=entry,
+        suggested_object_id="kit_ana",
+    )
+    other = registry.async_get_or_create(
+        "todo",
+        "kit_test",
+        f"{entry.entry_id}_todo_person.anabel",
+        config_entry=entry,
+        suggested_object_id="kit_anabel",
+    )
+    assert kit.async_rename_unique_ids(hass, entry, "person.ana", "person.anna") == [own.entity_id]
+    assert registry.async_get(own.entity_id).unique_id == f"{entry.entry_id}_todo_person.anna"
+    assert registry.async_get(other.entity_id).unique_id.endswith("person.anabel")

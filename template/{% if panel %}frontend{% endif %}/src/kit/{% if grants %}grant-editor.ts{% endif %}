@@ -1,0 +1,348 @@
+// The grant editor (from ha-component-kit; do not edit, `mise run kit:update` replaces
+// frontend/src/kit/): who may do what with one of the integration's things, through _kit/access.py's
+// `<domain>/access/grants` and `<domain>/access/set`. Put it in the panel where that thing is set up:
+//
+//   html`${GrantEditor({ hass: this.hass, domain: "pantry", resource: `shelf:${id}`,
+//          levels: { read: t("see_jars"), control: t("take_jars"), edit: t("manage_shelf") },
+//          onChange: () => this.reload() })}`
+//
+// Only admins and whoever has edit on the thing get its grants (others see Home Assistant's
+// refusal). People are person entities, voice satellites assist_satellite entities' devices.
+
+import { css, html, LitElement, nothing, type PropertyValues, type TemplateResult } from "lit";
+import { html as tagged, unsafeStatic } from "lit/static-html.js";
+
+import type { SelectOption } from "./controls.js";
+import { language } from "./dates.js";
+import { translator } from "./i18n.js";
+import { errorText } from "./kit-panel.js";
+import { defineKit } from "./tags.js";
+import type { HomeAssistant } from "./types.js";
+import { Button, Select } from "./ui.js";
+
+export interface GrantRow {
+  who: string;
+  level: string;
+}
+
+export const LEVELS = ["read", "control", "edit"] as const;
+
+const TEXTS = {
+  en: {
+    who: "Who",
+    level: "May",
+    everyone: "Everyone logged in",
+    automations: "Automations and scripts",
+    satellite: "Voice satellite: {name}",
+    unknown: "Unknown ({who})",
+    read: "Read",
+    control: "Use",
+    edit: "Manage",
+    add: "Add",
+    remove: "Remove",
+    retry: "Try again",
+    save: "Save",
+    saved: "Saved",
+    none: "Nobody has access yet.",
+    everyone_warning: "Everyone logged in to Home Assistant gets this, including new users.",
+  },
+  sl: {
+    who: "Kdo",
+    level: "Sme",
+    everyone: "Vsi prijavljeni",
+    automations: "Avtomatizacije in skripte",
+    satellite: "Glasovni satelit: {name}",
+    unknown: "Neznano ({who})",
+    read: "Brati",
+    control: "Uporabljati",
+    edit: "Upravljati",
+    add: "Dodaj",
+    remove: "Odstrani",
+    retry: "Poskusi znova",
+    save: "Shrani",
+    saved: "Shranjeno",
+    none: "Dostopa še nima nihče.",
+    everyone_warning: "To dobi vsak, ki se prijavi v Home Assistant, tudi novi uporabniki.",
+  },
+};
+
+export class KitGrantEditor extends LitElement {
+  static properties = {
+    hass: { attribute: false },
+    domain: { type: String },
+    resource: { type: String },
+    levels: { attribute: false },
+    grants: { state: true },
+    error: { state: true },
+    dirty: { state: true },
+    status: { state: true },
+  };
+
+  declare hass?: HomeAssistant;
+  declare domain: string;
+  declare resource: string;
+  /** The integration's names for the levels (read, control, edit); the kit's otherwise. */
+  declare levels?: Partial<Record<(typeof LEVELS)[number], string>>;
+  declare grants?: GrantRow[];
+  declare error: string;
+  declare dirty: boolean;
+  declare status: string;
+
+  constructor() {
+    super();
+    this.domain = "";
+    this.resource = "";
+    this.error = "";
+    this.dirty = false;
+    this.status = "";
+  }
+
+  static styles = [
+    css`
+      :host {
+        display: block;
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+        margin: 6px 0;
+      }
+      .level {
+        flex: 1 1 10em;
+        max-width: 16em;
+      }
+      .who {
+        flex: 3 1 14em;
+        min-width: 0;
+      }
+      .muted {
+        color: var(--secondary-text-color);
+      }
+      .warning {
+        color: var(--warning-color);
+      }
+      .sr {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      .error {
+        color: var(--error-color);
+      }
+      .actions {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        margin-top: 12px;
+      }
+      /* phones: each grant wraps onto two lines, so set them apart */
+      @media (max-width: 600px) {
+        .row.grant {
+          margin: 0;
+          padding: 12px 0;
+          border-bottom: 1px solid var(--divider-color);
+        }
+      }
+    `,
+  ];
+
+  private get t() {
+    return translator(TEXTS, language(this.hass));
+  }
+
+  protected willUpdate(changed: PropertyValues<this>): void {
+    if ((changed.has("resource") || changed.has("hass")) && this.hass && this.resource) {
+      if (changed.has("resource") || this.grants === undefined) void this.load();
+    }
+  }
+
+  async load(): Promise<void> {
+    if (!this.hass) return;
+    const resource = this.resource;
+    try {
+      const result = await this.hass.callWS<{ grants: GrantRow[] }>({
+        type: `${this.domain}/access/grants`,
+        resource,
+      });
+      if (resource !== this.resource) return;
+      this.grants = result.grants;
+      this.dirty = false;
+      this.error = "";
+    } catch (err) {
+      if (resource !== this.resource) return;
+      // Not an empty list: saving one would replace the grants that are there.
+      this.grants = undefined;
+      this.error = errorText(err);
+    }
+  }
+
+  /** Every `who` the editor offers, with its label: everyone, automations, people, satellites. */
+  subjects(): [string, string][] {
+    const t = this.t;
+    const states = this.hass?.states ?? {};
+    const name = (id: string) => String(states[id]?.attributes.friendly_name ?? id);
+    const people = Object.keys(states)
+      .filter((id) => id.startsWith("person."))
+      .map((id): [string, string] => [id, name(id)]);
+    const satellites = Object.keys(states)
+      .filter((id) => id.startsWith("assist_satellite."))
+      .map((id) => [this.hass?.entities?.[id]?.device_id, name(id)] as const)
+      .filter((pair): pair is readonly [string, string] => Boolean(pair[0]))
+      .map(([device, label]): [string, string] => [`device:${device}`, t("satellite", { name: label })]);
+    const byLabel = (a: [string, string], b: [string, string]) => a[1].localeCompare(b[1]);
+    return [
+      ["everyone", t("everyone")],
+      ["automations", t("automations")],
+      ...people.sort(byLabel),
+      ...satellites.sort(byLabel),
+    ];
+  }
+
+  private label(who: string, subjects: [string, string][]): string {
+    return subjects.find(([id]) => id === who)?.[1] ?? this.t("unknown", { who });
+  }
+
+  /** The people a row can switch to: its own, and those without a row yet. */
+  private whoOptions(
+    who: string,
+    subjects: [string, string][],
+    taken: Set<string>,
+  ): SelectOption[] {
+    const own = subjects.some(([id]) => id === who)
+      ? []
+      : [{ value: who, label: this.label(who, subjects) }];
+    const free = subjects
+      .filter(([id]) => id === who || !taken.has(id))
+      .map(([value, label]) => ({ value, label }));
+    return [...own, ...free];
+  }
+
+  private levelName(level: string): string {
+    return this.levels?.[level as (typeof LEVELS)[number]] ?? this.t(level as "read");
+  }
+
+  private changeRow(index: number, patch: Partial<GrantRow>): void {
+    this.grants = (this.grants ?? []).map((row, i) => (i === index ? { ...row, ...patch } : row));
+    this.dirty = true;
+    this.status = "";
+  }
+
+  private removeRow(index: number): void {
+    this.grants = (this.grants ?? []).filter((_, i) => i !== index);
+    this.dirty = true;
+    this.status = "";
+  }
+
+  private addRow(): void {
+    const taken = new Set((this.grants ?? []).map((row) => row.who));
+    const free = this.subjects().find(([id]) => !taken.has(id));
+    if (!free) return;
+    this.grants = [...(this.grants ?? []), { who: free[0], level: "read" }];
+    this.dirty = true;
+    this.status = "";
+  }
+
+  async save(): Promise<void> {
+    if (!this.hass || !this.grants) return;
+    try {
+      await this.hass.callWS({
+        type: `${this.domain}/access/set`,
+        resource: this.resource,
+        grants: this.grants,
+      });
+      this.dirty = false;
+      this.error = "";
+      this.status = this.t("saved");
+      this.dispatchEvent(new CustomEvent("grants-changed", { bubbles: true, composed: true }));
+    } catch (err) {
+      this.error = errorText(err);
+    }
+  }
+
+  render() {
+    const t = this.t;
+    if (this.grants === undefined) {
+      return this.error
+        ? html`<p class="error" role="alert">${this.error}</p>
+            ${Button({ onClick: () => void this.load() }, t("retry"))}`
+        : nothing;
+    }
+    const subjects = this.subjects();
+    const taken = new Set(this.grants.map((row) => row.who));
+    return html`
+      ${customElements.get("ha-select")
+        ? nothing
+        : html`<div class="row muted">
+            <span class="who">${t("who")}</span><span class="level">${t("level")}</span>
+          </div>`}
+      ${this.grants.length ? nothing : html`<p class="muted">${t("none")}</p>`}
+      ${this.grants.map(
+        (row, index) => html`
+          <div class="row grant">
+            ${Select({
+              class: "who",
+              label: t("who"),
+              value: row.who,
+              options: this.whoOptions(row.who, subjects, taken),
+              onChange: (who) => this.changeRow(index, { who }),
+            })}
+            ${Select({
+              class: "level",
+              label: t("level"),
+              value: row.level,
+              options: LEVELS.map((level) => ({ value: level, label: this.levelName(level) })),
+              onChange: (level) => this.changeRow(index, { level }),
+            })}
+            ${Button(
+              { class: "remove", variant: "danger", onClick: () => this.removeRow(index) },
+              t("remove"),
+              html`<span class="sr">: ${this.label(row.who, subjects)}</span>`,
+            )}
+          </div>
+        `,
+      )}
+      ${taken.has("everyone")
+        ? html`<p class="warning" role="note">${t("everyone_warning")}</p>`
+        : nothing}
+      ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
+      <div class="actions">
+        ${Button({ class: "add", onClick: () => this.addRow() }, t("add"))}
+        ${Button(
+          { class: "save", variant: "primary", disabled: !this.dirty, onClick: () => void this.save() },
+          t("save"),
+        )}
+        <span class="muted" role="status">${this.status}</span>
+      </div>
+    `;
+  }
+}
+
+const TAG = unsafeStatic(defineKit("grant-editor", KitGrantEditor));
+
+export interface GrantEditorProps {
+  hass: HomeAssistant | undefined;
+  domain: string;
+  /** The thing: "kind:id". */
+  resource: string;
+  /** What each level means for this thing, in the user's language. */
+  levels?: Partial<Record<(typeof LEVELS)[number], string>>;
+  /** The grants were saved. */
+  onChange?: () => void;
+}
+
+/** The grant editor for one thing (shown to admins and whoever may edit it). */
+export function GrantEditor(props: GrantEditorProps): TemplateResult {
+  return tagged`<${TAG}
+    class="kit-grant-editor"
+    .hass=${props.hass}
+    .domain=${props.domain}
+    .resource=${props.resource}
+    .levels=${props.levels}
+    @grants-changed=${() => props.onChange?.()}
+  ></${TAG}>`;
+}

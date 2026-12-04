@@ -1,0 +1,79 @@
+"""Entities that work out their state from the integration's own store, refreshed after changes.
+
+Changes often come in bursts (one edit writes several rows): the refresh runs at once and then at
+most once per cooldown. Removal (an unload, a reload) waits for a refresh still running, before
+the entry's unload closes the store. For data polled from a device or a service, use Home
+Assistant's DataUpdateCoordinator instead.
+
+    class MySensor(RefreshingEntity, SensorEntity):
+        @callback
+        def _async_listen(self):                         # before the first refresh
+            self.async_on_remove(store.async_add_listener(self.async_schedule_refresh))
+
+        async def _async_refresh(self):
+            self._attr_native_value = await store.async_count()
+            self.async_write_ha_state()
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+import logging
+
+from homeassistant.core import callback
+from homeassistant.helpers.debounce import Debouncer
+from homeassistant.helpers.entity import Entity
+from homeassistant.helpers.event import async_track_time_interval
+
+_LOGGER = logging.getLogger(__name__)
+
+
+class RefreshingEntity(Entity):
+    _attr_should_poll = False
+    refresh_cooldown: float = 1.0
+    """Seconds between refreshes in a burst of changes."""
+    refresh_interval: timedelta | None = None
+    """Also refresh on this interval (e.g. for a state that depends on the time)."""
+
+    async def _async_refresh(self) -> None:
+        """Work out the state and write it (async_write_ha_state)."""
+        raise NotImplementedError
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self._refresh_debouncer = Debouncer(
+            self.hass,
+            _LOGGER,
+            cooldown=self.refresh_cooldown,
+            immediate=True,
+            function=self._async_refresh,
+        )
+        self.async_on_remove(self._refresh_debouncer.async_shutdown)
+        if self.refresh_interval:
+            self.async_on_remove(
+                async_track_time_interval(self.hass, self._async_interval, self.refresh_interval)
+            )
+        self._async_listen()
+        # The first refresh goes through the debouncer too, so a change while it runs waits for
+        # it rather than running beside it (an older result written last).
+        await self._refresh_debouncer.async_call()
+
+    @callback
+    def _async_listen(self) -> None:
+        """Subscribe to the changes that call for a refresh (with async_schedule_refresh); runs
+        before the first refresh, so no change in between is missed."""
+
+    @callback
+    def async_schedule_refresh(self) -> None:
+        """Refresh soon (a store listener): at once, or after the cooldown."""
+        self._refresh_debouncer.async_schedule_call()
+
+    @callback
+    def _async_interval(self, _now: datetime) -> None:
+        self.async_schedule_refresh()
+
+    async def async_will_remove_from_hass(self) -> None:
+        # The debouncer is shut down by now (async_on_remove): wait for a refresh still running.
+        async with self._refresh_debouncer.async_lock():
+            pass
+        await super().async_will_remove_from_hass()

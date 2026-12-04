@@ -1,0 +1,15 @@
+import { afterEach, expect, it } from "vitest";
+
+import "../src/{{ domain | replace('_', '-') }}-panel.js";
+import type { {{ domain | replace('_', ' ') | title | replace(' ', '') }}Panel } from "../src/{{ domain | replace('_', '-') }}-panel.js";
+import { fakeHass, mount, settle } from "./kit/fake-hass.js";
+
+afterEach(() => document.body.replaceChildren());
+
+it("shows how many config entries are loaded", async () => {
+  const hass = fakeHass({ "{{ domain }}/info": () => ({ loaded: 1 }) });
+  const el = await mount<{{ domain | replace('_', ' ') | title | replace(' ', '') }}Panel>("{{ domain | replace('_', '-') }}-panel", { hass });
+  await settle(el);
+  expect(el.shadowRoot!.getElementById("loaded")!.textContent).toBe("1");
+  expect(hass.calls).toEqual([{ type: "{{ domain }}/info" }]);
+});

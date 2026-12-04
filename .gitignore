@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+site/
+tools/docs-tasks/
+tools/docs-links.md

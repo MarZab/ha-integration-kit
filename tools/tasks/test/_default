@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Fast tests: lock, rendering, update (extra args to pytest)"
+set -euo pipefail
+uv run pytest "$@"

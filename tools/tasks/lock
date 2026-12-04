@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Rewrite template/.kit-lock.json after changing kit files"
+set -euo pipefail
+uv run python tools/kit_lock.py "$@"

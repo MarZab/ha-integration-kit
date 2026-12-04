@@ -1,0 +1,71 @@
+"""Tests of the refreshing-entity kit, from ha-component-kit.
+
+Do not edit: `mise run kit:update` replaces this folder.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import importlib
+import logging
+import threading
+from types import ModuleType
+from typing import Any
+
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity_component import EntityComponent
+
+from .plugin import component_domain
+
+
+def _kit(name: str) -> ModuleType:
+    return importlib.import_module(f"custom_components.{component_domain()}._kit.{name}")
+
+
+class Gate:
+    """A call in the executor that runs until released."""
+
+    def __init__(self) -> None:
+        self.started, self.go = threading.Event(), threading.Event()
+        self.calls: list[str] = []
+
+    def __call__(self, name: str) -> str:
+        self.started.set()
+        self.go.wait(5)
+        self.calls.append(name)
+        return name
+
+
+async def _started(hass: HomeAssistant, gate: Gate) -> None:
+    await hass.async_add_executor_job(gate.started.wait, 5)
+
+
+async def test_refreshing_entity_waits_for_its_refresh_on_removal(hass: HomeAssistant) -> None:
+    kit = _kit("entity")
+    gate = Gate()
+    refreshed: list[Any] = []
+
+    class Counter(kit.RefreshingEntity):
+        _attr_name = "Kit counter"
+        refresh_cooldown = 0
+
+        async def _async_refresh(self) -> None:
+            if refreshed:  # the first refresh (when added) runs at once
+                await self.hass.async_add_executor_job(gate, "refresh")
+            refreshed.append(True)
+
+    component: EntityComponent[Any] = EntityComponent(logging.getLogger(__name__), "kit", hass)
+    entity = Counter()
+    await component.async_add_entities([entity])
+    assert refreshed == [True]
+    entity.async_schedule_refresh()
+    await _started(hass, gate)
+    removing = hass.async_create_task(entity.async_remove())
+    await asyncio.sleep(0.05)
+    assert not removing.done()  # waits for the refresh
+    gate.go.set()
+    await removing
+    assert gate.calls == ["refresh"]
+    entity.async_schedule_refresh()  # after removal: ignored
+    await hass.async_block_till_done()
+    assert len(refreshed) == 2

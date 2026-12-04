@@ -1,0 +1,41 @@
+---
+title: Features
+---
+
+# Features
+
+Not every integration needs a database or per-user access, and code you do not use is code you
+still have to read. So the kit comes in parts. Each component lists the parts it uses in
+`kit.toml` at its root:
+
+```toml
+features = ["database", "dev", "panel"]
+```
+
+| Feature | What it gives you | Take it when |
+|---|---|---|
+| `panel` | A sidebar panel in Lit + TypeScript, with Home Assistant's controls ([the panel](frontend/panel.md)) | the integration has a page of its own |
+| `database` | An SQLite file with schema upgrades and safe backups ([database](backend/database.md)) | it keeps data of its own that grows |
+| `entities` | Entities refreshed from that database, and following entity renames ([entities](backend/utilities.md#entities)) | an entity's state needs a query, or it stores entity ids |
+| `assist` | Tools for conversation agents ([Assist](backend/assist.md)) | people will ask about its data in words |
+| `grants` | Who may do what with each of its things, and an editor ([grants](backend/grants.md)) | its things belong to different people |
+| `dev` | A Home Assistant in Docker to try it in ([the dev Home Assistant](dev.md)) | almost always |
+| `next_ha` | A weekly CI run on the next Home Assistant, stable and beta | it is released to others |
+
+Always there, whatever the list says: the tasks, CI, [WebSocket commands](backend/websocket.md),
+[actions](backend/actions.md), and the kit tests every component runs.
+
+## Adding one later
+
+Add it to the list, then `mise run kit:update`: the update writes the feature's files.
+
+Features are never taken away by an update: it keeps what is listed, and warns about kit files
+none of the component's code imports (delete those by hand if it never will). A kit test fails
+when `kit.toml` and the kit's files disagree.
+
+What the kit does not do, and why, is under "Decided against" in the [roadmap](roadmap.md).
+
+<!-- agents -->
+- The kit's features are listed in `kit.toml`; to use one the component does not have (for
+  example `_kit/access.py` without `grants`), add it there and run `mise run kit:update`.
+<!-- /agents -->

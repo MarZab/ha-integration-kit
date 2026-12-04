@@ -1,0 +1,21 @@
+// The {{ name }} sidebar panel: KitPanel (src/kit/, from the template) draws the toolbar and
+// calls firstHass() once Home Assistant has set hass.
+
+import { html } from "lit";
+
+import { KitPanel } from "./kit/index.js";
+
+export class {{ domain | replace('_', ' ') | title | replace(' ', '') }}Panel extends KitPanel {
+  static properties = { loaded: { state: true } };
+  declare loaded?: number;
+
+  protected async firstHass() {
+    this.loaded = (await this.callWS<{ loaded: number }>({ type: "{{ domain }}/info" })).loaded;
+  }
+
+  protected renderContent() {
+    return html`<p>Loaded config entries: <span id="loaded">${this.loaded ?? "…"}</span></p>`;
+  }
+}
+
+if (!customElements.get("{{ domain | replace('_', '-') }}-panel")) customElements.define("{{ domain | replace('_', '-') }}-panel", {{ domain | replace('_', ' ') | title | replace(' ', '') }}Panel);

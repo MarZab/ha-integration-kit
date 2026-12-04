@@ -1,0 +1,4 @@
+# The template's rules (tools/kit/.ruff.toml, updated with the template), and this component's own
+# additions below. Add, don't replace: `ignore = [...]` and `[lint.extend-per-file-ignores]`, with
+# the reason next to each.
+extend = "tools/kit/.ruff.toml"

@@ -1,0 +1,25 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "description": "Add {{ name }}?"
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "{{ name }} is already added."
+    }
+  },
+  "system_health": {
+    "info": {
+      "version": "Version",
+      "loaded_entries": "Loaded entries"
+    }
+  }{% if panel or database or grants %},
+  "exceptions": {
+    {%- set keys = [] %}
+    {%- if panel %}{% set _ = keys.append('"frontend_missing": {"message": "The panel is missing ({module}): reinstall the integration."}') %}{% endif %}
+    {%- if database %}{% set _ = keys.append('"database_closed": {"message": "{name} is closed; reload the integration."}') %}{% endif %}
+    {%- if grants %}{% set _ = keys.append('"not_allowed": {"message": "You are not allowed to do this."}') %}{% set _ = keys.append('"invalid_grant": {"message": "Not a valid grant: {error}"}') %}{% endif %}
+    {{ keys | join(",\n    ") }}
+  }{% endif %}
+}

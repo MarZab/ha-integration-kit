@@ -1,0 +1,13 @@
+from __future__ import annotations
+
+from homeassistant.core import HomeAssistant
+from homeassistant.setup import async_setup_component
+from pytest_homeassistant.common import MockConfigEntry, get_system_health_info
+
+
+async def test_system_health(hass: HomeAssistant, setup_entry: MockConfigEntry) -> None:
+    assert await async_setup_component(hass, "system_health", {})
+    await hass.async_block_till_done()
+    info = await get_system_health_info(hass, setup_entry.domain)
+    assert info["loaded_entries"] == 1
+    assert info["version"]

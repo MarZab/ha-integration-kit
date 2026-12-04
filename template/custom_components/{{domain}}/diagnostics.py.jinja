@@ -1,0 +1,22 @@
+{%- set cls = domain | replace('_', ' ') | title | replace(' ', '') -%}
+"""Diagnostics (the integration's page > Download diagnostics), for bug reports: the entry with
+its secrets redacted, and what the integration knows about its own state (e.g. the database's
+size and schema version: `_kit.sqlite.database_info`). Never the user's data itself."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from homeassistant.components.diagnostics import async_redact_data
+from homeassistant.core import HomeAssistant
+
+from . import {{ cls }}ConfigEntry
+
+# Entry data and option keys that are secrets (passwords, tokens, keys, addresses).
+TO_REDACT: set[str] = {"password", "token", "api_key"}
+
+
+async def async_get_config_entry_diagnostics(
+    hass: HomeAssistant, entry: {{ cls }}ConfigEntry
+) -> dict[str, Any]:
+    return {"entry": async_redact_data(entry.as_dict(), TO_REDACT)}

@@ -1,0 +1,18 @@
+# Tooling of ha-component-kit itself (not of the generated components).
+
+[project]
+name = "ha-component-kit"
+version = "0.0.0"
+requires-python = ">=3.14,<3.15"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[dependency-groups]
+dev = ["copier==9.19.1", "pytest>=8", "pyyaml>=6", "ruff>=0.14"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["full: generates a component and runs its setup, check and hassfest (slow, network)"]
+addopts = "-m 'not full'"

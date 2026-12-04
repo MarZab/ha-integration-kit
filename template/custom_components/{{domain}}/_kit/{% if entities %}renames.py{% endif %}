@@ -1,0 +1,100 @@
+"""Following entity renames: an integration that stores entity ids (in its own database, its
+options or its entities' unique ids) gets each new id when the user changes one, so nothing it
+stored points at an id that no longer exists.
+
+    entry.async_on_unload(async_track_renames(hass, entry, ["person"], store.async_rename))
+
+    async def async_rename(old: str, new: str) -> None:   # e.g. "person.ana" -> "person.anna"
+        ...                                                # rewrite what refers to `old`
+
+The action runs as a task of the entry (an unload waits for it), once the entity has a state under
+its new id (Home Assistant moves it right after the rename; at most `wait` seconds), so a reload
+it starts finds the entity. Renames while the entry is not loaded are not seen: check stored ids
+against the entity registry at setup if that matters.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Callable, Collection, Coroutine
+from contextlib import suppress
+from typing import Any
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import CALLBACK_TYPE, Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.event import async_track_state_change_event
+
+type RenameAction = Callable[[str, str], Coroutine[Any, Any, None]]
+
+
+@callback
+def async_track_renames(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    domains: Collection[str],
+    action: RenameAction,
+    *,
+    wait: float = 10.0,
+) -> CALLBACK_TYPE:
+    """Call `action(old, new)` when an entity of one of `domains` gets another entity id."""
+    wanted = frozenset(domains)
+
+    @callback
+    def renamed(data: er.EventEntityRegistryUpdatedData) -> bool:
+        if data["action"] != "update" or "old_entity_id" not in data:
+            return False
+        old = data["old_entity_id"]
+        return old != data["entity_id"] and old.partition(".")[0] in wanted
+
+    @callback
+    def handle(event: Event[er.EventEntityRegistryUpdatedData]) -> None:
+        data = event.data
+        if data["action"] != "update" or "old_entity_id" not in data:  # the filter let it through
+            return
+        old, new = data["old_entity_id"], data["entity_id"]
+
+        async def run() -> None:
+            await _async_wait_for_state(hass, new, wait)
+            await action(old, new)
+
+        entry.async_create_task(hass, run(), f"{entry.domain} rename {old} -> {new}")
+
+    return hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, handle, event_filter=renamed)
+
+
+async def _async_wait_for_state(hass: HomeAssistant, entity_id: str, seconds: float) -> None:
+    """Until `entity_id` has a state, at most `seconds`."""
+    if hass.states.get(entity_id) is not None:
+        return
+    appeared = asyncio.Event()
+
+    @callback  # in the event loop: a plain function would run in the executor
+    def changed(_event: Event[EventStateChangedData]) -> None:
+        appeared.set()
+
+    unsub = async_track_state_change_event(hass, entity_id, changed)
+    try:
+        with suppress(TimeoutError):
+            async with asyncio.timeout(seconds):
+                await appeared.wait()
+    finally:
+        unsub()
+
+
+@callback
+def async_rename_unique_ids(
+    hass: HomeAssistant, entry: ConfigEntry, old: str, new: str
+) -> list[str]:
+    """The entry's own entities whose unique id ends with `old` (e.g. f"{entry_id}_todo_{person}")
+    get `new` there instead, so they keep their entity ids and the user's settings when rebuilt
+    for the new id. Returns the entity ids whose unique id changed."""
+    registry = er.async_get(hass)
+    changed = []
+    for item in er.async_entries_for_config_entry(registry, entry.entry_id):
+        if item.unique_id.endswith(old):
+            unique_id = item.unique_id.removesuffix(old) + new
+            if registry.async_get_entity_id(item.domain, item.platform, unique_id) is None:
+                registry.async_update_entity(item.entity_id, new_unique_id=unique_id)
+                changed.append(item.entity_id)
+    return changed

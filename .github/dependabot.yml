@@ -1,0 +1,15 @@
+# The GitHub Actions the template's workflows use, and the ones components get (template/):
+# grouped into one pull request a month, a week after their release. Pins are by commit (with the
+# version as a comment), which Dependabot updates. After merging, `mise run lock` (the template's
+# workflows are in .kit-lock.json), then release.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories: ["/", "/template"]
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
