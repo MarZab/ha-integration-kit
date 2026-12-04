@@ -17,6 +17,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import kit_lock  # noqa: E402
+import release  # noqa: E402
 
 ANSWERS = {"domain": "demo_thing", "name": "Demo Thing", "github_repo": "MarZab/ha-demo-thing"}
 
@@ -444,15 +445,49 @@ def test_copier_version_is_the_same_everywhere() -> None:
 
 def test_the_kit_version_is_the_home_assistant_it_is_for() -> None:
     """The newest CHANGELOG.md section is ha_version (copier.yml's default), or ha_version and a
-    fourth number for kit changes before the next Home Assistant release."""
-    import yaml
-
-    ha = yaml.safe_load((ROOT / "copier.yml").read_text())["ha_version"]["default"]
-    newest = re.search(r"^## (\S+)", (ROOT / "CHANGELOG.md").read_text(), re.M)
-    assert newest, "CHANGELOG.md has no version section"
-    assert re.fullmatch(re.escape(ha) + r"(\.\d+)?", newest.group(1)), (
-        f"CHANGELOG.md's newest version {newest.group(1)} is not for Home Assistant {ha}"
+    fourth number for kit changes before the next Home Assistant release (tools/release.py)."""
+    release.check_version(
+        release.newest_version((ROOT / "CHANGELOG.md").read_text()),
+        release.ha_version((ROOT / "copier.yml").read_text()),
     )
+
+
+@pytest.mark.parametrize(
+    ("version", "ok"),
+    [("2026.12.0", True), ("2026.12.0.3", True), ("2026.12.1", False), ("0.1.0", False)],
+)
+def test_release_versions_follow_home_assistant(version: str, ok: bool) -> None:
+    if ok:
+        release.check_version(version, "2026.12.0")
+    else:
+        refused = re.escape("not for Home Assistant 2026.12.0")
+        with pytest.raises(release.ReleaseError, match=refused):
+            release.check_version(version, "2026.12.0")
+
+
+def test_release_plans_the_tag_and_refuses_what_is_not_ready(tmp_path: Path) -> None:
+    remote, repo = tmp_path / "remote.git", tmp_path / "kit"
+    git(tmp_path, "init", "-q", "--bare", "-b", "main", str(remote))
+    git(tmp_path, "init", "-q", "-b", "main", str(repo))
+    shutil.copy(ROOT / "copier.yml", repo / "copier.yml")
+    ha = release.ha_version((ROOT / "copier.yml").read_text())
+    (repo / "CHANGELOG.md").write_text(f"# Changelog\n\n## {ha}\n")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "kit")
+    git(repo, "remote", "add", "origin", str(remote))
+
+    assert release.plan("origin", repo) == (f"v{ha}", True)  # a new tag
+    git(repo, "tag", "-a", f"v{ha}", "-m", "x")
+    assert release.plan("origin", repo) == (f"v{ha}", False)  # tagged here: push it only
+
+    (repo / "notes.txt").write_text("not committed")
+    with pytest.raises(release.ReleaseError, match="commit or stash"):
+        release.plan("origin", repo)
+    (repo / "notes.txt").unlink()
+
+    git(repo, "push", "-q", "origin", "main", f"v{ha}")
+    with pytest.raises(release.ReleaseError, match="already released"):
+        release.plan("origin", repo)
 
 
 def test_kit_status_shows_the_version_and_edited_template_files(

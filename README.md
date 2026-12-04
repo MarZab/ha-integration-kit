@@ -29,12 +29,15 @@ mise run docs        # the site into site/, and template/tools/kit/AGENTS.md fro
 mise run docs:screenshots   # docs/assets/*.png from Pantry (tools/screenshots/; Docker)
 mise run test        # lock current, rendering, lint of the output, copier update
 mise run test:full   # generates a component and runs its setup, check and hassfest
+mise run release     # tag the newest CHANGELOG.md version, push main and the tag
 ```
 
 Versions follow Home Assistant: a release is tagged with the Home Assistant version it is built
 for (`ha_version` in `copier.yml`: `v2026.12.0`), and kit changes before the next Home Assistant
 release add a fourth number (`v2026.12.0.1`). Each has a section in `CHANGELOG.md` (a test checks
-the newest matches `ha_version`); components pick up the newest tag.
+the newest matches `ha_version`). `mise run release` checks it all (main, a clean tree, the
+lock, the tests), tags `v<version>` and pushes `main` and the tag after confirmation
+(`-- --dry-run` changes nothing); components pick up the newest tag, the docs deploy on the push.
 
 The documentation is in `docs/` (built by `mise run docs`, published to GitHub Pages by
 `.github/workflows/docs.yaml`). The agent instructions components get,

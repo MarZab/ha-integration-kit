@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Tag the newest CHANGELOG version, push main and the tag"
+set -euo pipefail
+uv run python tools/release.py "$@"
