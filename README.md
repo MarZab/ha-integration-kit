@@ -1,12 +1,12 @@
-# ha-component-kit
+# ha-integration-kit
 
-[![ci](https://github.com/MarZab/ha-component-kit/actions/workflows/ci.yaml/badge.svg)](https://github.com/MarZab/ha-component-kit/actions/workflows/ci.yaml)
-[![docs](https://github.com/MarZab/ha-component-kit/actions/workflows/docs.yaml/badge.svg)](https://marzab.github.io/ha-component-kit/)
-[![release](https://img.shields.io/github/v/tag/MarZab/ha-component-kit?label=release)](CHANGELOG.md)
+[![ci](https://github.com/MarZab/ha-integration-kit/actions/workflows/ci.yaml/badge.svg)](https://github.com/MarZab/ha-integration-kit/actions/workflows/ci.yaml)
+[![docs](https://github.com/MarZab/ha-integration-kit/actions/workflows/docs.yaml/badge.svg)](https://marzab.github.io/ha-integration-kit/)
+[![release](https://img.shields.io/github/v/tag/MarZab/ha-integration-kit?label=release)](CHANGELOG.md)
 
 **A modern base for Home Assistant Components**
 
-ha-component-kit gives a custom integration the parts almost every one of them needs, each
+ha-integration-kit gives a custom integration the parts almost every one of them needs, each
 done one standard way: WebSocket commands for its panel, actions for automations, a database
 with schema upgrades and safe backups, a sidebar panel in Lit and TypeScript, tests, local
 development in Docker, and releases to HACS. It is a [copier](https://copier.readthedocs.io/)
@@ -17,14 +17,14 @@ template, so the code lives in your repository, and one command brings every lat
 You need [mise](https://mise.jdx.dev/) and git, and Docker for the dev Home Assistant.
 
 ```bash
-uvx copier==9.19.1 copy gh:MarZab/ha-component-kit <name>
+uvx copier==9.19.1 copy gh:MarZab/ha-integration-kit <name>
 ```
 
-**[Read the documentation](https://marzab.github.io/ha-component-kit/)**: [start a
-component](https://marzab.github.io/ha-component-kit/start/), the
-[features](https://marzab.github.io/ha-component-kit/features/), [the
-tasks](https://marzab.github.io/ha-component-kit/tasks/) and [what is
-next](https://marzab.github.io/ha-component-kit/roadmap/).
+**[Read the documentation](https://marzab.github.io/ha-integration-kit/)**: [start a
+component](https://marzab.github.io/ha-integration-kit/start/), the
+[features](https://marzab.github.io/ha-integration-kit/features/), [the
+tasks](https://marzab.github.io/ha-integration-kit/tasks/) and [what is
+next](https://marzab.github.io/ha-integration-kit/roadmap/).
 
 ## Why
 
@@ -49,17 +49,17 @@ and keeps it current. A fix made in the kit reaches every integration with `kit:
   everything else belongs to the integration, and `kit.toml` lists the features it uses.
 - **One entry point.** `mise run check` is what CI runs; every task is a mise task.
 - **Agent-ready.** Every integration gets `tools/kit/AGENTS.md`, generated from these docs, and
-  the site publishes [llms.txt](https://marzab.github.io/ha-component-kit/llms.txt).
+  the site publishes [llms.txt](https://marzab.github.io/ha-integration-kit/llms.txt).
 
 ## Maintainer
 
 Made and maintained by Marko Zabreznik ([@MarZab](https://github.com/MarZab)). Issues and pull requests go to
-[GitHub](https://github.com/MarZab/ha-component-kit).
+[GitHub](https://github.com/MarZab/ha-integration-kit).
 
 ## Changing the kit
 
 Working on the kit itself (its tasks, tests, releases and docs):
-[Changing the kit](https://marzab.github.io/ha-component-kit/contributing/).
+[Changing the kit](https://marzab.github.io/ha-integration-kit/contributing/).
 
 ## License
 

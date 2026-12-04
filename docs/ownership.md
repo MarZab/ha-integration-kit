@@ -4,12 +4,12 @@ title: Who owns what
 
 # Who owns what
 
-A component holds two kinds of files: the kit, which ha-component-kit owns and updates, and
+A component holds two kinds of files: the kit, which ha-integration-kit owns and updates, and
 everything else, which is the component's.
 
 The line matters because an update replaces the kit. A fix made to a kit file in one component
 would be lost on the next update, and the other components would never get it. So kit changes
-are made once, in ha-component-kit, and every component picks them up with
+are made once, in ha-integration-kit, and every component picks them up with
 `mise run kit:update`. A kit test catches an edited kit file before that happens.
 
 --8<-- "tools/docs-tasks/kit.md"
@@ -19,7 +19,7 @@ are made once, in ha-component-kit, and every component picks them up with
   with a panel `frontend/src/kit/`, `frontend/test/kit/`, `vite.config.ts` and `tsconfig.json`.
   Also `.github/workflows/` (add workflows of your own next to them, under other names). Never
   edit them here, and never add files to those folders: `tests/kit/test_kit.py` fails (their
-  hashes are in `.kit-lock.json`). A change they need goes into ha-component-kit; then
+  hashes are in `.kit-lock.json`). A change they need goes into ha-integration-kit; then
   `mise run kit:update`.
 - **Rendered from the kit's template and merged on update:** `mise.toml`, `pyproject.toml`,
   `.gitignore`. Small local additions are fine, such as a requirement in the `test` group, a

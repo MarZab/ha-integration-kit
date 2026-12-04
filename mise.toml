@@ -1,4 +1,4 @@
-# ha-component-kit's own tooling. Components made from it have their own mise.toml.
+# ha-integration-kit's own tooling. Components made from it have their own mise.toml.
 #   mise run setup | test | test:full | lock | lint
 
 [tools]

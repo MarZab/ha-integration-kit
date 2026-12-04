@@ -1,4 +1,4 @@
-"""Tests of the grants kit (_kit/access.py), from ha-component-kit.
+"""Tests of the grants kit (_kit/access.py), from ha-integration-kit.
 
 Do not edit: `mise run kit:update` replaces this folder.
 """

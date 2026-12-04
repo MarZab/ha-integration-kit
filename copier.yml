@@ -1,6 +1,6 @@
 # Home Assistant custom integration template.
 #
-#   new component:      uvx copier==9.19.1 copy gh:MarZab/ha-component-kit ha-<name>
+#   new component:      uvx copier==9.19.1 copy gh:MarZab/ha-integration-kit ha-<name>
 #   template update:    mise run kit:update   (in the component)
 #
 # Two kinds of files are generated:
@@ -174,7 +174,7 @@ _message_after_copy: |
     git init -b main && mise trust && mise install
     mise run setup        # dependencies, writes uv.lock
     mise run check        # lint, types, tests
-    git add -A && git commit -m "From ha-component-kit"
+    git add -A && git commit -m "From ha-integration-kit"
     mise run dev:up       # Home Assistant on http://localhost:8123
     mise run dev:install  # load the integration there and add it
 

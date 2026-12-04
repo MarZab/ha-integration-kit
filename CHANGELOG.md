@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026.12.0.3
+
+- **Renamed ha-integration-kit** (was ha-component-kit, a name an unrelated React dashboard
+  project already uses). The repository moved to `MarZab/ha-integration-kit` and the docs to
+  https://marzab.github.io/ha-integration-kit/. A component moves once: set `_src_path` in
+  `.copier-answers.yml` to `gh:MarZab/ha-integration-kit`, then `mise run kit:update`.
+
 ## 2026.12.0.2
 
 - **Releases** publish again when the version has a CHANGELOG section: the release workflow
@@ -49,5 +56,5 @@ it is built for; kit changes before the next one add a fourth number (2026.12.0.
   Home Assistant, hassfest, HACS, a Windows job and end-to-end checks; a weekly run on the next
   Home Assistant; `mise run release` tags a version and the workflow attaches `<domain>.zip`
   (with the panel built) and any extra files to the GitHub release.
-- **Documentation** at https://marzab.github.io/ha-component-kit/ (also as `llms.txt`), and
+- **Documentation** at https://marzab.github.io/ha-integration-kit/ (also as `llms.txt`), and
   `tools/kit/AGENTS.md` for coding agents, generated from it.

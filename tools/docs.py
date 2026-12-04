@@ -33,8 +33,8 @@ ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
 TEMPLATE = ROOT / "template"
 AGENTS = TEMPLATE / "tools" / "kit" / "AGENTS.md"
-SITE = "https://marzab.github.io/ha-component-kit/"
-REPO = "https://github.com/MarZab/ha-component-kit/"
+SITE = "https://marzab.github.io/ha-integration-kit/"
+REPO = "https://github.com/MarZab/ha-integration-kit/"
 LINKS = ROOT / "tools" / "docs-links.md"
 TASK_TABLES = ROOT / "tools" / "docs-tasks"
 KIT_TASKS = TEMPLATE / "tools" / "kit"
@@ -45,12 +45,12 @@ HEADING = re.compile(r"^## (.+)$", re.M)
 SOURCE_REF = re.compile(r"\[([^\]\s]+)\]\[\]")
 
 HEADER = """\
-# Agent instructions from ha-component-kit
+# Agent instructions from ha-integration-kit
 
-<!-- Generated from the kit's documentation (docs/ in ha-component-kit, tools/docs.py):
+<!-- Generated from the kit's documentation (docs/ in ha-integration-kit, tools/docs.py):
      `mise run kit:update` rewrites this file. -->
 
-This repository is a Home Assistant custom integration made from ha-component-kit. This
+This repository is a Home Assistant custom integration made from ha-integration-kit. This
 file is the kit's and `mise run kit:update` rewrites it. The integration's own
 instructions are in `AGENTS.md` at the root, and they win when the two disagree. The kit's
 features this component has are listed in `kit.toml`; rules about a feature it does not have do
@@ -244,7 +244,7 @@ def generate() -> None:
 def llms(site: Path) -> None:
     """llms.txt: the pages with their first paragraph; llms-full.txt: every page's source."""
     index = [
-        "# ha-component-kit",
+        "# ha-integration-kit",
         "",
         "> Standard Home Assistant flows for custom integrations (WebSocket commands, actions, a",
         "> database, a panel, releases), kept up to date in every integration made from it.",

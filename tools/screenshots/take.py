@@ -21,7 +21,7 @@ from copier import run_copy
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
 ASSETS = ROOT / "docs" / "assets"
-WORK = Path(tempfile.gettempdir()) / "ha-component-kit-screenshots"
+WORK = Path(tempfile.gettempdir()) / "ha-integration-kit-screenshots"
 PORT = "8131"
 ANSWERS = {
     "domain": "pantry",

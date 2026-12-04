@@ -1,7 +1,7 @@
-# Tooling of ha-component-kit itself (not of the generated components).
+# Tooling of ha-integration-kit itself (not of the generated components).
 
 [project]
-name = "ha-component-kit"
+name = "ha-integration-kit"
 version = "0.0.0"
 requires-python = ">=3.14,<3.15"
 dependencies = []

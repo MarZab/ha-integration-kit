@@ -1,4 +1,4 @@
-// The grant editor (from ha-component-kit; do not edit, `mise run kit:update` replaces
+// The grant editor (from ha-integration-kit; do not edit, `mise run kit:update` replaces
 // frontend/src/kit/): who may do what with one of the integration's things, through _kit/access.py's
 // `<domain>/access/grants` and `<domain>/access/set`. Put it in the panel where that thing is set up:
 //

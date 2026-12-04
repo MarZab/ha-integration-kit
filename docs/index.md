@@ -1,8 +1,8 @@
 ---
-title: ha-component-kit
+title: ha-integration-kit
 ---
 
-# ha-component-kit
+# ha-integration-kit
 
 Most Home Assistant custom integrations do the same handful of things: a panel asks the
 integration for data over the WebSocket connection, automations call its actions, it keeps data
@@ -10,7 +10,7 @@ of its own that has to survive upgrades and backups, and it is tested, checked a
 HACS. Home Assistant gives you the building blocks for each, and leaves every integration to
 put them together again, slightly differently and with its own mistakes.
 
-**ha-component-kit** does each of those flows one standard way, the way Home Assistant's core
+**ha-integration-kit** does each of those flows one standard way, the way Home Assistant's core
 integrations do them, and keeps that code up to date in every integration that uses it. A fix
 made once reaches all of them with `mise run kit:update`.
 
@@ -35,7 +35,7 @@ in the panel) are under the [backend](backend/utilities.md) and
 ## Try it
 
 ```bash
-uvx copier==9.19.1 copy gh:MarZab/ha-component-kit ha-<name>
+uvx copier==9.19.1 copy gh:MarZab/ha-integration-kit ha-<name>
 cd ha-<name>
 mise install && mise run setup && mise run check
 ```

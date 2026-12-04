@@ -13,11 +13,11 @@ versions the kit pins) and git. Docker, for the dev Home Assistant.
 ## A new integration
 
 ```bash
-uvx copier==9.19.1 copy gh:MarZab/ha-component-kit ha-<name>
+uvx copier==9.19.1 copy gh:MarZab/ha-integration-kit ha-<name>
 cd ha-<name>
 git init -b main && mise trust && mise install
 mise run setup && mise run check
-git add -A && git commit -m "From ha-component-kit"   # with uv.lock, which setup writes
+git add -A && git commit -m "From ha-integration-kit"   # with uv.lock, which setup writes
 ```
 
 copier asks for the domain, the name, the GitHub repository, the Home Assistant versions, whether
@@ -32,7 +32,7 @@ as it is. `mise run dev:up` and `mise run dev:install` show it in a Home Assista
 
 ## Updating
 
-The kit keeps improving: a fix in ha-component-kit reaches every component with an update.
+The kit keeps improving: a fix in ha-integration-kit reaches every component with an update.
 Its versions follow Home Assistant: `2026.12.0` is the kit for Home Assistant 2026.12.0 (the
 version new components start on), and `2026.12.0.1` a kit change before the next Home
 Assistant release.
@@ -49,6 +49,6 @@ does not use. Commit the result after `mise run check`.
 
 <!-- agents -->
 - Never edit `.copier-answers.yml` by hand; `mise run kit:update` changes it.
-- A change the kit needs goes into the ha-component-kit repository, then `mise run kit:update`
+- A change the kit needs goes into the ha-integration-kit repository, then `mise run kit:update`
   here; never patch kit files in the component.
 <!-- /agents -->

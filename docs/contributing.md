@@ -4,7 +4,7 @@ title: Changing the kit
 
 # Changing the kit
 
-How to work on ha-component-kit itself: its own tasks, versions, releases and these docs. A
+How to work on ha-integration-kit itself: its own tasks, versions, releases and these docs. A
 component's tasks are in [Tasks](tasks.md).
 
 ```bash

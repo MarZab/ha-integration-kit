@@ -66,7 +66,7 @@ wheels = [
 ]
 
 [[package]]
-name = "ha-component-kit"
+name = "ha-integration-kit"
 version = "0.0.0"
 source = { virtual = "." }
 

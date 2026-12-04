@@ -98,7 +98,7 @@ def main(argv: list[str]) -> int:
         return 1
     if create:
         version = tag[1:]
-        git("tag", "-a", tag, "-m", f"ha-component-kit {version}")
+        git("tag", "-a", tag, "-m", f"ha-integration-kit {version}")
     git("push", "--atomic", remote, "main", tag)
     print(f"released {tag}: components take it with `mise run kit:update`")
     return 0
