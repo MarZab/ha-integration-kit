@@ -1,46 +1,66 @@
 # ha-component-kit
 
-Standard Home Assistant flows for custom integrations (WebSocket commands, actions, a database
-with schema upgrades and safe backups, a panel in Lit and TypeScript, tests, a dev Home Assistant
-in Docker and releases), done the way core integrations do them and kept up to date in every
-integration that uses it. A [copier](https://copier.readthedocs.io/) template brings it in.
+[![ci](https://github.com/MarZab/ha-component-kit/actions/workflows/ci.yaml/badge.svg)](https://github.com/MarZab/ha-component-kit/actions/workflows/ci.yaml)
+[![docs](https://github.com/MarZab/ha-component-kit/actions/workflows/docs.yaml/badge.svg)](https://marzab.github.io/ha-component-kit/)
+[![release](https://img.shields.io/github/v/tag/MarZab/ha-component-kit?label=release)](CHANGELOG.md)
 
-**Documentation: https://marzab.github.io/ha-component-kit/** (source in `docs/`).
+**A modern base for Home Assistant Components**
+
+ha-component-kit gives a custom integration the parts almost every one of them needs, each
+done one standard way: WebSocket commands for its panel, actions for automations, a database
+with schema upgrades and safe backups, a sidebar panel in Lit and TypeScript, tests, local
+development in Docker, and releases to HACS. It is a [copier](https://copier.readthedocs.io/)
+template, so the code lives in your repository, and one command brings every later fix in.
+
+## Getting started
+
+You need [mise](https://mise.jdx.dev/) and git, and Docker for the dev Home Assistant.
 
 ```bash
-uvx copier==9.19.1 copy gh:MarZab/ha-component-kit ha-<name>
+uvx copier==9.19.1 copy gh:MarZab/ha-component-kit <name>
 ```
 
-Then `mise install && mise run setup && mise run check` in the new folder. Adopting an existing
-integration, the features (`kit.toml`), updating and everything else are in the documentation.
+**[Read the documentation](https://marzab.github.io/ha-component-kit/)**: [start a
+component](https://marzab.github.io/ha-component-kit/start/), the
+[features](https://marzab.github.io/ha-component-kit/features/), [the
+tasks](https://marzab.github.io/ha-component-kit/tasks/) and [what is
+next](https://marzab.github.io/ha-component-kit/roadmap/).
+
+## Why
+
+Home Assistant gives you the building blocks, and leaves every custom integration to put them
+together again: registering WebSocket commands with the right permissions, serving and
+registering a panel, upgrading a database without losing anyone's data, wiring tests to the
+same Home Assistant you run, releasing a zip HACS accepts. Each integration does it slightly
+differently, with its own mistakes, and fixes them alone.
+
+The kit does each of those once, the way Home Assistant's core integrations do it, tests it,
+and keeps it current. A fix made in the kit reaches every integration with `kit:update`.
+
+## What it focuses on
+
+- **Core's way, not a framework.** Plain Home Assistant code: `config_entries`,
+  `websocket_api`, `ServiceValidationError` with translations, Home Assistant's own `ha-*`
+  elements in the panel. Nothing to learn that core doesn't use.
+- **Recent Home Assistant.** A kit release is the Home Assistant release it is built for
+  (`v2026.12.0`); tests and the dev Home Assistant run on it, and CI can try the next one too. No shims
+  for old versions.
+- **Your code stays yours.** The kit owns its own folders (`_kit/`, `tools/kit/`, `tests/kit/`);
+  everything else belongs to the integration, and `kit.toml` lists the features it uses.
+- **One entry point.** `mise run check` is what CI runs; every task is a mise task.
+- **Agent-ready.** Every integration gets `tools/kit/AGENTS.md`, generated from these docs, and
+  the site publishes [llms.txt](https://marzab.github.io/ha-component-kit/llms.txt).
+
+## Maintainer
+
+Made and maintained by Marko Zabreznik ([@MarZab](https://github.com/MarZab)). Issues and pull requests go to
+[GitHub](https://github.com/MarZab/ha-component-kit).
 
 ## Changing the kit
 
-Tool versions are pinned: uv in `template/mise.toml.jinja` (as in the homeassistant repo). The
-copier version is pinned in three places that a test keeps equal: `pyproject.toml` (the
-kit's tests), `template/tools/kit/scripts/kit.py` (`COPIER_VERSION`) and the copy command
-above.
+Working on the kit itself (its tasks, tests, releases and docs):
+[Changing the kit](https://marzab.github.io/ha-component-kit/contributing/).
 
+## License
 
-```bash
-mise run setup
-mise run lock        # after changing a kit file: rewrites template/.kit-lock.json
-mise run docs        # the site into site/, and template/tools/kit/AGENTS.md from docs/
-mise run docs:screenshots   # docs/assets/*.png from Pantry (tools/screenshots/; Docker)
-mise run test        # lock current, rendering, lint of the output, copier update
-mise run test:full   # generates a component and runs its setup, check and hassfest
-mise run release     # tag the newest CHANGELOG.md version, push main and the tag
-```
-
-Versions follow Home Assistant: a release is tagged with the Home Assistant version it is built
-for (`ha_version` in `copier.yml`: `v2026.12.0`), and kit changes before the next Home Assistant
-release add a fourth number (`v2026.12.0.1`). Each has a section in `CHANGELOG.md` (a test checks
-the newest matches `ha_version`). `mise run release` checks it all (main, a clean tree, the
-lock, the tests), tags `v<version>` and pushes `main` and the tag after confirmation
-(`-- --dry-run` changes nothing); components pick up the newest tag with `mise run kit:update`.
-The docs deploy on any push to `main` that changes them (`.github/workflows/docs.yaml`), release or not.
-
-The documentation is in `docs/` (built by `mise run docs`, published to GitHub Pages by
-`.github/workflows/docs.yaml`). The agent instructions components get,
-`template/tools/kit/AGENTS.md`, are generated from the pages' rules: change the page, then
-`mise run docs` (a test fails when they differ).
+[MIT](LICENSE). Components made from the kit get their own MIT license, in their owner's name.

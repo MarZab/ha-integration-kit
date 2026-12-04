@@ -52,4 +52,5 @@ nav:
       - testing.md
       - release.md
   - Roadmap: roadmap.md
+  - Changing the kit: contributing.md
   - Changelog: changelog.md
