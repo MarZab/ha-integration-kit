@@ -33,7 +33,7 @@ Features are never taken away by an update: it keeps what is listed, and warns a
 none of the component's code imports (delete those by hand if it never will). A kit test fails
 when `kit.toml` and the kit's files disagree.
 
-What the kit does not do, and why, is under "Decided against" in the [roadmap](roadmap.md).
+What the kit could do later is in the [roadmap](roadmap.md).
 
 <!-- agents -->
 - The kit's features are listed in `kit.toml`; to use one the component does not have (for
