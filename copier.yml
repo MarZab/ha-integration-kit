@@ -172,10 +172,11 @@ _skip_if_exists:
 _message_after_copy: |
   Created {{ name }} ({{ domain }}). Next, in {{ _copier_conf.dst_path }}:
     git init -b main && mise trust && mise install
-    mise run setup        # dependencies, writes uv.lock (commit it)
+    mise run setup        # dependencies, writes uv.lock
     mise run check        # lint, types, tests
+    git add -A && git commit -m "From ha-component-kit"
     mise run dev:up       # Home Assistant on http://localhost:8123
-    mise run install      # load the integration there and add it
+    mise run dev:install  # load the integration there and add it
 
 _message_after_update: |
   Template updated. Review the diff (and any conflict markers), then:

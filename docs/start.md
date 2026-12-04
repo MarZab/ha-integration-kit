@@ -15,8 +15,9 @@ versions the kit pins) and git. Docker, for the dev Home Assistant.
 ```bash
 uvx copier==9.19.1 copy gh:MarZab/ha-component-kit ha-<name>
 cd ha-<name>
-git init && git add -A && git commit -m "From ha-component-kit"
-mise install && mise run setup && mise run check
+git init -b main && mise trust && mise install
+mise run setup && mise run check
+git add -A && git commit -m "From ha-component-kit"   # with uv.lock, which setup writes
 ```
 
 copier asks for the domain, the name, the GitHub repository, the Home Assistant versions, whether
