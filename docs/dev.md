@@ -35,8 +35,9 @@ What an admin sees and what everyone else sees are often different (an admin-onl
   which would add some twenty integrations (discovery, cloud, the recorder with history and
   logbook, energy, mobile app) to the sidebar, the log and every screenshot; Home Assistant
   loads its UI, Settings, people, backups and Assist anyway, and the manifest's dependencies
-  load themselves. A dev Home Assistant keeps its configuration (and the config entries
-  onboarding made): delete `.dev/` for a new one;
+  load themselves. Onboarding's own integrations (Google Translate, Met, Radio Browser, Shopping
+  List) are removed right after it. A dev Home Assistant keeps its configuration: delete `.dev/`
+  for a new one;
 - `dev_env.py`: its `prepare()` runs first in every dev task (e.g. to generate sample data);
 - `dev-flow.json`: answers for the config flow `mise run dev:install` goes through, a list with one
   object per form step (fields with a default need no answer); with config subentries

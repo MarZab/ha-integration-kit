@@ -75,7 +75,7 @@
     "tools/kit/scripts/dev_install.py": "07d541526015c142",
     "tools/kit/scripts/dev_token.py": "5d1d99f0c20c58fb",
     "tools/kit/scripts/devenv.py": "e9260bfef33c0f07",
-    "tools/kit/scripts/devha.py": "75fc4fbe2a252ba0",
+    "tools/kit/scripts/devha.py": "bb2ade266ccbba2f",
     "tools/kit/scripts/ha_upgrade.py": "d629c0bfa5d6e82d",
     "tools/kit/scripts/kit.py": "3ab5e5645cecd60c",
     "tools/kit/scripts/kit_status.py": "ed785ce00615b813",

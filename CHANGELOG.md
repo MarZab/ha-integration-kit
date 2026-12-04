@@ -5,6 +5,8 @@
 - **The dev Home Assistant** starts without `default_config` (some twenty integrations fewer:
   discovery, cloud, the recorder with history and logbook, energy, mobile app); Home Assistant
   loads its UI, Settings, people, backups and Assist anyway. The integration logs at debug.
+  Onboarding's own integrations (Google Translate, Met, Radio Browser, Shopping List) are
+  removed right after it.
 - **Tables and rows** (`database` feature): `_kit/rows.py` declares the tables once in Python;
   the schema, the upgrades from every older version, the column lists and the conversion of rows
   come from them, and `Q` builds WHERE clauses with their values as parameters.
