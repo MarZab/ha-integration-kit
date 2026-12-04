@@ -505,7 +505,7 @@ def test_kit_status_shows_the_version_and_edited_template_files(
     assert first.returncode == 0, first.stdout + first.stderr
     assert "version    v0.1.0" in first.stdout
     assert "newest     v0.1.0 (up to date)" in first.stdout
-    assert "template files unchanged" in first.stdout
+    assert "kit files unchanged" in first.stdout
 
     git(template, "tag", "v0.2.0.1")  # a fourth number: a kit change for the same Home Assistant
     kit = out / "custom_components" / "demo_thing" / "_kit" / "panel.py"
@@ -530,7 +530,7 @@ def test_kit_status_shows_the_version_and_edited_template_files(
     (out / "tools" / "kit" / "scripts" / "own.py").write_text("")
     third = status()
     assert third.returncode == 1
-    assert "template files unchanged" in third.stdout
+    assert "kit files unchanged" in third.stdout
     assert "  tools/kit/scripts/own.py" in third.stdout
 
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026.12.0.1
+
+- `kit:status` says "kit" where it said "template".
+
 ## 2026.12.0
 
 The first release, for Home Assistant 2026.12.0. The kit's version is the Home Assistant release
