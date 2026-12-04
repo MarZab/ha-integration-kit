@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026.12.0.2
+
+- **Releases** publish again when the version has a CHANGELOG section: the release workflow
+  deleted the notes before `gh release create` read them. A test runs the publish step.
+
 ## 2026.12.0.1
 
 - **The dev Home Assistant** starts without `default_config` (some twenty integrations fewer:

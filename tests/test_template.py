@@ -13,6 +13,7 @@ import sys
 
 from copier import run_copy, run_update
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -582,3 +583,42 @@ def test_install_fills_config_flow_forms_from_defaults_and_answers() -> None:
     assert devha.step_input(schema, {}) is None  # token: no default, no answer
     assert devha.step_input(schema, {"token": "x"}) == {"folders": ["local"], "token": "x"}
     assert devha.step_input(schema[:2], {"folders": ["a"]}) == {"folders": ["a"]}
+
+
+@pytest.mark.parametrize("notes", ["## 1.2.0\n\nThe changes.\n", ""])
+def test_the_release_workflow_publishes_the_files_and_the_notes(tmp_path: Path, notes: str) -> None:
+    """The publish step's script, with `gh` recording what it was asked to do."""
+    workflow = yaml.safe_load((ROOT / "template/.github/workflows/release.yaml").read_text())
+    (step,) = [
+        s
+        for s in workflow["jobs"]["publish"]["steps"]
+        if s.get("name") == "Create the GitHub release"
+    ]
+    release, temp, bin_ = tmp_path / "release", tmp_path / "temp", tmp_path / "bin"
+    for folder in (release, temp, bin_):
+        folder.mkdir()
+    (release / "channel").write_text("latest\n")
+    (release / "notes.md").write_text(notes)
+    (release / "demo.zip").write_text("zip")
+    gh = bin_ / "gh"
+    gh.write_text(
+        '#!/usr/bin/env bash\nprintf "%s\\n" "$@" > "$TMP_OUT/args"\n'
+        'for a in "$@"; do\n'
+        '  [ "$prev" = --notes-file ] && cat "$a" > "$TMP_OUT/notes"; prev=$a\n'
+        "done\n"
+    )
+    gh.chmod(0o755)
+    env = os.environ | {
+        "PATH": f"{bin_}{os.pathsep}{os.environ['PATH']}",
+        "RUNNER_TEMP": str(temp),
+        "TMP_OUT": str(tmp_path),
+        "GITHUB_REF_NAME": "v1.2.0",
+    }
+    subprocess.run(["bash", "-eo", "pipefail", "-c", step["run"]], cwd=release, env=env, check=True)
+    args = (tmp_path / "args").read_text().splitlines()
+    assert args[:4] == ["release", "create", "v1.2.0", "--verify-tag"]
+    assert "--latest" in args
+    assert args[-1] == "demo.zip"  # the release's files: not channel, not the notes
+    assert ("--notes-file" in args) == bool(notes)
+    if notes:
+        assert (tmp_path / "notes").read_text() == notes
