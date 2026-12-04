@@ -8,7 +8,8 @@ and a fourth number for kit changes before the next one (v2026.12.0.1). Before t
 a clean working tree, the kit lock current, the tag new on the remote, and the fast tests pass.
 Then, after confirmation, an annotated tag v<version> and `git push --atomic <remote> main tag`.
 A tag that already exists here on this commit but not on the remote is only pushed.
-Components pick up the newest tag with `mise run kit:update`; the docs deploy on the push.
+Components pick up the newest tag with `mise run kit:update` (copier takes the newest tag). The
+docs do not depend on releases: they deploy on any push to main that changes them.
 """
 
 from __future__ import annotations

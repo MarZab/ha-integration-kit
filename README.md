@@ -37,7 +37,8 @@ for (`ha_version` in `copier.yml`: `v2026.12.0`), and kit changes before the nex
 release add a fourth number (`v2026.12.0.1`). Each has a section in `CHANGELOG.md` (a test checks
 the newest matches `ha_version`). `mise run release` checks it all (main, a clean tree, the
 lock, the tests), tags `v<version>` and pushes `main` and the tag after confirmation
-(`-- --dry-run` changes nothing); components pick up the newest tag, the docs deploy on the push.
+(`-- --dry-run` changes nothing); components pick up the newest tag with `mise run kit:update`.
+The docs deploy on any push to `main` that changes them (`.github/workflows/docs.yaml`), release or not.
 
 The documentation is in `docs/` (built by `mise run docs`, published to GitHub Pages by
 `.github/workflows/docs.yaml`). The agent instructions components get,
