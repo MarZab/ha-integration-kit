@@ -73,9 +73,6 @@ The kit's helpers are in `tools/kit/scripts/`. A task imports them after
 
 A module several tasks share has no shebang and no execute bit, so it is not a task.
 
-A component from before file tasks has a `tools/tasks.toml`. `kit:update` warns while that file
-is there: turn each entry into a file.
-
 ## Checks of the component's own
 
 Name a task `check:<name>`, such as a second test suite. `mise run check` and CI run it after the
@@ -95,8 +92,7 @@ kit's checks, with the tools from the component's `mise.toml`.
   `#!/usr/bin/env -S uv run --no-project --quiet python` and `# MISE description="..."` (at
   most 60 characters).
 - mise reads the `uv run` shebang on Windows too, so every task runs on Linux, macOS and Windows.
-- There is no `tools/tasks.toml` and there are no `.toml` files in `tools/kit/` or
-  `tools/tasks/`. `kit:update` warns while a `tools/tasks.toml` is there.
+- There are no `.toml` files in `tools/kit/` or `tools/tasks/`.
 - mise drops `.py` from a task's name only when no other task has that name.
 - A module several tasks share has no shebang and no execute bit.
 - `tools/kit/scripts/kit.py`: `kit.run(*command)` fails on an error and finds `npm.cmd` and the

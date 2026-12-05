@@ -443,14 +443,6 @@ FEATURE_USES = {
 }
 
 
-# Features merged into another one: kit.toml and the answers may still name them.
-MERGED = {"renames": "entities"}
-
-# Parts every component had before they became features, by the kit file that shows it has
-# them: an update keeps them (adds them to kit.toml) instead of removing their files.
-WERE_ALWAYS_THERE = {"websocket": "websocket.py", "actions": "services.py"}
-
-
 def kit_paths(lock_text: str) -> set[str]:
     """The component paths of the kit files a .kit-lock.json lists."""
     files = json.loads(lock_text).get("files", {}) if lock_text else {}
@@ -479,11 +471,11 @@ def own_files() -> list[Path]:
 
 def features_wanted() -> tuple[list[str], list[str]] | None:
     """kit.toml's features, and the ones the kit has now (.copier-answers.yml); None without
-    kit.toml (a component from before features: the update writes it)."""
+    kit.toml."""
     if not Path("kit.toml").is_file():
         return None
     wanted = tomllib.loads(Path("kit.toml").read_text(encoding="utf-8")).get("features", [])
-    wanted = sorted({MERGED.get(f, f) for f in wanted})
+    wanted = sorted(set(wanted))
     unknown = sorted(set(wanted) - set(FEATURE_USES))
     if unknown:
         raise TaskError(f"unknown features in kit.toml: {unknown} (see FEATURE_USES)")
@@ -493,15 +485,7 @@ def features_wanted() -> tuple[list[str], list[str]] | None:
     for line in block.splitlines()[1:]:
         if not line.startswith("- "):
             break
-        now.append(MERGED.get(line[2:].strip(), line[2:].strip()))
-    if "\nfeatures:" not in answers:  # from before features: it had them all
-        now = [f for f in FEATURE_USES if f != "panel" or "\npanel: true" in answers]
-    kit = Path("custom_components") / domain() / "_kit"
-    for feature, file in WERE_ALWAYS_THERE.items():
-        if feature == "websocket" and "panel" in {*now, *wanted}:
-            continue  # the panel brings it
-        if feature not in now and (kit / file).is_file():
-            now.append(feature)
+        now.append(line[2:].strip())
     return sorted(wanted), sorted(now)
 
 
@@ -580,12 +564,6 @@ def kit_update(args: list[str]) -> int:
         print(
             f"warning: the component does not use the {feature} feature's kit files "
             f"({', '.join(files)}); delete them by hand if it never will",
-            file=sys.stderr,
-        )
-    if Path("tools/tasks.toml").is_file():
-        print(
-            "warning: mise no longer reads tools/tasks.toml: turn each entry into a file task in "
-            "tools/tasks/ (see tools/README.md)",
             file=sys.stderr,
         )
     print()

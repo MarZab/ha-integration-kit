@@ -609,8 +609,7 @@ More: https://marzab.github.io/ha-integration-kit/frontend/utilities/
   `#!/usr/bin/env -S uv run --no-project --quiet python` and `# MISE description="..."` (at
   most 60 characters).
 - mise reads the `uv run` shebang on Windows too, so every task runs on Linux, macOS and Windows.
-- There is no `tools/tasks.toml` and there are no `.toml` files in `tools/kit/` or
-  `tools/tasks/`. `kit:update` warns while a `tools/tasks.toml` is there.
+- There are no `.toml` files in `tools/kit/` or `tools/tasks/`.
 - mise drops `.py` from a task's name only when no other task has that name.
 - A module several tasks share has no shebang and no execute bit.
 - `tools/kit/scripts/kit.py`: `kit.run(*command)` fails on an error and finds `npm.cmd` and the

@@ -49,10 +49,8 @@ A task that needs packages of its own says so in its shebang
 (`#!/usr/bin/env -S uv run --no-project --quiet --with <package> python`), or runs in the test
 group (`uv run --group test python`). A module several tasks share is a `.py` file there with
 no shebang and no execute bit: mise does not take it for a task (`from _common import ...`).
-A component from before file tasks turns each entry of its `tools/tasks.toml` into a file here
-(its `run` script becomes the file, its description and depends `#MISE` lines) and removes
-`tools/tasks.toml`: mise no longer reads it. Keep no `.toml` files in `tools/kit/` or
-`tools/tasks/`: newer mise reads every `.toml` in a task folder as task definitions.
+Keep no `.toml` files in `tools/kit/` or `tools/tasks/`: newer mise reads every `.toml` in a
+task folder as task definitions.
 
 Checks of the component's own (a second test suite, a linter) are tasks named `check:<name>`;
 `mise run check` and CI run them after the kit's.
