@@ -4,6 +4,9 @@
 from __future__ import annotations
 
 from homeassistant.config_entries import ConfigEntry
+{%- if connection %}
+from homeassistant.const import CONF_API_TOKEN, CONF_HOST, Platform
+{%- endif %}
 from homeassistant.core import HomeAssistant
 {%- if frontend %}
 from homeassistant.exceptions import ConfigEntryError
@@ -11,6 +14,9 @@ from homeassistant.exceptions import ConfigEntryError
 {%- if panel %}
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
+{%- endif %}
+{%- if connection %}
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 {%- endif %}
 {{ "" }}
 {%- if panel %}
@@ -30,14 +36,27 @@ from ._kit.panel import (
     async_serve_frontend,
 )
 {%- endif %}
+{%- if connection %}
+from ._kit.coordinator import quota_store_key
+{%- endif %}
 from ._kit.remove import async_remove_data
+{%- if connection %}
+from .api import Api
+{%- endif %}
 {%- if panel %}
 from .const import DOMAIN, TITLE
-{%- elif cards %}
+{%- elif cards or connection %}
 from .const import DOMAIN
 {%- endif %}
+{%- if connection %}
+from .coordinator import {{ cls }}Coordinator
+
+PLATFORMS = [Platform.SENSOR]
+type {{ cls }}ConfigEntry = ConfigEntry[{{ cls }}Coordinator]
+{%- else %}
 
 type {{ cls }}ConfigEntry = ConfigEntry[None]
+{%- endif %}
 {%- if panel %}
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -80,6 +99,14 @@ async def async_setup_entry(
             translation_placeholders=err.translation_placeholders,
         ) from err
 {%- endif %}
+{%- if connection %}
+    api = Api(async_get_clientsession(hass), entry.data[CONF_HOST], entry.data[CONF_API_TOKEN])
+    coordinator = {{ cls }}Coordinator(hass, entry, api)
+    # Not ready (Home Assistant retries the setup) or a refused token (it asks for a new one)
+    await coordinator.async_config_entry_first_refresh()
+    entry.runtime_data = coordinator
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+{%- endif %}
 {%- if panel %}
     await async_register_panel(hass, PANEL, version)
 {%- endif %}
@@ -93,7 +120,11 @@ async def async_unload_entry(
 {%- if cards %}
     async_remove_cards(hass, {{ 'PANEL' if panel else 'FRONTEND' }})
 {%- endif %}
+{%- if connection %}
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+{%- else %}
     return True
+{%- endif %}
 
 
 async def async_remove_entry(
@@ -105,4 +136,8 @@ async def async_remove_entry(
 {%- if panel %}
     async_remove_panel(hass, PANEL)
 {%- endif %}
+{%- if connection %}
+    await async_remove_data(hass, entry, entry_stores=[quota_store_key(DOMAIN, entry.entry_id)])
+{%- else %}
     await async_remove_data(hass, entry)
+{%- endif %}

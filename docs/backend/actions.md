@@ -59,7 +59,7 @@ Assistant's own admin actions. With `access=` it needs a grant to `automations`.
 An action that reads the loaded entry gets it with `loaded_runtime_data`:
 
 ```python
-store: PantryStore = loaded_runtime_data(call.hass, DOMAIN)
+shopping: ShoppingList = loaded_runtime_data(call.hass, DOMAIN)
 ```
 
 When the integration has no loaded entry, the caller gets Home Assistant's own translated error.

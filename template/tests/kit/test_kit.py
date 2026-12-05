@@ -429,6 +429,7 @@ KIT_ERRORS = {
         "store_too_new": STORE_TOO_NEW,
     },
     "store": {"store_too_new": STORE_TOO_NEW},
+    "coordinator": {"store_too_new": STORE_TOO_NEW},  # its quota is a VersionedStore
     "database": {"database_closed": "{name} is closed; reload the integration."},
     "panel": {"frontend_missing": "The panel is missing ({module}): reinstall the integration."},
     "frontend": {"frontend_missing": "The frontend is missing ({module}): reinstall it."},
@@ -448,7 +449,8 @@ def test_errors_the_kit_raises_are_translated() -> None:
     exceptions = json.loads((folder / "translations" / "en.json").read_text()).get("exceptions", {})
     missing = []
     for module, keys in KIT_ERRORS.items():
-        pattern = re.compile(rf"_kit(\.{module}\b|\s+import\s+.*\b{module}\b)|from \.{module} ")
+        # the component's own `from .store import ...` is its own module, never the kit's
+        pattern = re.compile(rf"_kit(\.{module}\b|\s+import\s+.*\b{module}\b)")
         if not any(pattern.search(text) for text in own):
             continue
         missing += [

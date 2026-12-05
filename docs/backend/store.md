@@ -21,30 +21,17 @@ overwrite, of a file a newer release saved. Every integration has it; the kit's 
 
 ## A store
 
+A store declares its versions and an upgrade step for each. Here a shopping list keeps the jars
+to buy; version 1.2 added what was bought:
+
 ```python
-from typing import Any, ClassVar
-
-from ._kit.store import Upgrades, VersionedStore
-
-
-def _add_colour(data: dict[str, Any]) -> dict[str, Any]:
-    return {**data, "notes": [{"colour": "yellow", **n} for n in data["notes"]]}
-
-
-class NotesStore(VersionedStore[dict[str, Any]]):
-    VERSION = 1
-    MINOR_VERSION = 2
-    UPGRADES: ClassVar[Upgrades] = {
-        (1, 2): _add_colour,  # 1.2: notes have a colour
-    }
-
-
-store = NotesStore(hass, f"{DOMAIN}.notes")
-data = await store.async_load()  # upgraded; None when there is no file yet
-await store.async_save(data)
+--8<-- "examples/pantry/custom_components/pantry/shopping.py:store"
 ```
 
-`async_load`, `async_save` and `async_delay_save` are Home Assistant's own.
+The entry loads it in `async_setup_entry` and keeps it in `entry.runtime_data`; actions and
+commands reach it there. `async_load`, `async_save` and `async_delay_save` are Home Assistant's
+own. Name its key in `async_remove_entry` (`entry_stores=`), so deleting the integration removes
+the file.
 
 ## Versions
 
@@ -65,7 +52,7 @@ the steps after its version, in order, and saves the result.
 
 An older release saves a newer minor file back with its own minor version. The newer release
 then runs its steps again on data already in their shape: a step must leave such data unchanged,
-as `_add_colour` does.
+as `_add_bought` does.
 
 ## Trying it
 

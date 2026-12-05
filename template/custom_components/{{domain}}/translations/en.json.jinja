@@ -1,4 +1,47 @@
 {
+{%- if connection %}
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to {{ name }}",
+        "data": {
+          "host": "Address",
+          "api_token": "API token"
+        },
+        "data_description": {
+          "host": "The address {{ name }} answers at, with its port if it has one.",
+          "api_token": "The token {{ name }} gave you."
+        }
+      },
+      "reauth_confirm": {
+        "title": "New API token",
+        "description": "{{ name }} no longer accepts the API token of {title}. Enter a new one.",
+        "data": {
+          "api_token": "API token"
+        }
+      },
+      "reconfigure": {
+        "title": "Change the connection",
+        "description": "Change the connection of {title}. Leave the token empty to keep it.",
+        "data": {
+          "host": "Address",
+          "api_token": "API token"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "{{ name }} did not answer. Check the address.",
+      "invalid_auth": "{{ name }} refused the token.",
+      "unknown": "Something unexpected went wrong; the log has the details."
+    },
+    "abort": {
+      "already_configured": "This account is already added.",
+      "reauth_successful": "The new token works.",
+      "reconfigure_successful": "Saved; the integration was reloaded.",
+      "wrong_account": "This token belongs to another account. Add that account as a new entry."
+    }
+  },
+{%- else %}
   "config": {
     "step": {
       "user": {
@@ -9,6 +52,7 @@
       "single_instance_allowed": "{{ name }} is already added."
     }
   },
+{%- endif %}
   "options": {
     "step": {
       "settings": {
@@ -30,17 +74,27 @@
       }
     }
   },
+{%- if connection %}
+  "entity": {
+    "sensor": {
+      "status": {
+        "name": "Status"
+      }
+    }
+  },
+{%- endif %}
   "system_health": {
     "info": {
       "version": "Version",
       "loaded_entries": "Loaded entries"
     }
-  }{% if frontend or database or grants %},
+  }{% if frontend or database or grants or connection %},
   "exceptions": {
     {%- set keys = [] %}
     {%- if panel %}{% set _ = keys.append('"frontend_missing": {"message": "The panel is missing ({module}): reinstall the integration."}') %}{% elif frontend %}{% set _ = keys.append('"frontend_missing": {"message": "The dashboard cards are missing ({module}): reinstall the integration."}') %}{% endif %}
     {%- if database %}{% set _ = keys.append('"database_closed": {"message": "{name} is closed; reload the integration."}') %}{% endif %}
-    {%- if grants %}{% set _ = keys.append('"not_allowed": {"message": "You are not allowed to do this."}') %}{% set _ = keys.append('"invalid_grant": {"message": "Not a valid grant: {error}"}') %}{% set _ = keys.append('"store_too_new": {"message": "{name} was saved by a newer release of the integration (version {version}): install that release again, or restore a backup."}') %}{% endif %}
+    {%- if grants %}{% set _ = keys.append('"not_allowed": {"message": "You are not allowed to do this."}') %}{% set _ = keys.append('"invalid_grant": {"message": "Not a valid grant: {error}"}') %}{% endif %}
+    {%- if grants or connection %}{% set _ = keys.append('"store_too_new": {"message": "{name} was saved by a newer release of the integration (version {version}): install that release again, or restore a backup."}') %}{% endif %}
     {{ keys | join(",\n    ") }}
   }{% endif %}
 }

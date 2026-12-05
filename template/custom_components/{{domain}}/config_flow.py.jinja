@@ -1,25 +1,59 @@
 {%- set cls = domain | replace('_', ' ') | title | replace(' ', '') -%}
+{% if connection -%}
+"""Config flow of {{ name }}: the connection (host and API token, checked before the entry is
+added; reauth and reconfigure from _kit/connection.py), and the options (the Configure
+button)."""
+{%- else -%}
 """Config flow of {{ name }}: one entry, added with a confirmation, and its options (the
 Configure button)."""
+{%- endif %}
 
 from __future__ import annotations
 
 from collections.abc import Mapping
 from typing import Any, ClassVar
 
-from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import ConfigEntry{% if not connection %}, ConfigFlow, ConfigFlowResult{% endif %}
+{%- if connection %}
+from homeassistant.const import CONF_API_TOKEN, CONF_HOST
+{%- endif %}
 from homeassistant.core import callback
 from homeassistant.data_entry_flow import section
+{%- if connection %}
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+{%- endif %}
 from homeassistant.helpers.selector import (
     BooleanSelector,
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
+{%- if connection %}
+    TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
+{%- endif %}
 )
 import probatio
 
+{% if connection -%}
+from ._kit.connection import Connected, ConnectionFlow
+{% endif -%}
 from ._kit.options import OptionsFlowMenu
+{% if connection -%}
+from .api import Api
+from .const import CONF_ADVANCED, CONF_REFRESH_MINUTES, CONF_VERBOSE, DOMAIN
+
+CONNECTION = probatio.Schema(
+    {
+        probatio.Required(CONF_HOST): TextSelector(TextSelectorConfig(type=TextSelectorType.URL)),
+        probatio.Required(CONF_API_TOKEN): TextSelector(
+            TextSelectorConfig(type=TextSelectorType.PASSWORD)
+        ),
+    }
+)
+{%- else -%}
 from .const import CONF_ADVANCED, CONF_REFRESH_MINUTES, CONF_VERBOSE, DOMAIN, TITLE
+{%- endif %}
 
 # Each option with its default; the integration reads them from entry.options, which lacks
 # them until the user saves the options once.
@@ -42,6 +76,19 @@ SETTINGS = probatio.Schema(
 )
 
 
+{% if connection -%}
+class {{ cls }}ConfigFlow(ConnectionFlow, domain=DOMAIN):
+    """Add: the host and token, checked; one entry per account. Reauth asks for a new token of
+    the same account; reconfigure changes either (_kit/connection.py)."""
+
+    VERSION = 1
+    CONNECTION = CONNECTION
+
+    async def async_connect(self, data: dict[str, Any]) -> Connected:
+        api = Api(async_get_clientsession(self.hass), data[CONF_HOST], data[CONF_API_TOKEN])
+        account = await api.async_account()
+        return Connected(unique_id=account.id, title=account.name)
+{%- else -%}
 class {{ cls }}ConfigFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 1
 
@@ -49,6 +96,7 @@ class {{ cls }}ConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             return self.async_create_entry(title=TITLE, data={})
         return self.async_show_form(step_id="user")
+{%- endif %}
 
     @staticmethod
     @callback

@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "minor_version": 1,
+  "key": "pantry.01JEXAMPLE.shopping",
+  "data": {
+    "items": [{"shelf": "jams", "jar": "Plum"}]
+  }
+}

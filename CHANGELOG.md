@@ -13,6 +13,16 @@ on `<wa-icon .path=${mdiX}>`. Theme variables come from `ha-theme.ts`, which `Ki
 where the page lacks them. A panel that imported the wrappers no longer builds after
 `kit:update`: replace each with the element above (the Elements docs page shows each one).
 
+- **Connection** (feature `connection`): `_kit/connection.py`'s `ConnectionFlow` asks for the
+  connection (`CONNECTION`), checks it (`async_connect`), adds one entry per account, asks only
+  for the secret fields on reauth and refuses another account's token (`wrong_account`), and
+  changes the connection on reconfigure, keeping a secret left empty. `_kit/coordinator.py`'s
+  `KitCoordinator` tries again after a failure (30 s doubling up to an hour, with jitter, never
+  later than the next update, also without an interval) and keeps to an optional `Quota` counted
+  across restarts. A new component with the feature asks for a host and an API token and has
+  `api.py`, a coordinator, a status sensor and their tests. `api_token` is a secret key in
+  diagnostics. Pantry keeps a shopping list in a `VersionedStore` (`shopping.py`, versions 1.1 and
+  1.2, with fixtures), as the store page's example.
 - **Options** (every component, `_kit/options.py`): `OptionsFlowMenu` is Home Assistant's
   `OptionsFlowWithReload` with the steps as schemas (`STEPS`): one step is a form, several are a
   menu with Save, `async_validate()` refuses values, the forms show the saved values and the

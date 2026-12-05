@@ -24,6 +24,7 @@ copier asks about the panel on its own, and `kit.toml` lists it with the others.
 | `entities` | [Entities](backend/utilities.md#entities) that refresh when the integration's data changes, and following entity renames | an entity's state needs a query, or it stores entity ids |
 | `assist` | [Tools for conversation agents](backend/assist.md) | people will ask about its data in words |
 | `http` | [HTTP views](backend/http.md), such as pictures for `<img>` | something WebSocket cannot carry |
+| `connection` | [A config flow that logs in](backend/connection.md), with reauth and reconfigure, and [polling](backend/polling.md) with backoff and a quota | it talks to a device or service |
 | `grants` | [Who may do what](backend/grants.md) with each of its things | its things belong to different people |
 | `dev` | [A Home Assistant in Docker](dev.md) to try it in | almost always |
 | `next_ha` | A weekly CI run on the next Home Assistant, stable and beta | it is released to others |

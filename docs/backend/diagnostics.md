@@ -60,8 +60,8 @@ assert diagnostics["data"] == {"shelves": 3, "jars": 17}
 ```
 
 <!-- agents -->
-- `_kit/diagnostics.py`: `diagnostics.py` returns `entry_diagnostics(hass, entry, to_redact=TO_REDACT,
-  data=...)` and `device_diagnostics(hass, entry, device, to_redact=TO_REDACT)`. They use Home
+- `_kit/diagnostics.py`: `diagnostics.py` returns `entry_diagnostics(hass, entry,
+  to_redact=TO_REDACT, data=...)` and `device_diagnostics(hass, entry, device, to_redact=TO_REDACT)`. They use Home
   Assistant's `async_redact_data`, `device_entry_as_dict` and `entity_entry_as_dict`.
 - `data` is what the integration knows about its own state (counts, versions, the last update),
   never the user's data. With the database feature, `_kit.sqlite.database_info` gives the file's

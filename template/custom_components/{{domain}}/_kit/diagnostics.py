@@ -25,6 +25,7 @@ SECRETS = frozenset(
     {
         "access_token",
         "api_key",
+        "api_token",
         "client_secret",
         "password",
         "pin",

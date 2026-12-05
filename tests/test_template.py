@@ -21,6 +21,16 @@ import kit_lock  # noqa: E402
 import release  # noqa: E402
 
 ANSWERS = {"domain": "demo_thing", "name": "Demo Thing", "github_repo": "MarZab/ha-demo-thing"}
+DEFAULT_FEATURES = [
+    "websocket",
+    "actions",
+    "database",
+    "grants",
+    "assist",
+    "entities",
+    "dev",
+    "next_ha",
+]
 
 
 def git(cwd: Path, *args: str) -> str:
@@ -360,7 +370,14 @@ def test_update_keeps_websocket_and_actions_of_a_component_from_before_they_were
 @pytest.mark.full
 @pytest.mark.parametrize("panel", [False, True])
 def test_generated_component_passes_its_check(template: Path, tmp_path: Path, panel: bool) -> None:
-    out = generate(template, tmp_path / "ha-demo-thing", panel=panel)
+    # without the panel: a component that connects to a service (its own config flow, client,
+    # coordinator and sensor)
+    features = None if panel else [*DEFAULT_FEATURES, "connection"]
+    out = generate(template, tmp_path / "ha-demo-thing", panel=panel, features=features)
+    if not panel:
+        comp = out / "custom_components" / "demo_thing"
+        assert all((comp / f).is_file() for f in ("api.py", "coordinator.py", "sensor.py"))
+        assert (comp / "_kit" / "connection.py").is_file()
     env = mise_env()
     for task in ("setup", "check", "hassfest"):
         print(f"--- mise run {task}", flush=True)  # noqa: T201

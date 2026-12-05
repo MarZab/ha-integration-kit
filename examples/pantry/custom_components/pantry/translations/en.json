@@ -33,6 +33,20 @@
           "description": "The shelf to count."
         }
       }
+    },
+    "add_to_list": {
+      "name": "Add to the shopping list",
+      "description": "Add a jar to buy for a shelf.",
+      "fields": {
+        "shelf": {
+          "name": "Shelf",
+          "description": "The shelf the jar goes on."
+        },
+        "jar": {
+          "name": "Jar",
+          "description": "What to buy."
+        }
+      }
     }
   },
   "system_health": {

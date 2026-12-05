@@ -1,11 +1,76 @@
 from __future__ import annotations
 
+{% if connection -%}
+from datetime import timedelta
+
+from freezegun.api import FrozenDateTimeFactory
+{% endif -%}
 from homeassistant.config_entries import ConfigEntryState
+{%- if connection %}
+from homeassistant.const import STATE_UNAVAILABLE
+{%- endif %}
 from homeassistant.core import HomeAssistant
+{%- if connection %}
+from homeassistant.helpers import entity_registry as er
+from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
+from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
+
+from custom_components.{{ domain }}.const import DOMAIN
+from custom_components.{{ domain }}.coordinator import UPDATE_INTERVAL
+
+from .conftest import HOST
+{%- else %}
 from pytest_homeassistant.common import MockConfigEntry
+{%- endif %}
 
 
 async def test_setup_and_unload(hass: HomeAssistant, setup_entry: MockConfigEntry) -> None:
     assert setup_entry.state is ConfigEntryState.LOADED
     assert await hass.config_entries.async_unload(setup_entry.entry_id)
     assert setup_entry.state is ConfigEntryState.NOT_LOADED
+{%- if connection %}
+
+
+def _status(hass: HomeAssistant, entry: MockConfigEntry) -> str:
+    unique_id = f"{entry.unique_id or entry.entry_id}_status"
+    entity_id = er.async_get(hass).async_get_entity_id("sensor", DOMAIN, unique_id)
+    assert entity_id is not None
+    state = hass.states.get(entity_id)
+    assert state is not None
+    return state.state
+
+
+async def test_the_sensor_shows_the_status_and_is_unavailable_while_polling_fails(
+    hass: HomeAssistant,
+    setup_entry: MockConfigEntry,
+    service: AiohttpClientMocker,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    assert _status(hass, setup_entry) == "ok"
+
+    service.clear_requests()
+    service.get(f"{HOST}/api/status", status=500)
+    freezer.tick(UPDATE_INTERVAL)
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert _status(hass, setup_entry) == STATE_UNAVAILABLE
+
+    service.clear_requests()
+    service.get(f"{HOST}/api/status", json={"state": "back"})
+    freezer.tick(timedelta(minutes=1))  # the kit retries sooner than the next update
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert _status(hass, setup_entry) == "back"
+
+
+async def test_a_refused_token_asks_for_a_new_one(
+    hass: HomeAssistant, config_entry: MockConfigEntry, service: AiohttpClientMocker
+) -> None:
+    service.clear_requests()
+    service.get(f"{HOST}/api/status", status=401)
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert config_entry.state is ConfigEntryState.SETUP_ERROR
+    [flow] = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+    assert flow["context"]["source"] == "reauth"
+{%- endif %}

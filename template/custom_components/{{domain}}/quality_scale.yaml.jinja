@@ -4,7 +4,11 @@
 rules:
   # Bronze
   action-setup: todo
+{%- if connection %}
+  appropriate-polling: done  # every 5 minutes (coordinator.py)
+{%- else %}
   appropriate-polling: exempt  # nothing polls (yet); change it when something does
+{%- endif %}
   brands: done  # brand/icon.png and icon@2x.png (a kit test checks them)
   common-modules: todo
   config-flow: done
@@ -19,21 +23,53 @@ rules:
   entity-event-setup: todo
   entity-unique-id: todo
   has-entity-name: todo
+{%- if connection %}
+  runtime-data: done  # entry.runtime_data is the coordinator
+{%- else %}
   runtime-data: todo
+{%- endif %}
+{%- if connection %}
+  test-before-configure: done  # the config flow checks the account (async_connect)
+{%- else %}
   test-before-configure: exempt  # connects to nothing (change it when it does)
+{%- endif %}
+{%- if connection %}
+  test-before-setup: done  # async_config_entry_first_refresh
+{%- else %}
   test-before-setup: exempt  # connects to nothing (change it when it does)
+{%- endif %}
+{%- if connection %}
+  unique-config-entry: done  # one entry per account (its unique id)
+{%- else %}
   unique-config-entry: done  # single_config_entry in manifest.json
+{%- endif %}
 
   # Silver
   action-exceptions: todo
   config-entry-unloading: todo
   docs-configuration-parameters: todo
   docs-installation-parameters: todo
+{%- if connection %}
+  entity-unavailable: done  # CoordinatorEntity
+{%- else %}
   entity-unavailable: todo
+{%- endif %}
   integration-owner: todo
+{%- if connection %}
+  log-when-unavailable: done  # the coordinator logs an outage once and its end once
+{%- else %}
   log-when-unavailable: todo
+{%- endif %}
+{%- if connection %}
+  parallel-updates: done  # PARALLEL_UPDATES = 0 in sensor.py
+{%- else %}
   parallel-updates: todo
+{%- endif %}
+{%- if connection %}
+  reauthentication-flow: done  # _kit/connection.py
+{%- else %}
   reauthentication-flow: todo
+{%- endif %}
   test-coverage: todo
 
   # Gold
@@ -55,11 +91,19 @@ rules:
   entity-translations: todo
   exception-translations: done  # the starter and the kit raise only translated errors; keep it so
   icon-translations: todo
+{%- if connection %}
+  reconfiguration-flow: done  # _kit/connection.py
+{%- else %}
   reconfiguration-flow: todo
+{%- endif %}
   repair-issues: todo
   stale-devices: todo
 
   # Platinum
   async-dependency: todo
+{%- if connection %}
+  inject-websession: done  # Api gets Home Assistant's session
+{%- else %}
   inject-websession: todo
+{%- endif %}
   strict-typing: done  # mypy --strict (mise run type)

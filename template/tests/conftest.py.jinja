@@ -1,0 +1,30 @@
+"""Fixtures of this component; the template's are in tests/kit/plugin.py."""
+{%- if connection %}
+
+from typing import Any
+
+from homeassistant.const import CONF_API_TOKEN, CONF_HOST
+import pytest
+from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
+
+HOST = "https://{{ domain | replace('_', '-') }}.example"
+ACCOUNT = {"id": "account-1", "name": "Home"}
+STATUS = {"state": "ok"}
+{%- endif %}
+
+pytest_plugins = ["tests.kit.plugin"]
+{%- if connection %}
+
+
+@pytest.fixture
+def entry_data() -> dict[str, Any]:
+    return {CONF_HOST: HOST, CONF_API_TOKEN: "test-token"}
+
+
+@pytest.fixture(autouse=True)
+def service(aioclient_mock: AiohttpClientMocker) -> AiohttpClientMocker:
+    """The device or service, answering every test: no network."""
+    aioclient_mock.get(f"{HOST}/api/account", json=ACCOUNT)
+    aioclient_mock.get(f"{HOST}/api/status", json=STATUS)
+    return aioclient_mock
+{%- endif %}

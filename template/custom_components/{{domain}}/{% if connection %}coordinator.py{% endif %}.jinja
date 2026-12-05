@@ -1,0 +1,33 @@
+{%- set cls = domain | replace('_', ' ') | title | replace(' ', '') -%}
+"""Polls {{ name }}'s status (_kit/coordinator.py: backoff after failures, an optional quota)."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+from typing import Any
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers.update_coordinator import UpdateFailed
+
+from ._kit.connection import CannotConnect, InvalidAuth
+from ._kit.coordinator import KitCoordinator
+from .api import Api
+from .const import DOMAIN
+
+UPDATE_INTERVAL = timedelta(minutes=5)
+
+
+class {{ cls }}Coordinator(KitCoordinator[dict[str, Any]]):
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, api: Api) -> None:
+        super().__init__(hass, entry, name=DOMAIN, update_interval=UPDATE_INTERVAL)
+        self.api = api
+
+    async def _async_update_data(self) -> dict[str, Any]:
+        try:
+            return await self.api.async_status()
+        except InvalidAuth as err:
+            raise ConfigEntryAuthFailed(str(err)) from err  # Home Assistant asks for a new token
+        except CannotConnect as err:
+            raise UpdateFailed(str(err)) from err

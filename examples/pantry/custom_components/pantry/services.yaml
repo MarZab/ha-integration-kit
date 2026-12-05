@@ -6,3 +6,16 @@ count:
       selector:
         select:
           options: [jams, spices, pickles]
+add_to_list:
+  fields:
+    shelf:
+      required: true
+      example: jams
+      selector:
+        select:
+          options: [jams, spices, pickles]
+    jar:
+      required: true
+      example: Plum
+      selector:
+        text:

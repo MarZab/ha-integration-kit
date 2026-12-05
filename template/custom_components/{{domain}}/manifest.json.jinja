@@ -13,6 +13,8 @@
   "iot_class": "{{ iot_class }}",
   "issue_tracker": "https://github.com/{{ github_repo }}/issues",
   "requirements": [],
+{%- if not connection %}
   "single_config_entry": true,
+{%- endif %}
   "version": "0.1.0"
 }

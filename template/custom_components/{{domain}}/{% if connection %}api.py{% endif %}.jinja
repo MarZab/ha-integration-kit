@@ -1,0 +1,50 @@
+"""The client of the device or service {{ name }} connects to. Replace the two requests with the
+real ones; keep the errors: the config flow and the coordinator turn them into Home Assistant's."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
+
+import aiohttp
+
+from ._kit.connection import CannotConnect, InvalidAuth
+
+TIMEOUT = aiohttp.ClientTimeout(total=30)
+
+
+@dataclass(frozen=True)
+class Account:
+    id: str
+    name: str
+
+
+class Api:
+    def __init__(self, session: aiohttp.ClientSession, host: str, token: str) -> None:
+        self._session = session
+        self._host = host.rstrip("/")
+        self._token = token
+
+    async def async_account(self) -> Account:
+        """Whose token this is: the config flow's unique id and title."""
+        data = await self._get("/api/account")
+        return Account(id=str(data["id"]), name=str(data.get("name") or data["id"]))
+
+    async def async_status(self) -> dict[str, Any]:
+        """What the coordinator polls."""
+        return await self._get("/api/status")
+
+    async def _get(self, path: str) -> dict[str, Any]:
+        try:
+            async with self._session.get(
+                self._host + path,
+                headers={"Authorization": f"Bearer {self._token}"},
+                timeout=TIMEOUT,
+            ) as response:
+                if response.status in (401, 403):
+                    raise InvalidAuth(f"{path}: {response.status}")
+                response.raise_for_status()
+                data: dict[str, Any] = await response.json()
+                return data
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise CannotConnect(f"{path}: {err}") from err

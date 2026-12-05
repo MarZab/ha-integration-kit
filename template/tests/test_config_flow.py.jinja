@@ -3,19 +3,121 @@ from __future__ import annotations
 from unittest.mock import patch
 
 from homeassistant import config_entries
+{%- if connection %}
+from homeassistant.const import CONF_API_TOKEN, CONF_HOST
+{%- endif %}
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+{%- if connection %}
+import pytest
+{%- endif %}
 from pytest_homeassistant.common import MockConfigEntry
+{%- if connection %}
+from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
+{%- endif %}
 
 from custom_components.{{ domain }}.const import (
     CONF_ADVANCED,
     CONF_REFRESH_MINUTES,
     CONF_VERBOSE,
     DOMAIN,
+{%- if not connection %}
     TITLE,
+{%- endif %}
 )
+{%- if connection %}
+
+from .conftest import ACCOUNT, HOST
+{%- endif %}
 
 
+{% if connection -%}
+async def test_user_step_checks_the_account_and_adds_it_once(hass: HomeAssistant) -> None:
+    flows = hass.config_entries.flow
+    data = {CONF_HOST: HOST, CONF_API_TOKEN: "test-token"}
+    result = await flows.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    assert result["type"] is FlowResultType.FORM
+    result = await flows.async_configure(result["flow_id"], data)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert (result["title"], result["result"].unique_id) == (ACCOUNT["name"], ACCOUNT["id"])
+
+    again = await flows.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    again = await flows.async_configure(again["flow_id"], data)
+    assert again["type"] is FlowResultType.ABORT
+    assert again["reason"] == "already_configured"
+
+
+@pytest.mark.parametrize(
+    ("answer", "error"),
+    [({"status": 401}, "invalid_auth"), ({"status": 500}, "cannot_connect")],
+)
+async def test_user_step_shows_what_failed(
+    hass: HomeAssistant, service: AiohttpClientMocker, answer: dict[str, int], error: str
+) -> None:
+    service.clear_requests()
+    service.get(f"{HOST}/api/account", **answer)
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_HOST: HOST, CONF_API_TOKEN: "bad"}
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": error}
+
+
+def _account_entry(hass: HomeAssistant) -> MockConfigEntry:
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title=ACCOUNT["name"],
+        unique_id=ACCOUNT["id"],
+        data={CONF_HOST: HOST, CONF_API_TOKEN: "old-token"},
+    )
+    entry.add_to_hass(hass)
+    return entry
+
+
+async def test_reauth_saves_a_new_token_of_the_same_account(hass: HomeAssistant) -> None:
+    entry = _account_entry(hass)
+    result = await entry.start_reauth_flow(hass)
+    assert result["step_id"] == "reauth_confirm"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_API_TOKEN: "new-token"}
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reauth_successful"
+    assert entry.data[CONF_API_TOKEN] == "new-token"
+
+
+async def test_reauth_refuses_a_token_of_another_account(
+    hass: HomeAssistant, service: AiohttpClientMocker
+) -> None:
+    entry = _account_entry(hass)
+    service.clear_requests()
+    service.get(f"{HOST}/api/account", json={"id": "someone-else", "name": "Other"})
+    result = await entry.start_reauth_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_API_TOKEN: "their-token"}
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "wrong_account"
+    assert entry.data[CONF_API_TOKEN] == "old-token"
+
+
+async def test_reconfigure_changes_the_host_and_keeps_an_empty_token(
+    hass: HomeAssistant, service: AiohttpClientMocker
+) -> None:
+    entry = _account_entry(hass)
+    service.get("https://new.example/api/account", json=ACCOUNT)
+    result = await entry.start_reconfigure_flow(hass)
+    assert result["step_id"] == "reconfigure"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_HOST: "https://new.example"}
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data == {CONF_HOST: "https://new.example", CONF_API_TOKEN: "old-token"}
+{%- else -%}
 async def test_user_step_adds_one_entry(hass: HomeAssistant) -> None:
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
@@ -30,6 +132,7 @@ async def test_user_step_adds_one_entry(hass: HomeAssistant) -> None:
     )
     assert again["type"] is FlowResultType.ABORT
     assert again["reason"] == "single_instance_allowed"
+{%- endif %}
 
 
 async def test_options_are_saved_and_reload_the_entry(

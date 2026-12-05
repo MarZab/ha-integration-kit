@@ -436,6 +436,7 @@ FEATURE_USES = {
     "assist": _kit_import("llm"),
     "entities": _kit_import("entity", "renames"),
     "http": _kit_import("http"),
+    "connection": _kit_import("connection", "coordinator"),
     "cards": _kit_import("cards", "frontend") + r"|from\s+\S*kit/kit-card",
     "dev": r"(from|import)\s+(devha|devenv)\b",
     "next_ha": r"(?!)",

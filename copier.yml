@@ -21,8 +21,11 @@ _exclude:
   - "{% if not starter %}custom_components/*/*websocket.py*{% endif %}"
   - "{% if not starter %}custom_components/*/diagnostics.py*{% endif %}"
   - "{% if not starter %}custom_components/*/system_health.py*{% endif %}"
+  - "{% if not starter %}custom_components/*/*api.py*{% endif %}"
+  - "{% if not starter %}custom_components/*/*coordinator.py*{% endif %}"
+  - "{% if not starter %}custom_components/*/*sensor.py*{% endif %}"
   - "{% if not starter %}tests/__init__.py{% endif %}"
-  - "{% if not starter %}tests/conftest.py{% endif %}"
+  - "{% if not starter %}tests/conftest.py*{% endif %}"
   - "{% if not starter %}tests/test_*{% endif %}"
   - "{% if not starter %}tests/*test_panel.py*{% endif %}"
   - "{% if not starter %}*frontend*/src/*-panel.ts*{% endif %}"
@@ -123,9 +126,11 @@ features:
     <domain>/access/grants and /access/set); assist: Assist tools; entities:
     entities refreshed from its database, following entity renames; http: HTTP views for files,
     pictures and devices; cards: dashboard cards in Lit + TypeScript (the frontend build, as the
-    panel's); dev: the Docker dev Home Assistant (install, dev:*, devha); next_ha: the weekly tests
-    on the next Home Assistant.
-  choices: [websocket, actions, database, grants, assist, entities, http, cards, dev, next_ha]
+    panel's); connection: it connects to a device or service (a config flow asking for the
+    connection, with reauth and reconfigure; a polling coordinator with backoff and a quota);
+    dev: the Docker dev Home Assistant (install, dev:*, devha); next_ha: the weekly tests on the
+    next Home Assistant.
+  choices: [websocket, actions, database, grants, assist, entities, http, cards, connection, dev, next_ha]
   default: [websocket, actions, database, grants, assist, entities, dev, next_ha]
 
 # One switch per feature for the file names ({% if database %}...): computed, not asked or saved.
@@ -136,6 +141,7 @@ database: {type: bool, default: "{{ 'database' in features }}", when: false}
 grants: {type: bool, default: "{{ 'grants' in features }}", when: false}
 assist: {type: bool, default: "{{ 'assist' in features }}", when: false}
 entities: {type: bool, default: "{{ 'entities' in features }}", when: false}
+connection: {type: bool, default: "{{ 'connection' in features }}", when: false}
 dev: {type: bool, default: "{{ 'dev' in features }}", when: false}
 next_ha: {type: bool, default: "{{ 'next_ha' in features }}", when: false}
 http: {type: bool, default: "{{ 'http' in features }}", when: false}
@@ -171,6 +177,9 @@ _skip_if_exists:
   - "custom_components/{{ domain }}/quality_scale.yaml"
   - "custom_components/{{ domain }}/diagnostics.py"
   - "custom_components/{{ domain }}/system_health.py"
+  - "custom_components/{{ domain }}/api.py"
+  - "custom_components/{{ domain }}/coordinator.py"
+  - "custom_components/{{ domain }}/sensor.py"
   - "custom_components/{{ domain }}/brand/icon.png"
   - "custom_components/{{ domain }}/brand/icon@2x.png"
   - "tests/__init__.py"

@@ -312,6 +312,38 @@ More: https://marzab.github.io/ha-integration-kit/backend/assist/
 
 More: https://marzab.github.io/ha-integration-kit/backend/http/
 
+## Connection
+
+- `_kit/connection.py` (`connection` feature): `ConnectionFlow` is the config flow, with
+  `CONNECTION` (the user step's probatio schema) and `async_connect(data) -> Connected(unique_id,
+  title)`, which raises `InvalidAuth`, `CannotConnect` or `WrongAccount` (the token works but
+  cannot see what the entry uses: the form shows `wrong_account`).
+- After the user step's check the flow calls `async_connected(data, connected)`, which adds the
+  entry; override it to go on with the integration's own steps.
+- The user step adds one entry per account (the unique id); reauth asks only for the secret
+  fields; reconfigure shows every field and keeps a secret left empty; both abort with
+  `wrong_account` for another account, then save and reload.
+- `ConfigEntryAuthFailed` raised in setup or by a coordinator starts reauth.
+- A new component with the feature has `api.py`, a coordinator, a sensor and their tests;
+  `tests/conftest.py` answers the client with `aioclient_mock`.
+
+More: https://marzab.github.io/ha-integration-kit/backend/connection/
+
+## Polling
+
+- `_kit/coordinator.py` (`connection` feature): `KitCoordinator[T]` is `DataUpdateCoordinator`
+  for one config entry: `KitCoordinator(hass, entry, name=, update_interval=, backoff=, quota=)`.
+- After a failure it tries again sooner (`Backoff`: 30 s doubling up to an hour, with jitter),
+  never later than the normal update, also without an interval; not after
+  `ConfigEntryAuthFailed`.
+- `UpdateFailed(retry_after=...)`, logging an outage once and its end once, and reauth on
+  `ConfigEntryAuthFailed` are Home Assistant's own.
+- `Quota(calls, per)` pauses polling when used up, keeps the entities' values, logs once per
+  window and keeps the count in `.storage/<domain>.<entry id>.quota`
+  (`quota_store_key(domain, entry_id)` for `async_remove_entry`).
+
+More: https://marzab.github.io/ha-integration-kit/backend/polling/
+
 ## Options
 
 - `_kit/options.py`: `OptionsFlowMenu` is `OptionsFlowWithReload` with `STEPS: ClassVar[Mapping[str,
@@ -356,8 +388,8 @@ More: https://marzab.github.io/ha-integration-kit/backend/store/
 
 ## Diagnostics
 
-- `_kit/diagnostics.py`: `diagnostics.py` returns `entry_diagnostics(hass, entry, to_redact=TO_REDACT,
-  data=...)` and `device_diagnostics(hass, entry, device, to_redact=TO_REDACT)`. They use Home
+- `_kit/diagnostics.py`: `diagnostics.py` returns `entry_diagnostics(hass, entry,
+  to_redact=TO_REDACT, data=...)` and `device_diagnostics(hass, entry, device, to_redact=TO_REDACT)`. They use Home
   Assistant's `async_redact_data`, `device_entry_as_dict` and `entity_entry_as_dict`.
 - `data` is what the integration knows about its own state (counts, versions, the last update),
   never the user's data. With the database feature, `_kit.sqlite.database_info` gives the file's
