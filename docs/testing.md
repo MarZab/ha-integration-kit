@@ -13,7 +13,7 @@ actions, pins), so a missing translation fails here and not in a user's log.
 
 pytest with [pytest-homeassistant](https://github.com/MatthewFlamm/pytest-homeassistant-custom-component)
 of the Home Assistant release the component targets; `mise run test` runs it (and builds the
-panel first), `mise run check` adds coverage. The kit's own tests (`tests/kit/`) run in every
+frontend first), `mise run check` adds coverage. The kit's own tests (`tests/kit/`) run in every
 component: they test the shared code, and they check the component against the kit's rules
 ([tests/kit/][]).
 
@@ -31,5 +31,7 @@ component: they test the shared code, and they check the component against the k
   reported; fix it (`hass.async_add_executor_job`) rather than silence it.
 - Kit tests also check brand images, translations (same keys and placeholders in every
   language), translated exceptions and repair issues, actions in `services.yaml`, pins against
-  Home Assistant's, `hacs.json`'s minimum, and `kit.toml` against the kit's files.
+  Home Assistant's, `hacs.json`'s minimum, and `kit.toml` against the kit's files; and what the
+  kit's files need in the component's own `manifest.json` (dependencies) and, with a frontend,
+  `hacs.json` (`zip_release`, `filename`): `mise run kit:update` adds those.
 <!-- /agents -->

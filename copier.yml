@@ -117,7 +117,8 @@ features:
   multiselect: true
   help: >-
     The kit's parts this component uses (more later: kit.toml, then mise run kit:update). database: SQLite store, schema upgrades, backup hold;
-    grants: who may do what with its things, the grant editor; assist: Assist tools; entities:
+    grants: who may do what with its things (the integration draws its own editor with
+    <domain>/access/grants and /access/set); assist: Assist tools; entities:
     entities refreshed from its database, following entity renames; http: HTTP views for files,
     pictures and devices; cards: dashboard cards in Lit + TypeScript (the frontend build, as the
     panel's); dev: the Docker dev Home Assistant (install, dev:*, devha); next_ha: the weekly tests

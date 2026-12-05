@@ -74,7 +74,7 @@ url = signed_url(hass, f"/api/{DOMAIN}/picture?id={pid}&v={picture.version}")
 ```
 
 It is signed for the asker's login and works for GET and HEAD. The same URL comes back for the
-same login until half its lifetime (one hour by default) is over: a new signature would be a new
+same login and `lifetime` until half that lifetime (one hour by default) is over: a new signature would be a new
 URL, and the browser would download every picture again on each listing. Put the content's
 version in the query, so a change is a new URL.
 
@@ -99,9 +99,12 @@ class FrameView(View):
 ```
 
 `tokens` returns the tokens that open this request (`?token=`), or None when what it names is
-not there. A logged-in request opens it too; a missing or old token is a 403, a request for
-something that is not there 401 (404 when logged in). Keep the token out of logs: it is in the
-URL. **A kit test fails** for a view with `requires_auth = False` whose methods do not go
+not there. A logged-in request opens it too; a missing or old token is a 403, and so is a
+request for something that is not there (404 when logged in): never a 401, which Home Assistant
+would count as a failed login, unless the request sent an `Authorization` header that failed.
+`tokens=` does not go with `access=` (a token has no user, so no grant could let it in: the
+decorator raises `ValueError`); check what a token opens in `tokens=` itself. Keep the token out
+of logs: it is in the URL. **A kit test fails** for a view with `requires_auth = False` whose methods do not go
 through `@handler`.
 
 ## Files and caching

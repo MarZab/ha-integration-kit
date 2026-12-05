@@ -70,7 +70,7 @@ More: https://marzab.github.io/ha-integration-kit/features/
   hashes are in `.kit-lock.json`). A change they need goes into ha-integration-kit; then
   `mise run kit:update`.
 - **Rendered from the kit's template and merged on update:** `mise.toml`, `pyproject.toml`,
-  `.gitignore`. Small local additions are fine, such as a requirement in the `test` group, a
+  `.gitignore`, `.gitattributes`. Small local additions are fine, such as a requirement in the `test` group, a
   `DEV_PORT`, `DEV_TZ` or `PANEL_PATH` of its own, or `[[tool.mypy.overrides]]` with
   `ignore_errors = true` for modules not typed yet (from before the kit; take a module off
   the list once it passes, never add new code to it).
@@ -79,7 +79,8 @@ More: https://marzab.github.io/ha-integration-kit/features/
 - `kit.toml` is the component's: the kit [features](features.md) it uses.
 - **The integration's own:** everything else. That includes its code, manifest, translations,
   `quality_scale.yaml`, `tests/*.py`, the panel's and cards' own files in `frontend/`, README, CHANGELOG,
-  `hacs.json` and the rest of `tools/`. Its tasks are files in `tools/tasks/`, shared code
+  `hacs.json` and the rest of `tools/`. `mise run kit:update` only adds to `manifest.json`
+  and `hacs.json` the keys a kit feature needs (dependencies, the zip release). Its tasks are files in `tools/tasks/`, shared code
   for them in `tools/scripts/`, its dev Home Assistant settings in `tools/`.
 - `.copier-answers.yml` records the kit version and the answers. Never edit it by hand.
 
@@ -87,8 +88,9 @@ More: https://marzab.github.io/ha-integration-kit/ownership/
 
 ## WebSocket commands
 
-- `_kit/websocket.py`: `@command(schema, admin=..., access=...)`, `@subscription(schema)` (live
-  updates: the handler gets `send(data)` and returns how to stop), `async_register` in
+- `_kit/websocket.py`: `@command(schema, admin=..., access=...)`, `@subscription(schema, access=...)`
+  (live updates: the handler gets `send(data)` and returns how to stop; with `access=` it ends
+  with the refusal when the grant goes), `async_register` in
   `async_setup` (needs `websocket_api` in the manifest's dependencies).
 
 More: https://marzab.github.io/ha-integration-kit/backend/websocket/
@@ -129,7 +131,9 @@ More: https://marzab.github.io/ha-integration-kit/backend/database/
   `device:<id>` for a voice satellite), a level (`READ` < `CONTROL` < `EDIT`) and a resource
   (`kind:id` or `kind:*`); nothing granted is refused, admins included.
   `await async_setup_access(hass, DOMAIN, kinds=[...])` in `async_setup`; the first grants
-  once, when `access.stored` is False (a new install);
+  in `async_setup_entry` (not `async_setup`: it does not run again when the integration is
+  deleted and added again), when `access.stored` is False (a new install); a removed person's
+  grants are removed with it;
   `access=Need(DOMAIN, level, lambda data: "kind:...")` on `@command`, `@subscription`,
   `@service` and `@tool`; `access_of(hass, DOMAIN)` for `can`, `require`, `visible` (lists),
   `async_set` (a new thing's first grants) and `async_remove_resource`.
@@ -190,7 +194,8 @@ More: https://marzab.github.io/ha-integration-kit/backend/utilities/#entities
 - `_kit/remove.py`: `async_remove_entry` calls `async_remove_data(hass, entry,
   entry_stores=..., entry_folders=..., stores=..., kept=...)`: an entry's own Store keys and
   folders under `.cache/<domain>/` go with it; `.cache/<domain>/`, `stores` and the grants with
-  the last entry. A database of people's records is `kept`, never removed.
+  the last entry. A database of people's records is `kept`, never removed. A Store saved with
+  `async_delay_save` is passed as the `Store` object (its pending save is dropped), not its key.
 
 More: https://marzab.github.io/ha-integration-kit/backend/utilities/#when-the-integration-is-deleted
 
@@ -253,7 +258,7 @@ More: https://marzab.github.io/ha-integration-kit/frontend/utilities/
 
 - Every command is a mise task (`mise tasks` lists them); arguments after `--` go to the task.
   `mise run check` is what CI runs: lint (with zizmor on the workflows), types, tests, the
-  panel's types, build and tests, and the component's own `check:<name>` tasks.
+  frontend's (panel or cards) types, build and tests, and the component's own `check:<name>` tasks.
 - The component's own tasks are executable Python files in `tools/tasks/` (folder = prefix:
   `tools/tasks/e2e/mobile.py` is `e2e:mobile`) starting with
   `#!/usr/bin/env -S uv run --no-project --quiet python` and `# MISE description="..."` (at
@@ -310,13 +315,16 @@ More: https://marzab.github.io/ha-integration-kit/python/
   reported; fix it (`hass.async_add_executor_job`) rather than silence it.
 - Kit tests also check brand images, translations (same keys and placeholders in every
   language), translated exceptions and repair issues, actions in `services.yaml`, pins against
-  Home Assistant's, `hacs.json`'s minimum, and `kit.toml` against the kit's files.
+  Home Assistant's, `hacs.json`'s minimum, and `kit.toml` against the kit's files; and what the
+  kit's files need in the component's own `manifest.json` (dependencies) and, with a frontend,
+  `hacs.json` (`zip_release`, `filename`): `mise run kit:update` adds those.
 
 More: https://marzab.github.io/ha-integration-kit/testing/
 
 ## Releases and CI
 
-- `mise run release` is the only way the version changes (tag in the same push); extras and
+- `mise run release` is the only way the version changes (tag in the same push), from the
+  default branch up to date with origin (`-- --branch` for a fix on another branch); extras and
   version stamps are in `[tool.kit.release]` in `pyproject.toml`.
 - `mise run kit:ha -- <version> [--min <version>]` moves tests and the dev Home Assistant to
   another release; `-- beta --trial` only runs the tests on the newest beta.

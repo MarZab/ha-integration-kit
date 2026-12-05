@@ -49,6 +49,12 @@ def template(tmp_path: Path) -> Path:
     return src
 
 
+def dev_machine_env() -> dict[str, str]:
+    """kit:update as on a developer's machine: without CI (GitHub sets CI=true), where it would use
+    package-lock.json as committed instead of writing it."""
+    return {k: v for k, v in os.environ.items() if k != "CI"} | {"DOMAIN": "demo_thing"}
+
+
 def generate(
     template: Path,
     dst: Path,
@@ -279,7 +285,7 @@ def test_features_choose_the_kit_files_and_update_switches_them(
     assert 'features = ["database", "panel"]' in kit_toml
 
     def update() -> subprocess.CompletedProcess[str]:
-        env = {**os.environ, "DOMAIN": "demo_thing"}
+        env = dev_machine_env()
         command = [sys.executable, "tools/kit/scripts/kit.py", "kit:update", "--defaults"]
         return subprocess.run(command, cwd=out, env=env, capture_output=True, text=True)
 
@@ -323,11 +329,7 @@ def test_features_choose_the_kit_files_and_update_switches_them(
 @pytest.mark.parametrize("panel", [False, True])
 def test_generated_component_passes_its_check(template: Path, tmp_path: Path, panel: bool) -> None:
     out = generate(template, tmp_path / "ha-demo-thing", panel=panel)
-    env = {
-        k: v
-        for k, v in os.environ.items()
-        if k not in ("VIRTUAL_ENV", "DOMAIN", "UV_PROJECT_ENVIRONMENT")
-    }
+    env = mise_env()
     for task in ("setup", "check", "hassfest"):
         print(f"--- mise run {task}", flush=True)  # noqa: T201
         subprocess.run(["mise", "trust", "-q"], cwd=out, check=True, env=env)
@@ -381,8 +383,10 @@ def test_tasks_are_python_with_short_descriptions() -> None:
 
 
 def mise_env() -> dict[str, str]:
-    """The environment for mise in a generated component (not this repository's)."""
-    skip = ("VIRTUAL_ENV", "DOMAIN", "UV_PROJECT_ENVIRONMENT")
+    """The environment for mise in a generated component (not this repository's), as on a
+    developer's machine: without CI (GitHub sets CI=true), where a component uses package-lock.json
+    as committed, and a freshly generated one has none yet."""
+    skip = ("VIRTUAL_ENV", "DOMAIN", "UV_PROJECT_ENVIRONMENT", "CI")
     return {k: v for k, v in os.environ.items() if k not in skip}
 
 
@@ -651,8 +655,17 @@ def test_install_fills_config_flow_forms_from_defaults_and_answers() -> None:
     assert devha.step_input(schema[:2], {"folders": ["a"]}) == {"folders": ["a"]}
 
 
-@pytest.mark.parametrize("notes", ["## 1.2.0\n\nThe changes.\n", ""])
-def test_the_release_workflow_publishes_the_files_and_the_notes(tmp_path: Path, notes: str) -> None:
+@pytest.mark.parametrize(
+    ("notes", "compare", "latest"),
+    [
+        ("## 1.2.0\n\nThe changes.\n", "identical", "--latest"),
+        ("", "behind", "--latest"),
+        ("", "diverged", "--latest=false"),  # not on the default branch: not the latest
+    ],
+)
+def test_the_release_workflow_publishes_the_files_and_the_notes(
+    tmp_path: Path, notes: str, compare: str, latest: str
+) -> None:
     """The publish step's script, with `gh` recording what it was asked to do."""
     workflow = yaml.safe_load((ROOT / "template/.github/workflows/release.yaml").read_text())
     (step,) = [
@@ -668,7 +681,9 @@ def test_the_release_workflow_publishes_the_files_and_the_notes(tmp_path: Path, 
     (release / "demo.zip").write_text("zip")
     gh = bin_ / "gh"
     gh.write_text(
-        '#!/usr/bin/env bash\nprintf "%s\\n" "$@" > "$TMP_OUT/args"\n'
+        "#!/usr/bin/env bash\n"
+        'if [ "$1" = api ]; then printf "%s\\n" "$@" > "$TMP_OUT/api"; echo "$COMPARE"; exit; fi\n'
+        'printf "%s\\n" "$@" > "$TMP_OUT/args"\n'
         'for a in "$@"; do\n'
         '  [ "$prev" = --notes-file ] && cat "$a" > "$TMP_OUT/notes"; prev=$a\n'
         "done\n"
@@ -679,11 +694,16 @@ def test_the_release_workflow_publishes_the_files_and_the_notes(tmp_path: Path, 
         "RUNNER_TEMP": str(temp),
         "TMP_OUT": str(tmp_path),
         "GITHUB_REF_NAME": "v1.2.0",
+        "GH_REPO": "MarZab/ha-demo",
+        "DEFAULT_BRANCH": "main",
+        "COMPARE": compare,
     }
+    assert step["env"]["DEFAULT_BRANCH"] == "${{ github.event.repository.default_branch }}"
     subprocess.run(["bash", "-eo", "pipefail", "-c", step["run"]], cwd=release, env=env, check=True)
     args = (tmp_path / "args").read_text().splitlines()
     assert args[:4] == ["release", "create", "v1.2.0", "--verify-tag"]
-    assert "--latest" in args
+    assert latest in args
+    assert "repos/MarZab/ha-demo/compare/main...v1.2.0" in (tmp_path / "api").read_text()
     assert args[-1] == "demo.zip"  # the release's files: not channel, not the notes
     assert ("--notes-file" in args) == bool(notes)
     if notes:
@@ -707,16 +727,17 @@ def test_npm_installs_when_the_lock_is_behind_package_json(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """kit:update adds dependencies to package.json only: npm ci against the old lock fails, so
-    npm_ready() runs npm install then and says the lock changed."""
+    on a dev machine npm_ready() runs npm install then and says the lock changed. Whether the lock
+    is behind is in the files (package.json's dependencies against the lock's), not their times."""
     kit = kit_module()
     monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("CI", raising=False)
     package = {"dependencies": {"lit": "^3.3.3"}, "devDependencies": {"vite": "^8.4.1"}}
     lock = {"lockfileVersion": 3, "packages": {"": dict(package)}}
     (tmp_path / "package.json").write_text(json.dumps(package))
     (tmp_path / "package-lock.json").write_text(json.dumps(lock))
     (tmp_path / "node_modules").mkdir()
     (tmp_path / "node_modules" / ".package-lock.json").write_text("{}")
-    os.utime(tmp_path / "package.json", (1, 1))
     calls: list[str] = []
 
     def run(*command: str) -> None:
@@ -728,6 +749,9 @@ def test_npm_installs_when_the_lock_is_behind_package_json(
             )
 
     monkeypatch.setattr(kit, "run", run)
+    os.utime(tmp_path / "package-lock.json", (1, 1))
+    os.utime(tmp_path / "package.json")  # newer than the lock, but the same dependencies
+    assert not kit.npm_lock_stale(tmp_path / "package.json", tmp_path / "package-lock.json")
     assert kit.npm_ready() is False  # current: nothing to do
     assert calls == []
 
@@ -740,13 +764,258 @@ def test_npm_installs_when_the_lock_is_behind_package_json(
     assert "package-lock.json changed" in capsys.readouterr().err
     assert not kit.npm_lock_stale(tmp_path / "package.json", tmp_path / "package-lock.json")
 
-    os.utime(tmp_path / "package.json")  # edited after the lock: npm install too
-    os.utime(tmp_path / "package-lock.json", (1, 1))
+    del package["devDependencies"]  # a dependency removed: stale too
+    (tmp_path / "package.json").write_text(json.dumps(package))
     assert kit.npm_lock_stale(tmp_path / "package.json", tmp_path / "package-lock.json")
+    package["devDependencies"] = {"vite": "^8.4.1"}
+    (tmp_path / "package.json").write_text(json.dumps(package))
 
     (tmp_path / "package-lock.json").touch()  # newer than node_modules: npm ci
     os.utime(tmp_path / "node_modules" / ".package-lock.json", (1, 1))
-    os.utime(tmp_path / "package.json", (1, 1))
     calls.clear()
     assert kit.npm_ready() is False
     assert calls == ["ci"]
+
+
+def kitlock_module():  # type: ignore[no-untyped-def]
+    """The template's tools/kit/scripts/kitlock.py, loaded on its own."""
+    import importlib.util
+
+    path = ROOT / "template" / "tools" / "kit" / "scripts" / "kitlock.py"
+    spec = importlib.util.spec_from_file_location("kitlock_under_test", path)
+    assert spec
+    assert spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module  # dataclasses look their module up there
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_kit_file_digests_ignore_windows_line_ends(tmp_path: Path) -> None:
+    """A Windows checkout with core.autocrlf=true has CRLF in text files: they hash as the
+    template's LF files (whose digests stay what they were), binary files as they are."""
+    import hashlib
+
+    kitlock = kitlock_module()
+    lf, crlf, binary = tmp_path / "lf.py", tmp_path / "crlf.py", tmp_path / "icon.png"
+    lf.write_bytes(b"a = 1\nb = 2\n")
+    crlf.write_bytes(b"a = 1\r\nb = 2\r\n")
+    binary.write_bytes(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")
+    assert kitlock.digest(lf) == hashlib.sha256(lf.read_bytes()).hexdigest()[:16]
+    assert kitlock.digest(crlf) == kitlock.digest(lf)
+    assert kitlock.digest(binary) == hashlib.sha256(binary.read_bytes()).hexdigest()[:16]
+    assert kit_lock.digest(crlf) == kitlock.digest(lf)  # the kit's lock writer hashes the same
+
+
+def test_components_check_out_text_files_with_lf(template: Path, tmp_path: Path) -> None:
+    out = generate(template, tmp_path / "ha-demo-thing")
+    attributes = (out / ".gitattributes").read_text().splitlines()
+    assert "* text=auto eol=lf" in attributes
+    assert "*.png binary" in attributes
+
+
+def test_the_windows_job_runs_the_kit_tests() -> None:
+    """kit:status and tests/kit/test_kit.py compare file hashes: the Windows job checks them on
+    a Windows checkout."""
+    workflow = yaml.safe_load((ROOT / "template/.github/workflows/ci.yaml").read_text())
+    runs = [step.get("run", "") for step in workflow["jobs"]["windows"]["steps"]]
+    assert "mise run kit:status" in runs
+    assert any(run.startswith("mise run test -- tests/kit") for run in runs)
+
+
+def _write_json(path: Path, data: object) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2) + "\n")
+
+
+@pytest.mark.parametrize(
+    ("kit_files", "dependencies"),
+    [
+        ([], []),
+        (["http.py"], ["http"]),
+        (["frontend.py", "cards.py"], ["frontend", "http"]),
+        (["frontend.py", "panel.py"], ["frontend", "http", "panel_custom", "websocket_api"]),
+    ],
+)
+def test_kit_files_say_what_manifest_and_hacs_need(
+    tmp_path: Path, kit_files: list[str], dependencies: list[str]
+) -> None:
+    """The settings copier writes only once (manifest.json, hacs.json): a feature added later
+    needs them too, the kit tests name what is missing and kit:update merges it in."""
+    kitlock = kitlock_module()
+    comp = tmp_path / "custom_components" / "demo"
+    for name in kit_files:
+        (comp / "_kit").mkdir(parents=True, exist_ok=True)
+        (comp / "_kit" / name).write_text("")
+    manifest = {"domain": "demo", "name": "Demo", "codeowners": [], "dependencies": ["zone"]}
+    _write_json(comp / "manifest.json", manifest)
+    _write_json(tmp_path / "hacs.json", {"name": "Demo", "country": "SI"})
+    frontend = "frontend.py" in kit_files
+
+    problems = kitlock.setting_problems(tmp_path, "demo")
+    assert bool(problems) is bool(dependencies), problems
+    if dependencies:
+        assert any(f"manifest.json: add {dependencies} to dependencies" in p for p in problems)
+    assert any("hacs.json: add" in p and "zip_release" in p for p in problems) is frontend
+
+    changes = kitlock.complete_settings(tmp_path, "demo")
+    assert bool(changes) is bool(dependencies)
+    assert not kitlock.setting_problems(tmp_path, "demo")
+    written = json.loads((comp / "manifest.json").read_text())
+    assert written["dependencies"] == sorted(["zone", *dependencies])
+    assert list(written)[:2] == ["domain", "name"]
+    hacs = json.loads((tmp_path / "hacs.json").read_text())
+    assert hacs["country"] == "SI"  # the component's own keys stay
+    assert hacs.get("zip_release") is (True if frontend else None)
+    assert hacs.get("filename") == ("demo.zip" if frontend else None)
+    assert kitlock.complete_settings(tmp_path, "demo") == []  # nothing more to do
+
+
+def test_kit_settings_respect_the_component_choice(tmp_path: Path) -> None:
+    """A key the component set otherwise is not overwritten: the problem stays, named."""
+    kitlock = kitlock_module()
+    comp = tmp_path / "custom_components" / "demo"
+    (comp / "_kit").mkdir(parents=True)
+    (comp / "_kit" / "frontend.py").write_text("")
+    _write_json(comp / "manifest.json", {"domain": "demo", "name": "Demo"})
+    _write_json(tmp_path / "hacs.json", {"name": "Demo", "zip_release": False})
+    kitlock.complete_settings(tmp_path, "demo")
+    assert json.loads((comp / "manifest.json").read_text())["dependencies"] == ["frontend", "http"]
+    problems = kitlock.setting_problems(tmp_path, "demo")
+    assert len(problems) == 1
+    assert '"zip_release": true' in problems[0]
+    (tmp_path / "hacs.json").unlink()
+    assert "add hacs.json" in kitlock.setting_problems(tmp_path, "demo")[0]
+
+
+def test_update_adding_cards_completes_hacs_and_the_manifest(
+    template: Path, tmp_path: Path
+) -> None:
+    out = generate(template, tmp_path / "ha-demo-thing", features=["dev"])
+    hacs = json.loads((out / "hacs.json").read_text())
+    assert "zip_release" not in hacs
+    (out / "hacs.json").write_text(json.dumps(hacs | {"country": "SI"}, indent=2) + "\n")
+    text = (out / "kit.toml").read_text()
+    (out / "kit.toml").write_text(
+        text.replace('features = ["dev"]', 'features = ["cards", "dev", "http"]')
+    )
+    git(out, "commit", "-qam", "cards and http")
+    git(template, "commit", "-q", "--allow-empty", "-m", "next")
+    git(template, "tag", "v0.2.0")
+    env = dev_machine_env()
+    command = [sys.executable, "tools/kit/scripts/kit.py", "kit:update", "--defaults"]
+    result = subprocess.run(command, cwd=out, env=env, capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    hacs = json.loads((out / "hacs.json").read_text())
+    assert hacs["zip_release"] is True
+    assert hacs["filename"] == "demo_thing.zip"
+    assert hacs["country"] == "SI"
+    manifest = json.loads((out / "custom_components/demo_thing/manifest.json").read_text())
+    assert manifest["dependencies"] == ["frontend", "http"]
+    assert "hacs.json: added" in result.stdout
+
+
+def _release_repo(template: Path, tmp_path: Path) -> tuple[Path, dict[str, str]]:
+    out = generate(template, tmp_path / "ha-demo-thing")
+    origin = tmp_path / "origin.git"
+    git(tmp_path, "init", "-q", "--bare", "-b", "main", str(origin))
+    git(out, "remote", "add", "origin", str(origin))
+    env = os.environ | {
+        "DOMAIN": "demo_thing",
+        "GIT_AUTHOR_NAME": "t",
+        "GIT_AUTHOR_EMAIL": "t@example.com",
+        "GIT_COMMITTER_NAME": "t",
+        "GIT_COMMITTER_EMAIL": "t@example.com",
+    }
+    return out, env
+
+
+def test_release_only_from_the_default_branch_up_to_date(template: Path, tmp_path: Path) -> None:
+    """release.yaml publishes a stable tag as the latest release: the release task tags the
+    default branch as origin has it (another branch only with --branch, never a detached HEAD)."""
+    out, env = _release_repo(template, tmp_path)
+
+    def release(*args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, "tools/kit/scripts/release.py", "patch", "--dry-run", *args],
+            cwd=out,
+            capture_output=True,
+            text=True,
+            env=env,
+        )
+
+    assert release().returncode == 0, release().stderr  # main, origin has no main yet
+    git(out, "checkout", "-q", "-b", "feature")
+    refused = release()
+    assert refused.returncode == 1
+    assert "on feature, not main" in refused.stderr
+    assert "--branch" in refused.stderr
+    assert release("--branch").returncode == 0, release("--branch").stderr
+    git(out, "checkout", "-q", "--detach")
+    detached = release("--branch")
+    assert detached.returncode == 1
+    assert "detached" in detached.stderr
+
+    git(out, "checkout", "-q", "main")
+    (out / "notes.txt").write_text("x")
+    git(out, "add", "-A")
+    git(out, "commit", "-qm", "notes")
+    git(out, "push", "-q", "origin", "main")
+    git(out, "reset", "-q", "--hard", "HEAD~1")  # behind origin/main
+    behind = release()
+    assert behind.returncode == 1
+    assert "origin's main has commits this main does not" in behind.stderr
+    git(out, "reset", "-q", "--hard", "origin/main")
+    assert release().returncode == 0
+
+
+def test_npm_in_ci_uses_the_lock_as_committed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """In CI (CI set) the lock is never rewritten: npm ci, or a clear failure when package.json
+    and package-lock.json disagree (dependencies that are not committed)."""
+    kit = kit_module()
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("CI", "true")
+    package = {"dependencies": {"lit": "^3.3.3"}}
+    (tmp_path / "package.json").write_text(json.dumps(package))
+    calls: list[str] = []
+    monkeypatch.setattr(kit, "run", lambda *command: calls.append(command[1]))
+    with pytest.raises(kit.TaskError, match=r"no package-lock\.json"):
+        kit.npm_ready()
+    lock = {"lockfileVersion": 3, "packages": {"": {"dependencies": {"lit": "^3.3.0"}}}}
+    (tmp_path / "package-lock.json").write_text(json.dumps(lock))
+    with pytest.raises(kit.TaskError, match=r"package-lock\.json does not match package\.json"):
+        kit.npm_ready()
+    assert calls == []
+    lock["packages"][""] = package
+    (tmp_path / "package-lock.json").write_text(json.dumps(lock))
+    assert kit.npm_ready() is False
+    assert calls == ["ci"]
+
+
+def test_the_docs_script_shows_panel_code_from_the_page() -> None:
+    """The docs page's script goes through the kit's build, which renames element names and
+    fails on any left plain: the code it shows (the icon picker's snippet) is text in the page,
+    and the script builds no element from an HTML string."""
+    import html as html_module
+
+    import webawesome_docs
+
+    code = re.sub(r"^\s*//.*$", "", webawesome_docs.docs_ts([], []), flags=re.M)
+    assert "innerHTML" not in code
+    assert "<wa-" not in code  # a tag written as text
+    assert '"<"' not in code  # nor glued together, which the minifier joins again
+    snippet = html_module.unescape(webawesome_docs.icon_snippet())
+    assert "<wa-icon .path=${MDI_NAME}></wa-icon>" in snippet
+    assert "\n" not in webawesome_docs.icon_snippet()  # one line in the page's HTML
+
+
+def test_the_docs_build_installs_exact_versions_without_scripts() -> None:
+    import webawesome_docs
+
+    package = webawesome_docs.docs_package("3.14.0-ha.2", "7.4.47")
+    versions = package["dependencies"].values()
+    assert all(re.fullmatch(r"\d+\.\d+\.\d+(-[\w.]+)?", v) for v in versions), versions
+    assert package["dependencies"]["@home-assistant/webawesome"] == "3.14.0-ha.2"
+    assert "--ignore-scripts" in webawesome_docs.NPM_INSTALL

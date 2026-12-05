@@ -13,16 +13,18 @@ under "needs" for it.
 
 from __future__ import annotations
 
-import hashlib
+import importlib.util
 import json
 from pathlib import Path
 import re
 import sys
+from types import ModuleType
 
 import yaml
 
-CONDITIONAL = re.compile(r"\{% if (\w+) %\}([^{}]+)\{% endif %\}")
 ROOT = Path(__file__).resolve().parents[1]
+
+CONDITIONAL = re.compile(r"\{% if (\w+) %\}([^{}]+)\{% endif %\}")
 TEMPLATE = ROOT / "template"
 LOCK = TEMPLATE / ".kit-lock.json"
 KIT_ROOTS = (
@@ -35,6 +37,23 @@ KIT_ROOTS = (
     "tests/kit",
     ".github",
 )
+
+
+def _kitlock() -> ModuleType:
+    """template/tools/kit/scripts/kitlock.py, which components check their kit files with (not
+    put on sys.path: its folder has a release.py of its own)."""
+    path = TEMPLATE / "tools" / "kit" / "scripts" / "kitlock.py"
+    spec = importlib.util.spec_from_file_location("template_kitlock", path)
+    assert spec
+    assert spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module  # dataclasses look their module up there
+    spec.loader.exec_module(module)
+    return module
+
+
+# The components' digest: CRLF in a text file counts as LF.
+digest = _kitlock().digest
 
 
 def skipped() -> set[str]:
@@ -67,7 +86,7 @@ def kit_files() -> tuple[dict[str, str], dict[str, list[str]]]:
             target, answers = conditions(rel.replace("{{domain}}", "{domain}"))
             for answer in answers:
                 needs.setdefault(answer, []).append(target)
-            files[target] = hashlib.sha256(path.read_bytes()).hexdigest()[:16]
+            files[target] = digest(path)
     return files, {answer: sorted(paths) for answer, paths in sorted(needs.items())}
 
 

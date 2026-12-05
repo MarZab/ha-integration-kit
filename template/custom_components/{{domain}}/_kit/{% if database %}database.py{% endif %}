@@ -176,8 +176,9 @@ class DatabaseAccess:
 
     async def hold_writes(self, wait: float = HOLD_WAIT) -> bool:
         """Wait for a running write (at most `wait` seconds), then hold new ones until
-        release_writes (a backup copies the file meanwhile). False when not held: closed, or a
-        write still running after the wait (the backup goes ahead; a warning says so)."""
+        release_writes (a backup copies the file meanwhile). False when not held: closed (also when
+        closing started during the wait), or a write still running after the wait (the backup
+        goes ahead; a warning says so)."""
         if self._held:
             return True
         if self._closed:
@@ -192,6 +193,9 @@ class DatabaseAccess:
                 self.name,
                 wait,
             )
+            return False
+        if self._closed:  # closing started while the backup waited: close() goes next
+            self._lock.release()
             return False
         self._held = True
         _LOGGER.debug("Backup starting: writes to %s wait", self.name)

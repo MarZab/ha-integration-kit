@@ -1,7 +1,7 @@
 """Pantry: the integration the documentation's screenshots are taken from (tools/screenshots.py).
 
 Shelves of jars, each shelf given to people with grants; the panel lists them with the kit's
-form controls and the grant editor, and one action counts the jars.
+form controls, each shelf with its jars and grants, and one action counts the jars.
 """
 
 from __future__ import annotations

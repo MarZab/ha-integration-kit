@@ -225,8 +225,8 @@ async def test_devices_open_a_view_with_its_token_only(
     assert await (await device.get("/api/kit_test/device/a?token=t1")).json() == {"thing": "a"}
     assert (await device.get("/api/kit_test/device/a?token=old")).status == 403
     assert (await device.get("/api/kit_test/device/a")).status == 403
-    assert not _login_failures(hass)  # an expired token is no failed login
-    assert (await device.get("/api/kit_test/device/b?token=t1")).status == 401  # not there
+    assert (await device.get("/api/kit_test/device/b?token=t1")).status == 403  # not there
+    assert not _login_failures(hass)  # an expired token, or a thing not there: no failed login
     wrong = await device.get("/api/kit_test/device/a", headers={"Authorization": "Bearer no"})
     assert wrong.status == 401  # a login that failed: counted
 
@@ -271,6 +271,44 @@ async def test_signed_urls_are_reused_and_expire(
     assert (await browser.get(url)).status == 403  # expired: not a failed login
     assert (await browser.get(newer)).status == 200
     assert not _login_failures(hass)
+
+
+async def test_a_signed_url_is_reused_only_for_the_same_lifetime(
+    hass: HomeAssistant, views: Any, hass_ws_client: WebSocketGenerator
+) -> None:
+    kit = views
+
+    @websocket_api.websocket_command(
+        {probatio.Required("type"): "kit_test/sign", probatio.Required("minutes"): int}
+    )
+    @websocket_api.async_response
+    async def sign(
+        hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    ) -> None:
+        lifetime = timedelta(minutes=msg["minutes"])
+        url = kit.signed_url(hass, "/api/kit_test/signed", lifetime=lifetime)
+        connection.send_result(msg["id"], {"url": url})
+
+    websocket_api.async_register_command(hass, sign)
+    ws = await hass_ws_client(hass)
+
+    async def signed(minutes: int) -> str:
+        await ws.send_json_auto_id({"type": "kit_test/sign", "minutes": minutes})
+        return str((await ws.receive_json())["result"]["url"])
+
+    short = await signed(10)
+    assert await signed(10) == short
+    assert await signed(24 * 60) != short  # a day: not the URL that expires in ten minutes
+
+
+def test_tokens_and_access_together_are_refused() -> None:
+    """A device's token has no user, so no grant can let it in: the two do not go together."""
+    kit = _kit()
+    need = importlib.import_module(f"custom_components.{component_domain()}._kit").Need(
+        "kit_test", "read", lambda data: "thing:x"
+    )
+    with pytest.raises(ValueError, match="tokens= and access="):
+        kit.handler(tokens=lambda request: set(), access=need)
 
 
 def _integration_views() -> list[type[HomeAssistantView]]:

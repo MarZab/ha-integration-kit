@@ -220,6 +220,26 @@ SCOPE = ".ha-preview"
 DARK = '[data-md-color-scheme="slate"] .ha-preview'
 
 
+def icon_snippet() -> str:
+    """The icon picker's panel code, as an HTML attribute value: kept in the page, not in the
+    picker's script, so the build does not rename the element names it shows. MDI_NAME is the
+    chosen icon's export name."""
+    text = "\n".join(
+        [
+            'import "@home-assistant/webawesome/dist/components/icon/icon.js";',
+            'import { MDI_NAME } from "@mdi/js";',
+            "",
+            "// in the panel element",
+            "render() {",
+            "  return html`",
+            "    <wa-icon .path=${MDI_NAME}></wa-icon>",
+            "  `;",
+            "}",
+        ]
+    )
+    return html.escape(text, quote=True).replace("\n", "&#10;")
+
+
 def fetch(url: str, name: str) -> bytes:
     """A download, kept in .cache/ (pinned versions never change)."""
     path = CACHE / name
@@ -719,7 +739,8 @@ def pages(
             '<div class="wa-docs-icon-snippet">\n'
             f'<div class="ha-preview wa-docs-icon-chosen"><{wa("icon")}></{wa("icon")}>'
             "<span></span></div>\n"
-            '<pre class="wa-docs-code"><code id="wa-docs-icon-code"></code></pre>\n'
+            '<pre class="wa-docs-code"><code id="wa-docs-icon-code" '
+            f'data-template="{icon_snippet()}"></code></pre>\n'
             "</div>\n"
             '<div class="ha-preview">\n'
             '<input type="search" class="wa-docs-icon-search" placeholder="Search icons">\n'
@@ -810,18 +831,9 @@ if (box) {
     selected = n;
     const name = exportName(n);
     chosen.querySelector("span")!.textContent = name;
-    code.textContent = [
-      'import "@home-assistant/webawesome/dist/components/icon/icon.js";',
-      `import { ${name} } from "@mdi/js";`,
-      "",
-      "// in the panel element",
-      "render() {",
-      "  return html`",
-      // shown as text, so kept out of the build's renames ("<" + "wa-icon")
-      "    <" + `wa-icon .path=\\${${name}}></` + "wa-icon>",
-      "  `;",
-      "}",
-    ].join("\\n");
+    // the panel code is text in the page (data-template), not in this bundle: the build would
+    // rename its element names
+    code.textContent = code.dataset.template!.replaceAll("MDI_NAME", name);
     for (const b of grid.children) {
       b.setAttribute("aria-pressed", String((b as HTMLElement).dataset.name === n));
     }
@@ -840,8 +852,11 @@ if (box) {
         b.className = "wa-docs-icon";
         b.dataset.name = i.name;
         b.setAttribute("aria-pressed", String(i.name === selected));
-        b.innerHTML = `<wa-icon></wa-icon><span>${exportName(i.name)}</span>`;
-        void mdiPath(i.name).then((d) => (b.querySelector<Icon>("wa-icon")!.path = d));
+        const icon = document.createElement("wa-icon") as Icon;
+        const label = document.createElement("span");
+        label.textContent = exportName(i.name);
+        b.append(icon, label);
+        void mdiPath(i.name).then((d) => (icon.path = d));
         b.addEventListener("click", () => void select(i.name));
         return b;
       }),
@@ -916,30 +931,48 @@ export default defineConfig({
 """
 
 
-def build_docs_js(source: str, wa_version: str, mdi_version: str) -> None:
-    """docs.js: the examples built with the kit's Web Awesome build, as a panel would be."""
+# The docs build's install: no package's install scripts run (nothing it uses needs one).
+NPM_INSTALL = ["npm", "install", "--no-audit", "--no-fund", "--ignore-scripts"]
+
+
+def exact(spec: str) -> str:
+    """The version a package.json range starts at (^3.3.3, ~3.3.3: 3.3.3): the docs build
+    installs that one, not whatever is newest when it runs."""
+    version = spec.lstrip("^~")
+    if not re.fullmatch(r"\d+\.\d+\.\d+(-[\w.]+)?", version):
+        raise SystemExit(f"package.json: {spec!r} is not a version or ^/~ of one")
+    return version
+
+
+def docs_package(wa_version: str, mdi_version: str) -> dict[str, object]:
+    """The docs build's package.json: the template's dependencies (and its vite) at the exact
+    versions it names, with the Web Awesome and MDI versions Home Assistant's frontend uses."""
     template = json.loads(
         (ROOT / "template" / "{% if frontend %}package.json{% endif %}.jinja")
         .read_text()
         .replace("{{ domain | replace('_', '-') }}", "docs")
         .replace("{{ name }}", "docs")
     )
-    package = {
+    dependencies = template["dependencies"] | {
+        "@home-assistant/webawesome": wa_version,
+        "@mdi/js": mdi_version,
+        "vite": template["devDependencies"]["vite"],
+    }
+    return {
         "name": "ha-integration-kit-docs",
         "private": True,
         "type": "module",
-        "dependencies": template["dependencies"]
-        | {
-            "@home-assistant/webawesome": wa_version,
-            "@mdi/js": mdi_version,
-            "vite": template["devDependencies"]["vite"],
-        },
+        "dependencies": {name: exact(spec) for name, spec in sorted(dependencies.items())},
     }
+
+
+def build_docs_js(source: str, wa_version: str, mdi_version: str) -> None:
+    """docs.js: the examples built with the kit's Web Awesome build, as a panel would be."""
     (BUILD / "frontend" / "src" / "kit").mkdir(parents=True, exist_ok=True)
-    text = json.dumps(package, indent=2)
+    text = json.dumps(docs_package(wa_version, mdi_version), indent=2)
     if not (BUILD / "package.json").exists() or (BUILD / "package.json").read_text() != text:
         (BUILD / "package.json").write_text(text)
-        subprocess.run(["npm", "install", "--no-audit", "--no-fund"], cwd=BUILD, check=True)
+        subprocess.run(NPM_INSTALL, cwd=BUILD, check=True)
     shutil.copy(TEMPLATE_PLUGIN, BUILD / "webawesome.ts")
     shutil.copy(TEMPLATE_ICON, BUILD / "frontend" / "src" / "kit" / "wa-icon.ts")
     shutil.rmtree(BUILD / "frontend" / "src" / "kit" / "ha", ignore_errors=True)

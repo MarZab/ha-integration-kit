@@ -78,11 +78,15 @@ async def async_remove_entry(hass, entry):
 | What | When it goes |
 |---|---|
 | `entry_stores`, `entry_folders` (inside `.cache/<domain>/`) | with that entry |
-| `.cache/<domain>/` (caches, the frontend's copies), `stores`, the grants | with the last entry |
-| the paths in `kept` | never: the log says where they stay |
+| `.cache/<domain>/` (caches, the frontend's copies), `stores`, the grants | with the last entry (ignored discoveries do not count) |
+| the paths in `kept` | never, even inside `.cache/<domain>/`: the log says where they stay |
 
-Nothing outside `.storage/<domain>.*` and `.cache/<domain>/` can be removed (anything else
-raises `ValueError`), and the frontend version a page still uses stays until Home Assistant
+A store the integration saves with `async_delay_save` goes in as its `Store` object, not its
+key: removed through that object, the save still waiting is dropped; given as a key, that save
+(or Home Assistant's final write at shutdown) writes the file again after it was removed.
+
+Nothing outside `.storage/<domain>.*` and `.cache/<domain>/` can be removed (anything else, and
+a key with `/`, `\` or `..`, raises `ValueError`), and the frontend version a page still uses stays until Home Assistant
 restarts. Adding the integration again is a new install (`access.stored` is False again).
 
 !!! when "When to keep data"
@@ -96,5 +100,6 @@ restarts. Adding the integration again is a new install (`access.stored` is Fals
 - `_kit/remove.py`: `async_remove_entry` calls `async_remove_data(hass, entry,
   entry_stores=..., entry_folders=..., stores=..., kept=...)`: an entry's own Store keys and
   folders under `.cache/<domain>/` go with it; `.cache/<domain>/`, `stores` and the grants with
-  the last entry. A database of people's records is `kept`, never removed.
+  the last entry. A database of people's records is `kept`, never removed. A Store saved with
+  `async_delay_save` is passed as the `Store` object (its pending save is dropped), not its key.
 <!-- /agents -->

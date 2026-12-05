@@ -2,6 +2,17 @@
 
 ## 2026.12.0.4
 
+**Breaking**: the kit's element wrappers are gone (`frontend/src/kit/controls.ts`, `elements.ts`,
+`ui.ts`, `tags.ts`: `KitButton`, `KitSelect`, `KitDialog`, `KitInput`, `KitSwitch`,
+`KitCheckbox`, `KitAlert`, `KitIcon`, `KitIconButton`, `KitTextarea`, `tagName`, `KIT_PREFIX`).
+Panels write Web Awesome's own elements (`<wa-input>`, imported one by one from
+`@home-assistant/webawesome/dist/components/<name>/<name>.js`) and Home Assistant's own
+(`<ha-button>`, imported from `./kit/ha/<name>.js`); the build renames both to the
+integration's own names (`<domain>-wa-input`, `<domain>-ha-button`). Icons are `@mdi/js` paths
+on `<wa-icon .path=${mdiX}>`. Theme variables come from `ha-theme.ts`, which `KitPanel` fills
+where the page lacks them. A panel that imported the wrappers no longer builds after
+`kit:update`: replace each with the element above (the Elements docs page shows each one).
+
 - **Dashboard cards** (feature `cards`): `KitCard` (`frontend/src/kit/kit-card.ts`) draws Home
   Assistant's `<ha-card>`, checks the configuration (`assertConfig`), sizes the card from
   `grid` and `cardSize`, and builds the card editor from `getConfigForm()` with the kit's
@@ -62,12 +73,68 @@
   element (a card); what the page has is read once per page, theme and light or dark.
 - **The build warns** about `wa-*` and the kit's `ha-*` element names used as CSS selectors in
   plain strings (`unsafeCSS(TEXT)`), which it does not rename.
-- **`package-lock.json`**: the frontend tasks run `npm install` instead of `npm ci` when the lock
-  is behind `package.json`; `kit:update` updates it and says so (commit it).
+- **`package-lock.json`**: on a dev machine the frontend tasks run `npm install` when the lock is
+  behind `package.json` (by its dependencies, not file times); `kit:update` updates it and says
+  so (commit it). With `CI` set they run `npm ci` and fail when the two disagree.
 - **`UV_PROJECT_ENVIRONMENT`** set before mise runs is kept (`mise.toml`), so a sandbox or
   container sharing the folder keeps its own venv.
 - The kit's release and a weekly workflow check that the theme variables and Home Assistant's
   elements still match Home Assistant's frontend source.
+
+### Fixed (review of 2026-12-05)
+
+- **Backups and unloading**: an entry unloaded while a backup waits for a running write no
+  longer hangs: the backup does not take the hold of a closing database, and its end releases
+  exactly the databases it held, whatever their entry's state.
+- **Grants**: a removed person's grants are removed with it (logged); Home Assistant gives the
+  entity id to the next person of that name, who no longer inherits them. Set the first grants
+  in `async_setup_entry`, not `async_setup`: deleted and added again without a restart,
+  `async_setup` does not run again (the docs example did it wrong).
+- `@subscription(access=...)` checks the grant again after every change of the grants or of who
+  they reach, and ends the subscription with the refusal when it no longer passes. A
+  subscription whose panel disconnected while the handler was setting up is stopped at once.
+- **When the integration is deleted**: `entry_stores` and `stores` also take `Store` objects
+  (pass the integration's own for a store saved with `async_delay_save`: its pending save is
+  dropped instead of writing the file again); keys with `/`, `\` or `..` raise `ValueError`;
+  `kept` paths stay even inside `.cache/<domain>/`; an ignored discovery no longer stops the
+  last entry's cleanup.
+- **HTTP views**: a device asking for something that is not there gets 403, not a 401 Home
+  Assistant counts as a failed login; `signed_url()` reuses a URL only for the same `lifetime`;
+  `@handler(tokens=..., access=...)` raises `ValueError` (a token has no user, so no grant could
+  let it in).
+- **The build**: the kit's Home Assistant elements looked themselves up under a doubled prefix
+  (`shoebox-shoebox-ha-button`), so their "already defined" guard never matched; a name right
+  after `${...}` is no longer renamed. Element names are renamed in lookups whose selector has
+  quotes or `${...}` parts (`querySelector('wa-option[value="a"]')`) and in css blocks that
+  contain css blocks; the string scanner skips regular expressions. The frontend-folder and
+  icon-import checks compare paths with forward slashes, so they work on Windows.
+- **The build's checks**: the final check also fails on plain `<wa-x>`/`</wa-x>` tags and the
+  kit's `<ha-x>` tags, and on names in lookups and `customElements.define`, event names
+  included when they appear there; the CSS-string warning also covers descendant selectors
+  (`unsafeCSS("wa-dialog .footer {}")`) and a `{` after a `\n`.
+- `<wa-icon name=...>` loads Web Awesome's own icons again after a failed load, instead of
+  staying empty until the page reloads.
+- `ThemeController` reads what the page lacks from the document's root element, not from the
+  first card's parent, so every card on a page gets the same variables.
+- `tools/ha_elements.py` (and `--check`) fails when a copied element does not declare exactly
+  the reactive properties Home Assistant's source declares.
+- **Windows checkouts**: components get `.gitattributes` (text files LF, images binary), and the
+  kit's file hashes read CRLF as LF, so `tests/kit/test_kit.py` and `kit:status` pass with
+  `core.autocrlf=true`; the Windows CI job runs both.
+- **Features added later complete `manifest.json` and `hacs.json`**: `kit:update` adds the
+  dependencies the kit's modules need (`http`, `frontend`, `panel_custom`, `websocket_api`) and,
+  with a frontend, `hacs.json`'s `zip_release` and `filename` (key by key, the component's own
+  values kept); kit tests fail while one is missing.
+- **Releases from the default branch**: `mise run release` refuses another branch (unless
+  `-- --branch`), a detached HEAD, or a branch behind origin; the release workflow does not make
+  a tag outside the default branch the latest release.
+- The docs build installs the exact versions the template names, without install scripts.
+- The docs build passes the build's stricter final check: the icon picker's panel code is text in
+  the page, not in its script, and the picker makes its icons with `createElement`.
+- Docs: Home Assistant's toasts stay behind the kit's `ha-dialog` (Home Assistant keeps its list
+  of open dialogs inside its own code); no grant editor in `copier.yml` and Features; the
+  frontend (panel or cards) where only the panel was named; flows for cards, HTTP views and
+  cleanup on delete.
 
 ## 2026.12.0.3
 

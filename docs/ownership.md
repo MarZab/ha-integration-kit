@@ -23,7 +23,7 @@ are made once, in ha-integration-kit, and every component picks them up with
   hashes are in `.kit-lock.json`). A change they need goes into ha-integration-kit; then
   `mise run kit:update`.
 - **Rendered from the kit's template and merged on update:** `mise.toml`, `pyproject.toml`,
-  `.gitignore`. Small local additions are fine, such as a requirement in the `test` group, a
+  `.gitignore`, `.gitattributes`. Small local additions are fine, such as a requirement in the `test` group, a
   `DEV_PORT`, `DEV_TZ` or `PANEL_PATH` of its own, or `[[tool.mypy.overrides]]` with
   `ignore_errors = true` for modules not typed yet (from before the kit; take a module off
   the list once it passes, never add new code to it).
@@ -32,7 +32,8 @@ are made once, in ha-integration-kit, and every component picks them up with
 - `kit.toml` is the component's: the kit [features](features.md) it uses.
 - **The integration's own:** everything else. That includes its code, manifest, translations,
   `quality_scale.yaml`, `tests/*.py`, the panel's and cards' own files in `frontend/`, README, CHANGELOG,
-  `hacs.json` and the rest of `tools/`. Its tasks are files in `tools/tasks/`, shared code
+  `hacs.json` and the rest of `tools/`. `mise run kit:update` only adds to `manifest.json`
+  and `hacs.json` the keys a kit feature needs (dependencies, the zip release). Its tasks are files in `tools/tasks/`, shared code
   for them in `tools/scripts/`, its dev Home Assistant settings in `tools/`.
 - `.copier-answers.yml` records the kit version and the answers. Never edit it by hand.
 <!-- /agents -->

@@ -21,7 +21,7 @@ Tasks use the component's own `.venv` (`mise.toml` sets `UV_PROJECT_ENVIRONMENT`
 `UV_PROJECT_ENVIRONMENT` is already set when mise starts. A sandbox, container or VM that shares
 the folder with your machine sets its own (`export UV_PROJECT_ENVIRONMENT=/tmp/venv-demo`), so
 its `mise run` does not rebuild your `.venv` for another system's Python. The same goes for
-`node_modules/` (the panel's): install it in one of them only, or in a copy of the folder.
+`node_modules/` (the frontend's): install it in one of them only, or in a copy of the folder.
 
 ## Everyday tasks
 
@@ -59,7 +59,7 @@ and CI run them after the kit's, with the tools from the component's `mise.toml`
 <!-- agents -->
 - Every command is a mise task (`mise tasks` lists them); arguments after `--` go to the task.
   `mise run check` is what CI runs: lint (with zizmor on the workflows), types, tests, the
-  panel's types, build and tests, and the component's own `check:<name>` tasks.
+  frontend's (panel or cards) types, build and tests, and the component's own `check:<name>` tasks.
 - The component's own tasks are executable Python files in `tools/tasks/` (folder = prefix:
   `tools/tasks/e2e/mobile.py` is `e2e:mobile`) starting with
   `#!/usr/bin/env -S uv run --no-project --quiet python` and `# MISE description="..."` (at

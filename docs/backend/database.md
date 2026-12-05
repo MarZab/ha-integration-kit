@@ -129,7 +129,9 @@ async_pre_backup, async_post_backup = hold_writes_during_backup(
 ```
 
 If a write is still running, the backup waits for it at most 30 seconds, then goes ahead with
-a warning rather than fail the user's backup.
+a warning rather than fail the user's backup. An entry unloaded during the backup closes its
+database without waiting for the backup's end: closing lets the hold go (or the backup does not
+take it), and the backup's end releases exactly the databases it held.
 
 Files the integration writes itself (not through SQLite): write a temp file in the same folder,
 then `os.replace` it, so a crash leaves the old file or the new one, never half of one.

@@ -26,6 +26,9 @@ made once reaches all of them with `mise run kit:update`.
 | Its things belong to different people | [Grants](backend/grants.md) |
 | People ask a voice assistant about its data | [Assist tools](backend/assist.md) |
 | It has a page of its own in the sidebar | [The panel](frontend/panel.md), in Lit and TypeScript |
+| People want its data on their dashboards | [Cards](frontend/cards.md), in Lit and TypeScript |
+| Files, pictures or devices need plain HTTP | [HTTP views](backend/http.md) |
+| It is deleted, and must leave no clutter but keep people's records | [Cleanup on delete](backend/utilities.md#when-the-integration-is-deleted) |
 | It is checked, tried and released | [Tasks](tasks.md), [a dev Home Assistant](dev.md), [releases](release.md) |
 
 Smaller pieces (entities refreshed from the database and following renames, dates and texts
@@ -47,7 +50,7 @@ questions copier asks.
 ## How it fits together
 
 copier writes the kit into the integration: `tools/kit/`, `custom_components/<domain>/_kit/`,
-`tests/kit/` and, with a panel, `frontend/src/kit/`. The integration owns everything else, and
+`tests/kit/` and, with a frontend (a panel or cards), `frontend/src/kit/`. The integration owns everything else, and
 lists the kit's [features](features.md) it wants in `kit.toml`. [Who owns what](ownership.md)
 has the details.
 

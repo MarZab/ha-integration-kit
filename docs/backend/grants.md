@@ -35,9 +35,11 @@ in on purpose, grant `admins` (`ADMINS`), for example as a new thing's first gra
 Home Assistant's admin flag at each request, so an admin without a person counts, and someone
 who stops being an admin loses it at once.
 
-The integration sets its first grants itself, once: `access.stored` is False until grants were
-stored (a new install, an update from a version without grants, adding the integration again
-after deleting it). Removing every grant later stores that, and nothing puts them back.
+The integration sets its first grants itself, once, in `async_setup_entry`: `access.stored` is
+False until grants were stored (a new install, an update from a version without grants, adding
+the integration again after deleting it). Not in `async_setup`: deleted and added again without
+a restart, Home Assistant does not run `async_setup` again, and nobody would get access. Removing
+every grant later stores that, and nothing puts them back.
 `access.async_listen(listener)` calls `listener` after every change (unsubscribe with what it
 returns), for what depends on the grants, such as who sees the panel: a grant changed, or who
 it reaches (a user added, removed, made an admin or no longer one; a person linked to another
@@ -49,7 +51,10 @@ From Pantry, the integration behind these pictures:
 
 ```python
 # async_setup
-access = await async_setup_access(hass, DOMAIN, kinds=["shelf"])
+await async_setup_access(hass, DOMAIN, kinds=["shelf"])
+
+# async_setup_entry (runs again when the integration is deleted and added again)
+access = access_of(hass, DOMAIN)
 if not access.stored:  # a new install: admins manage every shelf
     await access.async_set("shelf:*", [(ADMINS, EDIT)])
 
@@ -86,7 +91,9 @@ answer only admins and whoever has `edit` on the resource:
 are Home Assistant's `person` entities (`hass.states`).
 
 Grants are kept in `.storage/<domain>.access`, every change is logged with who made it, a
-renamed person keeps their grants, and refusals use `exceptions.not_allowed` from the
+renamed person keeps their grants, a removed person's grants are removed with it (Home Assistant
+gives its entity id to the next person of the same name, who must not inherit them; logged too),
+and refusals use `exceptions.not_allowed` from the
 integration's `translations/en.json`.
 
 ## What grants cannot protect
@@ -106,7 +113,9 @@ what Home Assistant cannot express.
   `device:<id>` for a voice satellite), a level (`READ` < `CONTROL` < `EDIT`) and a resource
   (`kind:id` or `kind:*`); nothing granted is refused, admins included.
   `await async_setup_access(hass, DOMAIN, kinds=[...])` in `async_setup`; the first grants
-  once, when `access.stored` is False (a new install);
+  in `async_setup_entry` (not `async_setup`: it does not run again when the integration is
+  deleted and added again), when `access.stored` is False (a new install); a removed person's
+  grants are removed with it;
   `access=Need(DOMAIN, level, lambda data: "kind:...")` on `@command`, `@subscription`,
   `@service` and `@tool`; `access_of(hass, DOMAIN)` for `can`, `require`, `visible` (lists),
   `async_set` (a new thing's first grants) and `async_remove_resource`.

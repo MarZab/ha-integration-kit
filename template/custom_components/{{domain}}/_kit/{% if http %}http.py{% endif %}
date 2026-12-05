@@ -28,8 +28,9 @@ With requires_auth = False, @handler authenticates instead of Home Assistant: a 
 signed request, as with requires_auth, but an expired signed URL (an <img> in a page left open)
 is a 403 too, not a 401 (Home Assistant's own image view does the same). A view for devices
 adds `tokens=`, a function that returns the tokens that open this request (None: no such
-thing), given as ?token=. A kit test fails for a view with requires_auth = False whose methods
-do not go through @handler.
+thing: 404 when logged in, else 403), given as ?token=; not with access= (a token has no user,
+so no grant lets it in: ValueError). A kit test fails for a view with requires_auth = False
+whose methods do not go through @handler.
 
 Path safety (which files a request may name) stays in the integration.
 """
@@ -139,9 +140,11 @@ def refuse_unauthenticated(request: web.Request) -> None:
 
 def token_auth(request: web.Request, tokens: Collection[str] | None) -> None:
     """A device's request: logged in, or ?token= one of `tokens`. `tokens` None: what the
-    request names is not there (404 when logged in, else 401, as Home Assistant's image view)."""
+    request names is not there (404 when logged in, else refused as without a token: 403, 401
+    only for a failed login, so a device asking for a removed thing is no failed login)."""
     if tokens is None:
-        raise web.HTTPNotFound if request[KEY_AUTHENTICATED] else web.HTTPUnauthorized
+        refuse_unauthenticated(request)  # returns only when logged in
+        raise web.HTTPNotFound
     if request[KEY_AUTHENTICATED] or request.query.get("token") in tokens:
         return
     refuse_unauthenticated(request)
@@ -159,7 +162,13 @@ def handler(
     tokens: Tokens | None = None,
 ) -> Callable[[Handler], Handler]:
     """A view method `(self, request, data, **match_info)`: `data` is the query, validated by
-    `schema` (unknown keys refused; None: no query)."""
+    `schema` (unknown keys refused; None: no query). Not tokens= with access=: a device's token
+    has no user, so no grant could let it in (ValueError)."""
+    if tokens is not None and access is not None:
+        raise ValueError(
+            "tokens= and access= together: a device's token has no user, so no grant lets it in; "
+            "check what the token opens in tokens=, and use access= on views for logged-in users"
+        )
     compiled = probatio.Schema(dict(schema)) if isinstance(schema, Mapping) else schema
 
     def wrap(func: Handler) -> Handler:
@@ -247,7 +256,9 @@ def file_response(
 
 # --- signed URLs ----------------------------------------------------------------------------
 
-_SIGNED: Final[HassKey[OrderedDict[tuple[str, str], tuple[str, float]]]] = HassKey("kit_signed")
+_SIGNED: Final[HassKey[OrderedDict[tuple[str, str, float], tuple[str, float]]]] = HassKey(
+    "kit_signed"
+)
 _SIGNED_MAX: Final = 20_000
 
 
@@ -255,7 +266,8 @@ def signed_url(hass: HomeAssistant, path: str, *, lifetime: timedelta = timedelt
     """`path` (a view's URL with its query) signed for the asker (the WebSocket connection or
     HTTP request being answered), for an <img> or a download, which cannot send the
     Authorization header. The same URL is given again to the same login until half its
-    lifetime is over, so the browser's cache keeps working. Signed URLs work for GET and HEAD."""
+    lifetime is over (for the same `lifetime`), so the browser's cache keeps working. Signed URLs
+    work for GET and HEAD."""
     connection = websocket_api.current_connection.get()
     token = connection.refresh_token_id if connection else None
     if token is None and (request := current_request.get()) is not None:
@@ -264,7 +276,7 @@ def signed_url(hass: HomeAssistant, path: str, *, lifetime: timedelta = timedelt
         return async_sign_path(hass, path, lifetime)
     signed = hass.data.setdefault(_SIGNED, OrderedDict())
     now = time.monotonic()
-    key = (token, path)
+    key = (token, path, lifetime.total_seconds())
     hit = signed.get(key)
     if hit and now - hit[1] < lifetime.total_seconds() / 2:
         signed.move_to_end(key)

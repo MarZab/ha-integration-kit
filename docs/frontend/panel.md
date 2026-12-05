@@ -131,6 +131,16 @@ only for an `icon` it never sets, so that one is left to Home Assistant. They us
 packages Home Assistant's do (`@lit/context`, `@lit-labs/observers`, `memoize-one`,
 `sortablejs`), in the panel's `package.json`.
 
+One difference stays: Home Assistant's toasts (`hass-notification`, "Saved", "Undo") do not
+move into the kit's `ha-dialog`. A modal dialog makes the rest of the page inert, so Home
+Assistant moves its toast stack into the topmost open dialog; it knows which dialogs are open
+from a list inside its own code (`src/common/dom/open-modals.ts`), which its dialogs add
+themselves to and nothing outside its bundle can reach (no event, nothing on `window`). The
+kit's copy of `ha-dialog` keeps that list for the integration's own dialogs only. So while a
+panel's `ha-dialog` is open, a toast shown before it opened stays behind it, and one shown
+while it is open appears above it but its buttons do not respond until the dialog closes.
+Show what a dialog's action did inside the dialog, or close the dialog before showing a toast.
+
 Import the ones the panel uses and write their names, so Home Assistant's and Web Awesome's
 docs and examples apply as they are; icons are `@mdi/js` imports:
 
@@ -148,8 +158,9 @@ Home Assistant's page already has its own copy of these elements under these nam
 name can be registered only once per page. So the build gives the integration its own copy
 under its own names: in agenda's built panel `<ha-button>` is `<agenda-ha-button>` and
 `<wa-icon>` is `<agenda-wa-icon>`, in Web Awesome's files and in the panel's code alike, and
-the build fails if a plain name is left. Write element names literally (`"wa-" + name` is not
-renamed); events (`@wa-show`) keep their names, and other `ha-*` elements of Home Assistant's
+the build fails if a plain name is left (in a tag, a lookup such as `querySelector` or a
+registration). Write element names literally (`"wa-" + name`, or a name right after a `${...}`,
+is not renamed); events (`@wa-show`) keep their names, and other `ha-*` elements of Home Assistant's
 (`ha-menu-button`) are left as they are. Tests keep the plain names. Web Awesome's icon
 element is the kit's: it draws `.path` and Web Awesome's own icons as MDI, with nothing to
 fetch. Every element, layout class and icon, with the code for a panel:

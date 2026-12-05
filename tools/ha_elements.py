@@ -25,7 +25,8 @@ behaviour in place of a Home Assistant one (SHIMS), or an npm package the templa
 package.json has (NPM). Anything else fails, naming the import.
 
 Run it after changing frontend_version; --check fails when the files are not what Home
-Assistant's source gives.
+Assistant's source gives. Both fail when a copy does not declare exactly the reactive
+properties (@property, @state, with their options) Home Assistant's file declares.
 """
 
 from __future__ import annotations
@@ -634,6 +635,62 @@ class Converter:
             self.edits.append((start, end, prefixed(value)))
 
 
+# ---------------------------------------------------------------------------------------------
+# The reactive properties, read from Home Assistant's file and from the copy (on their own, not
+# through the Converter: a property it drops shows up as a difference)
+
+
+def _options(text: str) -> str:
+    return re.sub(r"\s+", "", text).replace(",}", "}")
+
+
+def ha_properties(text: str) -> list[tuple[str, str, str]]:
+    """@property(...) / @state(...) in a Home Assistant file: (member, decorator, options)."""
+    code = Source(text).code
+    found = []
+    for m in re.finditer(r"(?<![\w$.])@(property|state)\s*\(", code):
+        end = matching(code, m.end() - 1)
+        rest = code[end:]
+        # other decorators of the same member, then its modifiers and name
+        member = re.match(
+            rf"(?:\s*@[\w.]+(?:\s*\((?:[^()]|\([^()]*\))*\))?)*\s*{MODIFIERS}"
+            r"(?:(?:get|set|accessor)\s+)?([\w$]+)",
+            rest,
+        )
+        if not member:
+            raise ElementError(f"a @{m.group(1)} without a member at {code[m.start() : end]}")
+        found.append((member.group(1), m.group(1), _options(text[m.end() : end - 1])))
+    return sorted(found)
+
+
+def kit_properties(text: str) -> list[tuple[str, str, str]]:
+    """property(...) / state(...) in the copy's decorate([...], X.prototype, "member") calls."""
+    code = Source(text).code
+    found = []
+    for m in re.finditer(r"\bdecorate\(\[", code):
+        end = matching(code, m.end() - 1)
+        member = re.match(r"\s*,\s*[\w$]+(?:\.prototype)?\s*,\s*\"([\w$]+)\"", text[end:])
+        if not member:
+            raise ElementError(f"unreadable decorate call: {text[m.start() : end]}")
+        for d in re.finditer(r"(?<![\w$.])(property|state)\(", code[m.end() : end]):
+            start = m.end() + d.end() - 1
+            close = matching(code, start)
+            found.append((member.group(1), d.group(1), _options(text[start + 1 : close - 1])))
+    return sorted(found)
+
+
+def check_properties(ha_path: str, ha_text: str, kit_text: str) -> None:
+    ha, kit = ha_properties(ha_text), kit_properties(kit_text)
+    if ha != kit:
+        missing = [f"{n} (@{d}({o}))" for n, d, o in ha if (n, d, o) not in kit]
+        extra = [f"{n} ({d}({o}))" for n, d, o in kit if (n, d, o) not in ha]
+        raise ElementError(
+            f"the copy of {ha_path} does not declare Home Assistant's reactive properties: "
+            f"missing {', '.join(missing) or 'none'}; not in Home Assistant's "
+            f"{', '.join(extra) or 'none'}"
+        )
+
+
 def insert_after_imports(text: str, addition: str) -> str:
     """Adds lines after the file's last top-level import."""
     code = Source(text).code
@@ -737,6 +794,7 @@ def files() -> dict[str, str]:
         text = fetch(RAW.format(tag=tag, path=path), f"{tag}/{path}")
         conv = Converter(path, text, tree, have)
         converted = conv.convert()
+        check_properties(path, text, converted)
         if path in UNCHECKED:
             converted = f"// @ts-nocheck: {UNCHECKED[path]}\n" + converted
         out[kit_path(path)] = header(path, tag, text) + converted

@@ -344,6 +344,28 @@ def test_hacs_minimum_is_not_newer_than_the_tested_home_assistant() -> None:
         )
 
 
+def test_manifest_has_the_dependencies_the_kit_needs() -> None:
+    """manifest.json is the component's (copier writes it once): a kit feature added later
+    (http, cards, the panel) needs Home Assistant's http, frontend, panel_custom or websocket_api
+    set up first. mise run kit:update adds them."""
+    kitlock, _, _ = _lock()
+    problems = [
+        p for p in kitlock.setting_problems(ROOT, component_domain()) if "manifest.json" in p
+    ]
+    assert not problems, "\n".join(problems)
+
+
+def test_hacs_installs_the_release_zip_with_a_frontend() -> None:
+    """With a frontend (a panel or cards) the built files are not in git: hacs.json has
+    zip_release and filename <domain>.zip (the release workflow's zip), or HACS installs from
+    source and users get no frontend. mise run kit:update adds them."""
+    kitlock, _, _ = _lock()
+    problems = [
+        p for p in kitlock.setting_problems(ROOT, component_domain()) if "manifest.json" not in p
+    ]
+    assert not problems, "\n".join(problems)
+
+
 def _created_issues() -> list[tuple[str, int, str, set[str] | None]]:
     """(file, line, translation_key, placeholder names or None when not literal) of every repair
     issue the integration creates (async_create_issue / create_issue with a literal key)."""

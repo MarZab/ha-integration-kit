@@ -56,10 +56,18 @@ async def ws_subscribe(hass, connection, msg, send: Send) -> CALLBACK_TYPE:
 ```
 
 Home Assistant calls the returned function when the panel unsubscribes or the browser goes
-away, so nothing is left listening.
+away, so nothing is left listening; if the browser went away while the handler was still setting
+up, the kit calls it at once.
+
+With `access=Need(...)`, the grant is checked when the panel subscribes and again after every
+change of the grants or of who they reach (a grant changed, a user made an admin or no longer
+one, a person linked to another user). When it no longer passes, the panel gets the refusal
+(`exceptions.not_allowed`) as an error on the subscription and the subscription stops: no more
+events for someone who lost access.
 
 <!-- agents -->
-- `_kit/websocket.py`: `@command(schema, admin=..., access=...)`, `@subscription(schema)` (live
-  updates: the handler gets `send(data)` and returns how to stop), `async_register` in
+- `_kit/websocket.py`: `@command(schema, admin=..., access=...)`, `@subscription(schema, access=...)`
+  (live updates: the handler gets `send(data)` and returns how to stop; with `access=` it ends
+  with the refusal when the grant goes), `async_register` in
   `async_setup` (needs `websocket_api` in the manifest's dependencies).
 <!-- /agents -->

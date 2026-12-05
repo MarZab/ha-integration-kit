@@ -25,7 +25,8 @@ there is a sidebar panel, and the [features](features.md). Pick only what you kn
 adding a feature later is one line and an update.
 
 What you get is a small integration that already works: a config flow, diagnostics, system
-health and, with a panel, a page and the WebSocket command it calls. It passes `mise run check`
+health and, with a panel, a page and the WebSocket command it calls (with cards, a status
+card). It passes `mise run check`
 as it is. `mise run dev:up` and `mise run dev:install` show it in a Home Assistant of its own:
 
 ![The new integration in its dev Home Assistant](assets/integration.png)
@@ -45,9 +46,15 @@ mise run kit:update -- --vcs-ref main   # the kit's main branch, or any tag
 
 The update merges the kit's changes into a clean tree; conflicts are left as markers (or
 `.rej` files). It adds the features `kit.toml` asks for, and warns about kit files the component
-does not use. Commit the result after `mise run check`. With a panel, when the kit's
-`package.json` names new dependencies, the update runs `npm install` and says that
-`package-lock.json` changed: commit it with the rest (CI's `npm ci` needs the lock to match).
+does not use. Commit the result after `mise run check`. With a frontend (a panel or cards),
+when the kit's `package.json` names new dependencies, the update runs `npm install` and says
+that `package-lock.json` changed: commit it with the rest. CI installs only what the lock
+says (`npm ci`) and fails when `package.json` and `package-lock.json` disagree.
+
+`manifest.json` and `hacs.json` are the component's, written once; a feature added later needs
+things in them (`http` and `frontend` in the manifest's dependencies; with a frontend,
+`hacs.json`'s `zip_release` and `filename`, since the built files are not in git). The update
+adds those keys and leaves the rest of the files alone; a kit test fails while one is missing.
 
 <!-- agents -->
 - Never edit `.copier-answers.yml` by hand; `mise run kit:update` changes it.
