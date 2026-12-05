@@ -21,3 +21,19 @@ jobs:
       - run: mise run lint
       - run: mise run test
       - run: mise run test:full
+
+  # The kit works on Windows (its tasks are Python files with a shebang that mise reads there): a
+  # generated component's setup, task list, lint, release and kit:status. Components run no
+  # Windows job: Home Assistant's test dependencies do not all build there.
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - run: uv sync --locked
+      - run: uv run pytest -m tooling -s

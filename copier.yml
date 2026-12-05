@@ -149,6 +149,9 @@ cards: {type: bool, default: "{{ 'cards' in features }}", when: false}
 # The frontend build (frontend/, package.json, vite.config.ts, the frontend:* tasks): for the panel
 # and for cards.
 frontend: {type: bool, default: "{{ panel or 'cards' in features }}", when: false}
+# The domain in frontend file names (my_thing: my-thing-panel.ts). File names use this, never a
+# filter: Windows allows no "|" in a path, and the kit must check out there.
+domain_dash: {type: str, default: "{{ domain | replace('_', '-') }}", when: false}
 
 dev_port:
   type: int
@@ -190,9 +193,9 @@ _skip_if_exists:
   - "tests/test_diagnostics.py"
   - "tests/test_system_health.py"
   - "custom_components/{{ domain }}/websocket.py"
-  - "frontend/src/{{ domain | replace('_', '-') }}-panel.ts"
-  - "frontend/test/{{ domain | replace('_', '-') }}-panel.test.ts"
-  - "frontend/src/{{ domain | replace('_', '-') }}-cards.ts"
+  - "frontend/src/{{ domain_dash }}-panel.ts"
+  - "frontend/test/{{ domain_dash }}-panel.test.ts"
+  - "frontend/src/{{ domain_dash }}-cards.ts"
   - "frontend/src/cards/status-card.ts"
   - "frontend/test/cards/status-card.test.ts"
   - "tests/test_cards.py"

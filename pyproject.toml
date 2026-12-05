@@ -14,5 +14,8 @@ dev = ["copier==9.19.1", "pytest>=8", "pyyaml>=6", "ruff>=0.14"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["full: generates a component and runs its setup, check and hassfest (slow, network)"]
-addopts = "-m 'not full'"
+markers = [
+  "full: generates a component and runs its setup, check and hassfest (slow, network)",
+  "tooling: generates a component and runs its tasks without Home Assistant (CI's Windows job)",
+]
+addopts = "-m 'not full and not tooling'"

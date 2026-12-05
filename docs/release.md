@@ -70,7 +70,6 @@ stamp = [                  # the version written into these, in the release comm
 | the HACS check | HACS's validation of the repository |
 | the oldest Home Assistant | the tests on the oldest release `hacs.json` claims |
 | `e2e` | the component's `e2e` task against the dev Home Assistant, when it has one |
-| Windows | `setup`, `mise tasks`, `lint`, `release` and the kit files' hashes |
 
 With a frontend, CI installs exactly `package-lock.json` with `npm ci`. It fails when the lock
 does not match `package.json`.
@@ -117,7 +116,9 @@ misreading. A minor version is for a change older code can still read.
 - The release workflow runs CI on the tag, builds `<domain>.zip` with read access only, and
   publishes the GitHub release in a separate job that runs nothing else.
 - Extras and version stamps are in `[tool.kit.release]` in `pyproject.toml`.
-- CI's Windows job checks the kit files' hashes with `kit:status` and `tests/kit/test_kit.py`.
+- There is no Windows job: Home Assistant's test dependencies do not all build on Windows. The
+  kit's own CI runs a generated component's tasks there (setup, `mise tasks`, lint, release,
+  `kit:status`).
 - `.gitattributes` keeps text files LF in every checkout.
 - Actions are pinned by commit, except hassfest and the HACS action, which follow their
   branches. zizmor audits the workflows in `mise run lint`.

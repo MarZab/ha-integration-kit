@@ -65,6 +65,14 @@ def dev_machine_env() -> dict[str, str]:
     return {k: v for k, v in os.environ.items() if k != "CI"} | {"DOMAIN": "demo_thing"}
 
 
+def test_every_path_checks_out_on_windows() -> None:
+    """Windows allows none of <>:"|?*\\ in a file name (git refuses the checkout): template file
+    names use computed variables (domain_dash), never a Jinja filter."""
+    paths = git(ROOT, "ls-files").splitlines()
+    bad = [p for p in paths if any(c in p for c in '<>:"|?*\\')]
+    assert not bad, bad
+
+
 def generate(
     template: Path,
     dst: Path,
@@ -385,6 +393,26 @@ def test_generated_component_passes_its_check(template: Path, tmp_path: Path, pa
         subprocess.run(["mise", "run", task], cwd=out, check=True, env=env)
     # the kit's tests also pass alone (nothing else imported the integration first)
     subprocess.run(["mise", "run", "test", "--", "tests/kit"], cwd=out, check=True, env=env)
+
+
+@pytest.mark.tooling
+@pytest.mark.parametrize("panel", [False, True])
+def test_generated_component_tooling_runs(template: Path, tmp_path: Path, panel: bool) -> None:
+    """The kit works on Windows (CI's Windows job runs this there): a generated component's tasks
+    load, and setup, lint, release (showing the version) and kit:status run. Not its tests: they
+    install Home Assistant, whose test dependencies do not all build on Windows."""
+    out = generate(template, tmp_path / "ha-demo-thing", panel=panel)
+    env = mise_env()
+    subprocess.run(["mise", "trust", "-q"], cwd=out, check=True, env=env)
+    for args in (
+        ["run", "setup"],
+        ["tasks"],
+        ["run", "lint"],
+        ["run", "release"],
+        ["run", "kit:status"],
+    ):
+        print(f"--- mise {' '.join(args)}", flush=True)  # noqa: T201
+        subprocess.run(["mise", *args], cwd=out, check=True, env=env)
 
 
 def test_tasks_are_python_with_short_descriptions() -> None:
@@ -863,13 +891,15 @@ def test_components_check_out_text_files_with_lf(template: Path, tmp_path: Path)
     assert "*.png binary" in attributes
 
 
-def test_the_windows_job_runs_the_kit_tests() -> None:
-    """kit:status and tests/kit/test_kit.py compare file hashes: the Windows job checks them on
-    a Windows checkout."""
-    workflow = yaml.safe_load((ROOT / "template/.github/workflows/ci.yaml").read_text())
-    runs = [step.get("run", "") for step in workflow["jobs"]["windows"]["steps"]]
-    assert "mise run kit:status" in runs
-    assert any(run.startswith("mise run test -- tests/kit") for run in runs)
+def test_windows_is_checked_by_the_kit_not_the_components() -> None:
+    """Components run no Windows job (Home Assistant's test dependencies do not all build there);
+    the kit's own CI runs a generated component's tasks on Windows (the tooling tests)."""
+    component = yaml.safe_load((ROOT / "template/.github/workflows/ci.yaml").read_text())
+    assert not any("windows" in str(job.get("runs-on", "")) for job in component["jobs"].values())
+    kit = yaml.safe_load((ROOT / ".github/workflows/ci.yaml").read_text())
+    assert kit["jobs"]["windows"]["runs-on"] == "windows-latest"
+    runs = [step.get("run", "") for step in kit["jobs"]["windows"]["steps"]]
+    assert "uv run pytest -m tooling -s" in runs
 
 
 def _write_json(path: Path, data: object) -> None:
