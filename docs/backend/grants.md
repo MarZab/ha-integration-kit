@@ -11,18 +11,17 @@ Give each of the integration's things to chosen people. Home Assistant only know
 everyone else, so it cannot let Ana read the family inbox while the kids see nothing. The kit
 adds a grant table of the integration's own and checks it on every request.
 
-![Pantry's grant editor: who may view, use or edit each shelf](../assets/grants.png)
+![A grant editor: who may view, use or edit each shelf](../assets/grants.png)
 
 !!! when "When to use it"
-    **Use it** when the integration holds things that belong to different people, such as the
-    shelves of a pantry.
+    **Use it** when the integration holds things that belong to different people.
 
     **Not for** what the whole household shares. For what only admins use, `admin=True` on the
     commands is enough.
 
 ## An example
 
-Pantry lets each user see only the shelves they have a grant for:
+Here each user sees only the shelves they have a grant for:
 
 ```python
 # async_setup
@@ -121,7 +120,7 @@ own editor with these commands:
 | `<domain>/access/grants` | `resource` | `{grants: [{who, level}]}` |
 | `<domain>/access/set` | `resource`, `grants: [{who, level}]` | replaces the resource's grants |
 
-Pantry's panel draws one as a table, a row for each person and a column for each shelf: the
+A panel can draw one as a table, a row for each person and a column for each shelf: the
 picture at the top of this page.
 
 Both answer only admins and whoever has `edit` on the resource. `who` takes the values in

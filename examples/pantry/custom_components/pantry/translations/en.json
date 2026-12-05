@@ -47,5 +47,53 @@
         "name": "{shelf} jars"
       }
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Pantry options",
+        "menu_options": {
+          "shelves": "Shelves",
+          "alerts": "Alerts",
+          "save": "Save"
+        }
+      },
+      "shelves": {
+        "title": "Shelves",
+        "data": {
+          "shelves": "Shelves with a sensor",
+          "show_empty": "Empty shelves too"
+        },
+        "data_description": {
+          "shelves": "A sensor counts the jars on each shelf chosen here."
+        }
+      },
+      "alerts": {
+        "title": "Alerts",
+        "sections": {
+          "low": {
+            "name": "Running low",
+            "data": {
+              "low_jars": "Low below"
+            },
+            "data_description": {
+              "low_jars": "A shelf with fewer jars has the low attribute set."
+            }
+          }
+        }
+      }
+    },
+    "error": {
+      "no_shelves": "Choose at least one shelf."
+    }
+  },
+  "selector": {
+    "shelf": {
+      "options": {
+        "jams": "Jams",
+        "spices": "Spices",
+        "pickles": "Pickles"
+      }
+    }
   }
 }

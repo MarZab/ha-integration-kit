@@ -9,6 +9,27 @@
       "single_instance_allowed": "{{ name }} is already added."
     }
   },
+  "options": {
+    "step": {
+      "settings": {
+        "title": "{{ name }} options",
+        "data": {
+          "verbose": "Detailed log"
+        },
+        "data_description": {
+          "verbose": "Log what {{ name }} does, not only errors."
+        },
+        "sections": {
+          "advanced": {
+            "name": "Advanced",
+            "data": {
+              "refresh_minutes": "Refresh every"
+            }
+          }
+        }
+      }
+    }
+  },
   "system_health": {
     "info": {
       "version": "Version",

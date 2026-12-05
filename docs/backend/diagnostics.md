@@ -11,13 +11,13 @@ Download diagnostics, or the same on a device's page. The kit fills the download
 secrets out of it. Every integration has it.
 
 !!! when "When to use it"
-    **Use it** always: Home Assistant's quality scale asks for diagnostics, and the starter has them.
+    **Use it** always: Home Assistant's quality scale asks for diagnostics, and a new component starts with them.
 
     **Not for** the user's own data (names, notes, pictures): say how much of it there is.
 
 ## The download
 
-Pantry's `diagnostics.py`:
+An integration's `diagnostics.py`:
 
 ```python
 --8<-- "examples/pantry/custom_components/pantry/diagnostics.py:diagnostics"
@@ -46,7 +46,7 @@ Add a key to `TO_REDACT` when the integration keeps something private under anot
 ## Trying it
 
 `tests/kit/test_diagnostics.py` tries every integration's diagnostics. It gives each secret field
-of the config flow's and options flow's first form a value, then downloads the entry's and each
+of the config flow's and options flow's first form (each step, when it is a menu) a value, then downloads the entry's and each
 device's diagnostics. The test fails when a value shows. A secret field is a password text
 selector, or a key in `SECRETS`.
 
@@ -71,5 +71,6 @@ assert diagnostics["data"] == {"shelves": 3, "jars": 17}
 - `secret_fields(schema)` lists a flow form's secret fields: password text selectors and `SECRETS`
   keys, sections included.
 - `tests/kit/test_diagnostics.py` fails when a secret field of the config or options flow's first
-  form shows in the entry's or a device's download: add the key to `TO_REDACT`.
+  form (each step of a menu) shows in the entry's or a device's download: add the key to
+  `TO_REDACT`.
 <!-- /agents -->

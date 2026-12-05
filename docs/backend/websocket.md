@@ -20,14 +20,14 @@ translated message.
 
 ## A command
 
-Pantry's shelf card asks for the jars on one shelf. The command's schema names its type and its
+A shelf card asks for the jars on one shelf. The command's schema names its type and its
 fields, and the handler sends the answer:
 
 ```python
 --8<-- "examples/pantry/custom_components/pantry/websocket.py:command"
 ```
 
-Register every command in `async_setup`. Without a panel the starter has none: add one as
+Register every command in `async_setup`. Without a panel, a new component has none: add one as
 [actions](actions.md) describes.
 
 ```python
@@ -75,7 +75,7 @@ refusal, `exceptions.not_allowed`, as an error on the subscription, and no more 
 
 `mise run dev:panel` opens the panel in the dev Home Assistant, and the panel calls its commands.
 
-To test a new command, start from `test_info_command` in the starter's `tests/test_panel.py`,
+To test a new command, start from `test_info_command` in `tests/test_panel.py`, which a new component with a panel has,
 which a component with a panel has.
 
 <!-- agents -->
@@ -97,7 +97,7 @@ which a component with a panel has.
 - `async_register` registers the commands in `async_setup`.
 - With a panel, `websocket_api` is in the manifest's dependencies. With cards only, `frontend`
   brings it. A component with neither lists `websocket_api` itself.
-- The starter's `websocket.py` (with a panel) has one command, `<domain>/info`, registered from
+- A new component's `websocket.py` (with a panel) has one command, `<domain>/info`, registered from
   `__init__.py` by `async_register_commands`. `tests/test_panel.py` tests it in
   `test_info_command`.
 <!-- /agents -->

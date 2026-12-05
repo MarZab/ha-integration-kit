@@ -148,7 +148,7 @@ More: https://marzab.github.io/ha-integration-kit/ownership/
 - `async_register` registers the commands in `async_setup`.
 - With a panel, `websocket_api` is in the manifest's dependencies. With cards only, `frontend`
   brings it. A component with neither lists `websocket_api` itself.
-- The starter's `websocket.py` (with a panel) has one command, `<domain>/info`, registered from
+- A new component's `websocket.py` (with a panel) has one command, `<domain>/info`, registered from
   `__init__.py` by `async_register_commands`. `tests/test_panel.py` tests it in
   `test_info_command`.
 
@@ -312,6 +312,28 @@ More: https://marzab.github.io/ha-integration-kit/backend/assist/
 
 More: https://marzab.github.io/ha-integration-kit/backend/http/
 
+## Options
+
+- `_kit/options.py`: `OptionsFlowMenu` is `OptionsFlowWithReload` with `STEPS: ClassVar[Mapping[str,
+  Any]] = {step id: schema}`; `async_get_options_flow` returns it.
+- One step: Configure shows its form and saves. Several: a menu of the steps and `save`; Save stores
+  every step's changes at once, closing the dialog keeps nothing.
+- Schemas are `probatio` with selectors and `section`, as Home Assistant's own flows.
+- `async_validate(step_id, user_input)` returns errors from `options.error`; `schema(step_id)`
+  builds a form from state.
+- The entry reloads when the options change: no update listener, or Home Assistant refuses to
+  save the options.
+- A step that is not one form: its own `async_step_<name>` method, its name in `STEPS`, and
+  `return await self.async_step_init()` at its end.
+- `entry.options` is empty until the user saves once: read each option with its default.
+- Connection settings (host, token) are `async_step_reconfigure` and `async_step_reauth`, not
+  options.
+- Every flow step a test shows needs its texts in `translations/en.json` (fields, sections, menu
+  options, errors, aborts, translated selector options); the test fails and names what is
+  missing.
+
+More: https://marzab.github.io/ha-integration-kit/backend/options/
+
 ## Saved data
 
 - `_kit/store.py`: `VersionedStore[T]` is Home Assistant's `Store` with `VERSION`,
@@ -345,7 +367,8 @@ More: https://marzab.github.io/ha-integration-kit/backend/store/
 - `secret_fields(schema)` lists a flow form's secret fields: password text selectors and `SECRETS`
   keys, sections included.
 - `tests/kit/test_diagnostics.py` fails when a secret field of the config or options flow's first
-  form shows in the entry's or a device's download: add the key to `TO_REDACT`.
+  form (each step of a menu) shows in the entry's or a device's download: add the key to
+  `TO_REDACT`.
 
 More: https://marzab.github.io/ha-integration-kit/backend/diagnostics/
 
@@ -398,7 +421,7 @@ More: https://marzab.github.io/ha-integration-kit/backend/utilities/#when-the-in
 - `_kit/panel.py` holds `Panel`, `async_serve_frontend`, `async_register_panel` and
   `async_remove_panel`.
 - `unversioned=True` on a `Panel` also serves its files at a fixed URL.
-- The starter's `__init__.py` defines `PANEL = Panel(domain=DOMAIN, element=..., title=...,
+- A new component's `__init__.py` defines `PANEL = Panel(domain=DOMAIN, element=..., title=...,
   icon=...)`. In `async_setup_entry` it calls `version = await async_serve_frontend(hass, PANEL)`,
   then `await async_register_panel(hass, PANEL, version)`.
 - `async_serve_frontend` serves the files under a content hash, so the URL changes with the
@@ -508,7 +531,7 @@ More: https://marzab.github.io/ha-integration-kit/frontend/panel/
   `custom:<tag>`.
 - The editor comes from `getConfigForm()` with `configForm(schema, TEXTS)`. A custom editor is
   loaded with `import()` in `getConfigElement()`.
-- The starter's `__init__.py` loads the cards on every page: `async_setup_cards` in
+- A new component's `__init__.py` loads the cards on every page: `async_setup_cards` in
   `async_setup_entry`, `async_remove_cards` in `async_unload_entry` (`_kit/cards.py`). There are
   no Lovelace resources: nobody adds one, and an update reaches the browsers at once.
 - `async_setup_cards` takes the panel's `Panel`, or `Frontend(domain=DOMAIN)` for cards without a

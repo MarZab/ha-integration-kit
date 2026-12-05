@@ -22,6 +22,7 @@ from homeassistant.helpers.selector import (
     TextSelectorConfig,
     TextSelectorType,
 )
+import probatio
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
 from pytest_homeassistant.components.diagnostics import (
@@ -48,6 +49,10 @@ def test_secret_fields_are_password_selectors_and_secret_keys() -> None:
     )
     assert kit.secret_fields(schema) == {"passphrase", "api_key", "secret_word"}
     assert kit.secret_fields(None) == set()
+    # Home Assistant's own schemas are probatio's, not voluptuous'
+    assert kit.secret_fields(
+        probatio.Schema({probatio.Required("token"): str, probatio.Optional("name"): str})
+    ) == {"token"}
 
 
 def test_redact_hides_keys_and_the_secret_values_wherever_they_appear() -> None:
@@ -110,10 +115,21 @@ async def test_entry_diagnostics_has_the_devices_and_entities(hass: HomeAssistan
     assert [e["entity"]["entity_id"] for e in one["entities"]] == [on_device.entity_id]
 
 
-async def _form_fields(start: Any) -> set[str]:
-    """The secret fields of the form a flow shows first (none when it aborts or fails)."""
+async def _form_fields(start: Any, manager: Any) -> set[str]:
+    """The secret fields of the form a flow shows first, or of each step of the menu it shows
+    first (none when it aborts or fails)."""
     try:
         result = await start()
+        if result.get("type") == FlowResultType.MENU:
+            found: set[str] = set()
+            for option in result["menu_options"]:
+                if option != "save":
+                    step = await manager.async_configure(
+                        (await start())["flow_id"], {"next_step_id": option}
+                    )
+                    if step.get("type") == FlowResultType.FORM:
+                        found |= kit.secret_fields(step.get("data_schema"))
+            return found
     except Exception:  # a flow that needs more than a test gives none
         return set()
     if result.get("type") != FlowResultType.FORM:
@@ -128,17 +144,20 @@ async def test_diagnostics_hide_the_secrets_of_the_component_forms(
     domain: str,
 ) -> None:
     """Each secret field (a password selector, or a key like password or token) of the config
-    flow's and options flow's first form gets a value in the entry; neither the entry's nor a
-    device's diagnostics may show it. Add the key to TO_REDACT in diagnostics.py."""
+    flow's and options flow's first form (or each step of its first menu) gets a value in the
+    entry; neither the entry's nor a device's diagnostics may show it. Add the key to TO_REDACT
+    in diagnostics.py."""
     try:
         diagnostics = importlib.import_module(f"custom_components.{domain}.diagnostics")
     except ModuleNotFoundError:
         pytest.skip("the component has no diagnostics")
     flows = hass.config_entries
     fields = await _form_fields(
-        lambda: flows.flow.async_init(domain, context={"source": SOURCE_USER})
+        lambda: flows.flow.async_init(domain, context={"source": SOURCE_USER}), flows.flow
     )
-    fields |= await _form_fields(lambda: flows.options.async_init(setup_entry.entry_id))
+    fields |= await _form_fields(
+        lambda: flows.options.async_init(setup_entry.entry_id), flows.options
+    )
     for manager in (flows.flow, flows.options):
         for progress in manager.async_progress():
             manager.async_abort(progress["flow_id"])

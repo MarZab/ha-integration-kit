@@ -13,6 +13,15 @@ on `<wa-icon .path=${mdiX}>`. Theme variables come from `ha-theme.ts`, which `Ki
 where the page lacks them. A panel that imported the wrappers no longer builds after
 `kit:update`: replace each with the element above (the Elements docs page shows each one).
 
+- **Options** (every component, `_kit/options.py`): `OptionsFlowMenu` is Home Assistant's
+  `OptionsFlowWithReload` with the steps as schemas (`STEPS`): one step is a form, several are a
+  menu with Save, `async_validate()` refuses values, the forms show the saved values and the
+  entry reloads when they change. The starter has a one-step options flow (a selector and a
+  collapsed section); Pantry a menu. Every test that shows a config, options or subentry flow
+  step now fails when one of its texts (fields, sections, menu options, errors, aborts,
+  translated selector options) is missing from `translations/en.json`: a component may need texts
+  it lacked. The diagnostics test also opens each step of an options menu. `secret_fields()` reads
+  Home Assistant's `probatio` schemas.
 - **Diagnostics** (every component, `_kit/diagnostics.py`): `entry_diagnostics()` and
   `device_diagnostics()` give the entry, its devices with their entities and states, and what the
   integration passes as `data`, on Home Assistant's own helpers. `REDACT` hides the keys Home

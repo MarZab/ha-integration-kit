@@ -12,7 +12,7 @@ Give the integration its own page in Home Assistant's sidebar. You write what th
 Lit and TypeScript. The kit makes it look like it belongs there, with Home Assistant's toolbar,
 elements and theme.
 
-![Pantry's panel: the kit's toolbar and controls](../assets/panel.png)
+![A panel: the kit's toolbar and controls](../assets/panel.png)
 
 !!! when "When to use it"
     **Use it** when the integration has things to browse or edit that do not fit entities and the
@@ -178,14 +178,14 @@ The frontend tasks install the packages first. When `package-lock.json` is missi
 Built files are not committed. `mise run dev:install` builds them for the dev Home Assistant, and
 a release ships them in `<domain>.zip`.
 
-To test the panel, start from the starter's tests in `frontend/test/<domain>-panel.test.ts`.
+To test the panel, start from the tests a new component has in `frontend/test/<domain>-panel.test.ts`.
 Smaller helpers, such as dates and texts, are in the [frontend utilities](utilities.md).
 
 <!-- agents -->
 - `_kit/panel.py` holds `Panel`, `async_serve_frontend`, `async_register_panel` and
   `async_remove_panel`.
 - `unversioned=True` on a `Panel` also serves its files at a fixed URL.
-- The starter's `__init__.py` defines `PANEL = Panel(domain=DOMAIN, element=..., title=...,
+- A new component's `__init__.py` defines `PANEL = Panel(domain=DOMAIN, element=..., title=...,
   icon=...)`. In `async_setup_entry` it calls `version = await async_serve_frontend(hass, PANEL)`,
   then `await async_register_panel(hass, PANEL, version)`.
 - `async_serve_frontend` serves the files under a content hash, so the URL changes with the

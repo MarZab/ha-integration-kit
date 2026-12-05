@@ -13,14 +13,14 @@ do something or to answer something. You write one handler per action, with one 
 kit adds the checks Home Assistant leaves to you, such as who may call it.
 
 !!! when "When to use it"
-    **Use it** for what someone outside the panel calls, such as `pantry.add_jar` from a phone
+    **Use it** for what someone outside the panel calls, such as adding an item from a phone
     shortcut.
 
     **Not for** what only the panel needs: that is a [WebSocket command](websocket.md).
 
 ## An action with a response
 
-Pantry's `count` action tells how many jars are on a shelf. The decorator names the action, its
+This `count` action tells how many jars are on a shelf. The decorator names the action, its
 fields and its response:
 
 ```python
@@ -37,13 +37,12 @@ The action needs its description in `services.yaml`. It also needs its name in
 `translations/en.json` and `strings.json`, with the same keys in both. A kit test fails until
 they are there, so nothing ships undocumented.
 
-Without a panel the starter has no `async_setup`. Add one, with
-`CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)` next to it, as in Pantry's
-`__init__.py`. Without `CONFIG_SCHEMA`, hassfest warns.
+Without a panel, a new component has no `async_setup`. Add one, with
+`CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)` next to it. Without `CONFIG_SCHEMA`, hassfest warns.
 
 Then anyone can try it in Developer tools > Actions:
 
-![Developer tools performing pantry.count, with the response below](../assets/action.png)
+![Developer tools performing the action, with the response below](../assets/action.png)
 
 ## Who may call it
 

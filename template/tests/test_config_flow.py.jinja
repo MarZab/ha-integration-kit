@@ -1,10 +1,19 @@
 from __future__ import annotations
 
+from unittest.mock import patch
+
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.{{ domain }}.const import DOMAIN, TITLE
+from custom_components.{{ domain }}.const import (
+    CONF_ADVANCED,
+    CONF_REFRESH_MINUTES,
+    CONF_VERBOSE,
+    DOMAIN,
+    TITLE,
+)
 
 
 async def test_user_step_adds_one_entry(hass: HomeAssistant) -> None:
@@ -21,3 +30,23 @@ async def test_user_step_adds_one_entry(hass: HomeAssistant) -> None:
     )
     assert again["type"] is FlowResultType.ABORT
     assert again["reason"] == "single_instance_allowed"
+
+
+async def test_options_are_saved_and_reload_the_entry(
+    hass: HomeAssistant, setup_entry: MockConfigEntry
+) -> None:
+    result = await hass.config_entries.options.async_init(setup_entry.entry_id)
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "settings"
+    options = {CONF_VERBOSE: True, CONF_ADVANCED: {CONF_REFRESH_MINUTES: 30}}
+    with patch.object(hass.config_entries, "async_schedule_reload") as reload:
+        result = await hass.config_entries.options.async_configure(result["flow_id"], options)
+        await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert setup_entry.options == options
+    reload.assert_called_once_with(setup_entry.entry_id)
+
+    # The form shows the saved values next time
+    result = await hass.config_entries.options.async_init(setup_entry.entry_id)
+    shown = {str(key): key.description for key in result["data_schema"].schema}
+    assert shown[CONF_VERBOSE] == {"suggested_value": True}

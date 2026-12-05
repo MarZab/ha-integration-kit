@@ -42,6 +42,7 @@ nav:
       - backend/grants.md
       - backend/assist.md
       - backend/http.md
+      - backend/options.md
       - backend/store.md
       - backend/diagnostics.md
       - backend/utilities.md

@@ -20,7 +20,6 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.selector import TextSelector, TextSelectorType
-import voluptuous as vol
 
 SECRETS = frozenset(
     {
@@ -56,13 +55,15 @@ _SHORTEST_VALUE = 4
 """Shorter secret values are only redacted by key: replacing "1" everywhere hides too much."""
 
 
-def secret_fields(schema: vol.Schema | Mapping[Any, Any] | None) -> set[str]:
+def secret_fields(schema: Any) -> set[str]:
     """The fields of a flow form that hold secrets: password text selectors and keys in
-    SECRETS, sections included."""
+    SECRETS, sections included. Takes a probatio or voluptuous schema, or its dict."""
     found: set[str] = set()
-    fields = schema.schema if isinstance(schema, vol.Schema) else schema
-    for key, value in (fields or {}).items():
-        name = str(key.schema if isinstance(key, vol.Marker) else key)
+    fields = getattr(schema, "schema", schema)
+    if not isinstance(fields, Mapping):
+        return found
+    for key, value in fields.items():
+        name = str(getattr(key, "schema", key))
         if inner := getattr(value, "schema", None):  # a section
             found |= secret_fields(inner)
         elif name in SECRETS or (

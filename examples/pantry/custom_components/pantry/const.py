@@ -15,3 +15,10 @@ SHELVES: Final[dict[str, Shelf]] = {
     "spices": {"name": "Spices", "jars": {"Paprika": 1, "Cumin": 0, "Pepper": 3}},
     "pickles": {"name": "Pickles", "jars": {"Gherkins": 6}},
 }
+
+# Options (config_flow.py)
+CONF_SHELVES: Final = "shelves"
+CONF_SHOW_EMPTY: Final = "show_empty"
+CONF_LOW: Final = "low"
+CONF_LOW_JARS: Final = "low_jars"
+DEFAULT_LOW_JARS: Final = 2

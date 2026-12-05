@@ -1,18 +1,62 @@
-"""Config flow of {{ name }}: one entry, added with a confirmation."""
+{%- set cls = domain | replace('_', ' ') | title | replace(' ', '') -%}
+"""Config flow of {{ name }}: one entry, added with a confirmation, and its options (the
+Configure button)."""
 
 from __future__ import annotations
 
-from typing import Any
+from collections.abc import Mapping
+from typing import Any, ClassVar
 
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult
+from homeassistant.core import callback
+from homeassistant.data_entry_flow import section
+from homeassistant.helpers.selector import (
+    BooleanSelector,
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
+)
+import probatio
 
-from .const import DOMAIN, TITLE
+from ._kit.options import OptionsFlowMenu
+from .const import CONF_ADVANCED, CONF_REFRESH_MINUTES, CONF_VERBOSE, DOMAIN, TITLE
+
+# Each option with its default; the integration reads them from entry.options, which lacks
+# them until the user saves the options once.
+SETTINGS = probatio.Schema(
+    {
+        probatio.Required(CONF_VERBOSE, default=False): BooleanSelector(),
+        probatio.Required(CONF_ADVANCED): section(
+            probatio.Schema(
+                {
+                    probatio.Required(CONF_REFRESH_MINUTES, default=15): NumberSelector(
+                        NumberSelectorConfig(
+                            min=1, max=1440, unit_of_measurement="min", mode=NumberSelectorMode.BOX
+                        )
+                    ),
+                }
+            ),
+            {"collapsed": True},
+        ),
+    }
+)
 
 
-class {{ domain | replace('_', ' ') | title | replace(' ', '') }}ConfigFlow(ConfigFlow, domain=DOMAIN):
+class {{ cls }}ConfigFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 1
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
             return self.async_create_entry(title=TITLE, data={})
         return self.async_show_form(step_id="user")
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> {{ cls }}OptionsFlow:
+        return {{ cls }}OptionsFlow()
+
+
+class {{ cls }}OptionsFlow(OptionsFlowMenu):
+    """One step: Configure shows it and saves. Add steps for a menu (docs: Options)."""
+
+    STEPS: ClassVar[Mapping[str, Any]] = {"settings": SETTINGS}

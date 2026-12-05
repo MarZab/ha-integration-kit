@@ -12,7 +12,7 @@ Put the integration's data on the dashboards people already use. You write what 
 shows. The kit makes it behave like Home Assistant's own cards, from the card picker to the
 editor.
 
-![Pantry's shelf cards on a dashboard](../assets/card.png){ .shot }
+![Shelf cards on a dashboard](../assets/card.png){ .shot }
 ![The same cards in dark mode](../assets/card-dark.png){ .shot }
 
 !!! when "When to use it"
@@ -23,7 +23,7 @@ editor.
 
 ## A card
 
-Pantry's shelf card shows the jars on one shelf. It extends `KitCard` and fills in what the
+A shelf card shows the jars on one shelf. It extends `KitCard` and fills in what the
 card shows:
 
 ```ts
@@ -60,7 +60,7 @@ it on every page, so it stays small. A card imports the elements it uses itself:
 `registerCard` puts the card in the card picker. With `preview: true` the picker also draws the
 card, from its stub configuration:
 
-![The card picker, searched for Pantry: the shelf card with its preview](../assets/card-picker.png)
+![The card picker, searched for the integration: the shelf card with its preview](../assets/card-picker.png)
 
 !!! warning "The tag is permanent"
     A dashboard stores the card as `type: custom:pantry-shelf-card`. Renaming the tag after a
@@ -113,7 +113,7 @@ editor element there with `import()`.
 `mise run dev:card` puts each card on a dashboard of the dev Home Assistant. It fails when a
 card does not render. Screenshots of the dashboard are saved in `.dev/screenshots/cards/`.
 
-To test a new card, start from the starter card's tests in `frontend/test/cards/`. A fake Home
+To test a new card, start from the tests of the card a new component has, in `frontend/test/cards/`. A fake Home
 Assistant answers the card's `callWS()` calls:
 
 ```ts
@@ -136,7 +136,7 @@ expect(hass.calls).toEqual([{ type: "pantry/jars", shelf: "jams" }]);
   `custom:<tag>`.
 - The editor comes from `getConfigForm()` with `configForm(schema, TEXTS)`. A custom editor is
   loaded with `import()` in `getConfigElement()`.
-- The starter's `__init__.py` loads the cards on every page: `async_setup_cards` in
+- A new component's `__init__.py` loads the cards on every page: `async_setup_cards` in
   `async_setup_entry`, `async_remove_cards` in `async_unload_entry` (`_kit/cards.py`). There are
   no Lovelace resources: nobody adds one, and an update reaches the browsers at once.
 - `async_setup_cards` takes the panel's `Panel`, or `Frontend(domain=DOMAIN)` for cards without a

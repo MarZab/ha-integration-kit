@@ -108,7 +108,7 @@ The panel, actions and Assist show the translated text.
 
 Source: [_kit/remove.py][] · every integration
 
-Deleting the integration in Settings calls `async_remove_entry`. The starter's `__init__.py`
+Deleting the integration in Settings calls `async_remove_entry`. A new component's `__init__.py`
 starts it with `await async_remove_data(hass, entry)`. Name what is the integration's own
 there:
 

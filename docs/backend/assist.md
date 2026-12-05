@@ -7,7 +7,7 @@ title: Assist tools
 Source: [_kit/llm.py][] · feature `assist`
 
 Let a conversation agent ask the integration directly. "How much plum jam is left?" is answered
-from the pantry's own data, not from an entity. You write each tool as one decorated function.
+from the integration's own data, not from an entity. You write each tool as one decorated function.
 
 !!! when "When to use it"
     **Use it** when people will ask a voice assistant about the integration's own data, which no
@@ -17,7 +17,7 @@ from the pantry's own data, not from an entity. You write each tool as one decor
 
 ## A tool
 
-A tool goes in the integration's `llm.py`. Pantry's tool tells what is on a shelf:
+A tool goes in the integration's `llm.py`. This tool tells what is on a shelf:
 
 ```python
 --8<-- "examples/pantry/custom_components/pantry/llm.py:imports"
@@ -46,7 +46,7 @@ A tool goes in the integration's `llm.py`. Pantry's tool tells what is on a shel
 The user does that in Settings > Voice assistants > Expose. Data the user kept from an assistant
 stays out of it:
 
-![Settings > Voice assistants > Expose: Pantry's three sensors exposed to Assist](../assets/assist-expose.png)
+![Settings > Voice assistants > Expose: the integration's sensors exposed to Assist](../assets/assist-expose.png)
 
 ## Trying it
 
