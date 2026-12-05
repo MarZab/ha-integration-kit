@@ -5,11 +5,12 @@ feature: grants
 
 # Grants
 
-Source: [_kit/access.py][], [frontend/src/kit/grant-editor.ts][] · tests: [tests/kit/test_access.py][]
+Source: [_kit/access.py][] · tests: [tests/kit/test_access.py][]
 
 Home Assistant cannot give one thing to chosen people. A user is an admin or not; there is no
 way to say "Ana may read the family inbox, Bor may send from it, the kids see neither". The
-`grants` feature adds a small grant table of the integration's own, and an editor for it.
+`grants` feature adds a small grant table of the integration's own, its checks, and the
+commands a panel changes it with.
 
 !!! when "When to use it"
     **Use it** when the integration holds several things that belong to different people: inboxes,
@@ -17,8 +18,6 @@ way to say "Ana may read the family inbox, Bor may send from it, the kids see ne
 
     **Not for** what the whole household shares, or what only admins use (`admin=True` on the
     commands is enough).
-
-![The grant editor: who may do what with one shelf](../assets/grant-editor.png)
 
 ## A grant
 
@@ -36,8 +35,13 @@ in on purpose, grant `admins` (`ADMINS`), for example as a new thing's first gra
 Home Assistant's admin flag at each request, so an admin without a person counts, and someone
 who stops being an admin loses it at once.
 
-`defaults` are a new install's grants: they apply while none were ever stored, and again after
-the integration was deleted. Removing every grant stores that, and they do not come back.
+The integration sets its first grants itself, once: `access.stored` is False until grants were
+stored (a new install, an update from a version without grants, adding the integration again
+after deleting it). Removing every grant later stores that, and nothing puts them back.
+`access.async_listen(listener)` calls `listener` after every change (unsubscribe with what it
+returns), for what depends on the grants, such as who sees the panel: a grant changed, or who
+it reaches (a user added, removed, made an admin or no longer one; a person linked to another
+user).
 
 ## Example
 
@@ -45,10 +49,9 @@ From Pantry, the integration behind these pictures:
 
 ```python
 # async_setup
-access = await async_setup_access(
-    hass, DOMAIN, kinds=["shelf"], defaults=[Grant(ADMINS, EDIT, "shelf:*")]
-)
-await access.async_set("shelf:jams", [("person.dev", EDIT), ("person.user", CONTROL)])
+access = await async_setup_access(hass, DOMAIN, kinds=["shelf"])
+if not access.stored:  # a new install: admins manage every shelf
+    await access.async_set("shelf:*", [(ADMINS, EDIT)])
 
 # an action only someone who may read the shelf can call
 SHELF_READ = Need(DOMAIN, READ, lambda data: f"shelf:{data['shelf']}")
@@ -64,30 +67,23 @@ visible = access_of(hass, DOMAIN).visible(who_of_connection(connection), READ, r
 the resource the request names; a handler that touches other resources too checks each with
 `access.require(who, level, resource)`.
 
-The same panel, for the non-admin user: one shelf, no editor.
+The same panel, for the non-admin user: one shelf.
 
 ![Pantry as user/user](../assets/panel-user.png)
 
-## The editor
+## Changing grants
 
-Admins, and whoever has `edit` on a resource, change its grants in the panel:
+The kit has no editor: who may do what is said differently by each integration (a shelf, an
+inbox, a folder and the folders below it), so each draws its own, with these commands. Both
+answer only admins and whoever has `edit` on the resource:
 
-```ts
-import { GrantEditor } from "./kit/grant-editor.js";
+| Command | Data | Answer |
+|---|---|---|
+| `<domain>/access/grants` | `resource` | `{grants: [{who, level}]}` |
+| `<domain>/access/set` | `resource`, `grants: [{who, level}]` | replaces the resource's grants |
 
-html`${GrantEditor({
-  hass: this.hass,
-  domain: "pantry",
-  resource: `shelf:${id}`,
-  levels: { read: "See the jars", control: "Take jars", edit: "Manage the shelf" },
-})}`;
-```
-
-`levels` names the levels the thing has, and the editor offers only those: Shoebox has two,
-`{ read: "See", edit: "Change" }`, and no middle one. Without `levels` it offers all three with
-the kit's names. A grant at a level it does not offer still shows, under the kit's name, so
-nothing is hidden. The subjects are everyone logged in, admins, automations, each person and
-each voice satellite.
+`who` is `person.<x>`, `everyone`, `admins`, `automations` or `device:<id>`; the people to offer
+are Home Assistant's `person` entities (`hass.states`).
 
 Grants are kept in `.storage/<domain>.access`, every change is logged with who made it, a
 renamed person keeps their grants, and refusals use `exceptions.not_allowed` from the
@@ -109,17 +105,17 @@ what Home Assistant cannot express.
   `AUTOMATIONS` for calls without a user,
   `device:<id>` for a voice satellite), a level (`READ` < `CONTROL` < `EDIT`) and a resource
   (`kind:id` or `kind:*`); nothing granted is refused, admins included.
-  `await async_setup_access(hass, DOMAIN, kinds=[...], defaults=[Grant(ADMINS, EDIT,
-  "kind:*")])` in `async_setup` (defaults: a new install's grants);
+  `await async_setup_access(hass, DOMAIN, kinds=[...])` in `async_setup`; the first grants
+  once, when `access.stored` is False (a new install);
   `access=Need(DOMAIN, level, lambda data: "kind:...")` on `@command`, `@subscription`,
   `@service` and `@tool`; `access_of(hass, DOMAIN)` for `can`, `require`, `visible` (lists),
   `async_set` (a new thing's first grants) and `async_remove_resource`.
 - `access=` checks only the resource the request names: a handler that also reads or changes
   other resources checks each with `access_of(hass, DOMAIN).require(who, level, resource)`, or
   filters a list with `visible`.
-- Refusals use `exceptions.not_allowed` in `translations/en.json`. The panel's
-  `GrantEditor({ hass, domain, resource, levels })` (from `./kit/grant-editor.js`) changes grants;
-  `levels` lists only the levels the thing has (two: `{ read: "See", edit: "Change" }`). Grants cannot protect
+- Refusals use `exceptions.not_allowed` in `translations/en.json`. The kit has no grant editor:
+  the panel draws its own with `<domain>/access/grants` and `<domain>/access/set` (admins and
+  `edit` on the resource only). Grants cannot protect
   entity states, events, files and backups, or an admin's automations: show only counts in
   entities, keep events short.
 <!-- /agents -->

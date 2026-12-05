@@ -128,17 +128,17 @@ More: https://marzab.github.io/ha-integration-kit/backend/database/
   `AUTOMATIONS` for calls without a user,
   `device:<id>` for a voice satellite), a level (`READ` < `CONTROL` < `EDIT`) and a resource
   (`kind:id` or `kind:*`); nothing granted is refused, admins included.
-  `await async_setup_access(hass, DOMAIN, kinds=[...], defaults=[Grant(ADMINS, EDIT,
-  "kind:*")])` in `async_setup` (defaults: a new install's grants);
+  `await async_setup_access(hass, DOMAIN, kinds=[...])` in `async_setup`; the first grants
+  once, when `access.stored` is False (a new install);
   `access=Need(DOMAIN, level, lambda data: "kind:...")` on `@command`, `@subscription`,
   `@service` and `@tool`; `access_of(hass, DOMAIN)` for `can`, `require`, `visible` (lists),
   `async_set` (a new thing's first grants) and `async_remove_resource`.
 - `access=` checks only the resource the request names: a handler that also reads or changes
   other resources checks each with `access_of(hass, DOMAIN).require(who, level, resource)`, or
   filters a list with `visible`.
-- Refusals use `exceptions.not_allowed` in `translations/en.json`. The panel's
-  `GrantEditor({ hass, domain, resource, levels })` (from `./kit/grant-editor.js`) changes grants;
-  `levels` lists only the levels the thing has (two: `{ read: "See", edit: "Change" }`). Grants cannot protect
+- Refusals use `exceptions.not_allowed` in `translations/en.json`. The kit has no grant editor:
+  the panel draws its own with `<domain>/access/grants` and `<domain>/access/set` (admins and
+  `edit` on the resource only). Grants cannot protect
   entity states, events, files and backups, or an admin's automations: show only counts in
   entities, keep events short.
 

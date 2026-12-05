@@ -410,7 +410,7 @@ def _kit_import(*modules: str) -> str:
 FEATURE_USES = {
     "panel": _kit_import("panel"),
     "database": _kit_import("database", "sqlite", "backup"),
-    "grants": _kit_import("access") + r"|from\s+\S*kit/grant-editor",
+    "grants": _kit_import("access"),
     "assist": _kit_import("llm"),
     "entities": _kit_import("entity", "renames"),
     "http": _kit_import("http"),

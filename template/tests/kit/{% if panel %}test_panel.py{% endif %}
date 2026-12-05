@@ -5,6 +5,7 @@ Do not edit: `mise run kit:update` replaces this folder.
 
 from __future__ import annotations
 
+import dataclasses
 import importlib
 from pathlib import Path
 from typing import Any
@@ -51,6 +52,13 @@ async def test_panel_is_served_versioned_and_registered_once(
         f"/kit_test_static/{version}/kit-test-panel.js"
     )
     assert registered.config["version"] == version
+    assert registered.require_admin is False
+
+    # registered again for admins only (and back): the sidebar follows
+    await kit.async_register_panel(hass, dataclasses.replace(panel, require_admin=True), version)
+    assert hass.data[frontend.DATA_PANELS]["kit_test"].require_admin is True
+    await kit.async_register_panel(hass, panel, version)
+    assert hass.data[frontend.DATA_PANELS]["kit_test"].require_admin is False
 
     kit.async_remove_panel(hass, panel)
     assert "kit_test" not in hass.data[frontend.DATA_PANELS]

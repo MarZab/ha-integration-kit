@@ -54,9 +54,13 @@ class Panel(Frontend):
 
 
 async def async_register_panel(hass: HomeAssistant, panel: Panel, version: str) -> None:
-    """Show the panel in the sidebar; nothing to do when it is there already (a reload)."""
-    if frontend.async_panel_exists(hass, panel.path):
-        return
+    """Show the panel in the sidebar; nothing to do when it is there already (a reload). Called
+    again with another `require_admin`, it shows it to admins only, or to everyone, from then on
+    (Home Assistant's sidebar follows at once)."""
+    if (existing := hass.data.get(frontend.DATA_PANELS, {}).get(panel.path)) is not None:
+        if existing.require_admin == panel.require_admin:
+            return
+        frontend.async_remove_panel(hass, panel.path)
     await panel_custom.async_register_panel(
         hass,
         frontend_url_path=panel.path,

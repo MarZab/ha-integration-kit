@@ -14,7 +14,7 @@ put them together again, slightly differently and with its own mistakes.
 integrations do them, and keeps that code up to date in every integration that uses it. A fix
 made once reaches all of them with `mise run kit:update`.
 
-![A panel built with the kit: Home Assistant's own select and buttons, and the grant editor](assets/panel.png)
+![A panel built with the kit: Home Assistant's own select and buttons](assets/panel.png)
 
 ## The flows
 

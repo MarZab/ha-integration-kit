@@ -14,7 +14,7 @@ its own and only loaded once some page needs them, its theme variables change be
 should follow the user's profile, and the browser caches old builds. The `panel` feature gives
 you a panel that already gets all that right, written in Lit and TypeScript and built by Vite.
 
-![Pantry's panel: the kit's toolbar, controls and grant editor](../assets/panel.png)
+![Pantry's panel: the kit's toolbar and controls](../assets/panel.png)
 
 !!! when "When to use it"
     **Use it** when the integration has things to browse or edit that do not fit entities and the
@@ -79,6 +79,10 @@ await async_register_panel(hass, PANEL, version)
 ```
 
 The URL changes with the content, so a browser never runs last week's build.
+
+`require_admin=True` keeps the panel out of non-admins' sidebars. Registering it again with
+another `require_admin` (`dataclasses.replace(PANEL, require_admin=...)`) switches that at once,
+for a panel that shows only once something is shared with non-admins.
 
 **An update while a page is open.** HACS replaces the integration's folder while Home Assistant
 keeps running. A page opened before the update still runs the old build, and the old build

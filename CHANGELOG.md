@@ -16,12 +16,22 @@
   its lifetime), `cached()` (ETag, 304), `file_response()`, `receive_file()` (streamed uploads
   with a cap) and token access for devices. A kit test fails for a view with
   `requires_auth = False` that does not go through `@handler`.
-- **Grants**: `admins`, every user who is an admin when asking. The grant editor offers only
-  the levels `levels` names (two for a thing with two), and admins. `defaults=` on
-  `async_setup_access`: a new install's grants (`Grant(ADMINS, EDIT, "kind:*")`).
+- **Dark mode fields**: Home Assistant 2026.12's dark mode sets `--wa-form-control-padding-inline`
+  to text no browser can use, so Web Awesome's fields lost their padding; the kit now fills a
+  variable whose page value is unusable as if the page lacked it.
+- **Grants**: `admins`, every user who is an admin when asking. `access.stored`: False
+  until grants were stored, for an integration's first grants on a new install.
+  `Access.async_listen(listener)` hears every change of the grants and of who they reach
+  (users added, removed, made admins or not; a person linked to another user).
+- `async_register_panel` called again with another `require_admin` shows the panel to admins
+  only, or to everyone, from then on (a panel for everyone once something is shared).
+- **The grant editor is gone from the kit** (`frontend/src/kit/grant-editor.ts`): what a grant
+  covers differs too much between integrations (a shelf, a folder and the folders below it), so
+  each draws its own with the `<domain>/access/grants` and `<domain>/access/set` commands, which
+  stay.
 - **When the integration is deleted**, `async_remove_entry` removes what it leaves behind
   (`_kit/remove.py`, `async_remove_data`): an entry's own stores and cache folders, and with the
-  last entry `.cache/<domain>/` and the grants (back to their defaults). A database of people's
+  last entry `.cache/<domain>/` and the grants. A database of people's
   records is `kept` and its place logged. Nothing outside `.storage/<domain>.*` and
   `.cache/<domain>/` can be removed.
 - `<wa-icon>` draws Web Awesome's own built-in icons (checkmarks, chevrons, close: Font
@@ -29,6 +39,9 @@
   drawn; a panel or card with only `.path` icons never loads them.
 - The build's warning about element names in plain CSS strings no longer counts a path
   (`import "../kit/wa-icon.js"`).
+- `dev:panel` checks only the Home Assistant elements a panel uses (`<ha-x>`, `createElement`,
+  `customElements.get`), not every `"ha-..."` string (the kit's elements name Home Assistant's
+  main window `"ha-main-window"`).
 - Packages the kit's Home Assistant elements import (`@lit/context`, `@lit-labs/observers`,
   `memoize-one`, `sortablejs`), and tests resolve packages as a browser does.
 - The frontend's file serving moved from `_kit/panel.py` to `_kit/frontend.py` (`Frontend`, of

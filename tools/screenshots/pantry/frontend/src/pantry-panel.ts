@@ -4,9 +4,8 @@
 import "@home-assistant/webawesome/dist/components/input/input.js";
 import "@home-assistant/webawesome/dist/components/option/option.js";
 import "@home-assistant/webawesome/dist/components/select/select.js";
-import { css, html, nothing } from "lit";
+import { css, html } from "lit";
 
-import { GrantEditor } from "./kit/grant-editor.js";
 import "./kit/ha/button.js";
 import "./kit/ha/switch.js";
 import { cardStyles, KitPanel } from "./kit/index.js";
@@ -108,17 +107,6 @@ export class PantryPanel extends KitPanel {
           )}
         </ul>
       </div>
-      ${this.admin
-        ? html`<div class="card">
-            <h2>Who may use this shelf</h2>
-            ${GrantEditor({
-              hass: this.hass,
-              domain: "pantry",
-              resource: `shelf:${shelf.id}`,
-              levels: { read: "See the jars", control: "Take jars", edit: "Manage the shelf" },
-            })}
-          </div>`
-        : nothing}
     </div>`;
   }
 }

@@ -114,26 +114,51 @@ async def test_grants_are_kept_and_follow_renamed_people(
     assert access.grants == []
 
 
-async def test_defaults_until_grants_are_stored_and_again_after_a_delete(
+async def test_stored_tells_a_new_install_and_removed_grants_stay_removed(
     hass: HomeAssistant,
 ) -> None:
     kit = _kit("access")
-    defaults = [kit.Grant(kit.ADMINS, kit.EDIT, "inbox:*")]
 
     async def load() -> Any:  # as after a restart
-        access = kit.Access(hass, DOMAIN, ["inbox"], defaults)
+        access = kit.Access(hass, DOMAIN, ["inbox"])
         await access.async_load()
         return access
 
     access = await load()
-    assert access.grants == defaults  # a new install
+    assert (access.stored, access.grants) == (False, [])  # a new install: nothing set yet
+    heard: list[list[Any]] = []
+    stop = access.async_listen(lambda: heard.append(access.grants))
+    await access.async_set("inbox:*", [(kit.ADMINS, kit.EDIT)])  # the integration's first grants
     await access.async_set("inbox:*", [])  # every grant removed: stays so
-    assert (await load()).grants == []
+    again = await load()
+    assert (again.stored, again.grants) == (True, [])
     await access.async_remove()  # the integration was deleted
-    assert access.grants == defaults
-    assert (await load()).grants == defaults
-    with pytest.raises(ValueError, match="not a resource"):
-        kit.Access(hass, DOMAIN, ["inbox"], [kit.Grant(kit.ADMINS, kit.EDIT, "shelf:*")])
+    assert (access.stored, access.grants) == (False, [])
+    assert (await load()).stored is False  # added again: a new install
+    assert heard == [[kit.Grant(kit.ADMINS, kit.EDIT, "inbox:*")], [], []]  # after every change
+    stop()
+    await access.async_set("inbox:*", [])
+    assert len(heard) == 3
+
+
+async def test_listeners_hear_who_the_grants_reach_change(
+    hass: HomeAssistant, access: Any, hass_read_only_user: User
+) -> None:
+    """A user made an admin (or no longer one), added or removed, and a person linked to another
+    user change who the grants reach; a person moving about does not."""
+    heard: list[str] = []
+    access.async_listen(lambda: heard.append("x"))
+    _person(hass, "person.ana", None)
+    await hass.async_block_till_done()
+    hass.states.async_set("person.ana", "away", {"user_id": None})  # moved: same user
+    await hass.async_block_till_done()
+    assert heard == []
+    _person(hass, "person.ana", hass_read_only_user)  # linked to a user
+    await hass.async_block_till_done()
+    assert len(heard) == 1
+    await hass.auth.async_update_user(hass_read_only_user, group_ids=["system-admin"])
+    await hass.async_block_till_done()
+    assert len(heard) == 2
 
 
 async def test_commands_actions_and_tools_check_grants(

@@ -13,7 +13,7 @@
 
 import type { ReactiveController, ReactiveControllerHost } from "lit";
 
-import { HA_THEME_DARK, HA_THEME_LIGHT } from "./ha-theme.js";
+import { HA_THEME_DARK, HA_THEME_LIGHT, pageHas } from "./ha-theme.js";
 import type { HomeAssistant } from "./types.js";
 
 type Themes = HomeAssistant["themes"];
@@ -40,7 +40,7 @@ export function lackingTheme(host: HTMLElement, dark: boolean, key: string): Val
   if (!found) {
     const page = getComputedStyle(parentOf(host));
     const values = dark ? { ...HA_THEME_LIGHT, ...HA_THEME_DARK } : HA_THEME_LIGHT;
-    found = Object.entries(values).filter(([name]) => !page.getPropertyValue(name).trim());
+    found = Object.entries(values).filter(([name]) => !pageHas(page, name));
     byKey.set(key, found);
   }
   return found;

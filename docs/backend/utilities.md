@@ -83,8 +83,7 @@ async def async_remove_entry(hass, entry):
 
 Nothing outside `.storage/<domain>.*` and `.cache/<domain>/` can be removed (anything else
 raises `ValueError`), and the frontend version a page still uses stays until Home Assistant
-restarts. The grants go back to `defaults`, so adding the integration again starts as a new
-install.
+restarts. Adding the integration again is a new install (`access.stored` is False again).
 
 !!! when "When to keep data"
     **Keep** what people made: a database of their records, files they uploaded. People delete

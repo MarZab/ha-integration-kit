@@ -274,7 +274,6 @@ def test_features_choose_the_kit_files_and_update_switches_them(
     assert (kit / "database.py").is_file()
     assert not (kit / "access.py").exists()
     assert not (out / "tools" / "kit" / "scripts" / "devha.py").exists()
-    assert not (out / "frontend" / "src" / "kit" / "grant-editor.ts").exists()
     assert not (out / "tools" / "kit" / "dev").exists()
     kit_toml = (out / "kit.toml").read_text()
     assert 'features = ["database", "panel"]' in kit_toml
@@ -295,7 +294,6 @@ def test_features_choose_the_kit_files_and_update_switches_them(
     assert (kit / "access.py").is_file()
     assert (kit / "database.py").is_file()
     assert (out / "tools" / "kit" / "scripts" / "devha.py").is_file()
-    assert (out / "frontend" / "src" / "kit" / "grant-editor.ts").is_file()
     assert (out / "tools" / "kit" / "dev" / "up").is_file()
     answers = (out / ".copier-answers.yml").read_text()
     assert "- grants" in answers

@@ -40,6 +40,15 @@ describe("ThemeController", () => {
     expect(el.style.getPropertyValue(someDark)).toBe(HA_THEME_LIGHT[someDark] ?? "");
   });
 
+  it("replaces a value no browser can use (Home Assistant 2026.12's dark mode)", async () => {
+    const page = document.body.appendChild(document.createElement("div"));
+    const name = "--wa-form-control-padding-inline";
+    page.style.setProperty(name, "var(--ha-space-3)@layer wa-utilities{@supports (x) {}}");
+    const el = await card(page, true);
+    expect(el.style.getPropertyValue(name)).toBe(HA_THEME_DARK[name] ?? HA_THEME_LIGHT[name]);
+    expect(el.style.getPropertyValue(name)).not.toBe("");
+  });
+
   it("reads the page once for many cards", async () => {
     const page = document.body.appendChild(document.createElement("div"));
     const read = vi.spyOn(window, "getComputedStyle");

@@ -54,8 +54,6 @@ SHOTS = [
     Shot("panel-user", "/pantry", user="user"),
     Shot("panel-phone", "/pantry", user="user", size=(390, 760)),
     Shot("controls", "/pantry", size=(1200, 400), part=card("Add a jar")),
-    Shot("grant-editor", "/pantry", part=card("Who may use this shelf")),
-    Shot("grant-editor-dark", "/pantry", dark=True, part=card("Who may use this shelf")),
     Shot("action", "/developer-tools/action", size=(1200, 1000), then=perform_count),
     Shot("integration", "/config/integrations/integration/pantry", size=(1200, 600)),
 ]

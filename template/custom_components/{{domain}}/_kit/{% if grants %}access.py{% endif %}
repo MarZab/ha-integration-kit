@@ -49,15 +49,24 @@ files and backups, and an admin's automations (they call actions without a user)
 
 from __future__ import annotations
 
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass
 import logging
 import re
 from typing import Any, Final
 
 from aiohttp import web
+from homeassistant.auth import EVENT_USER_ADDED, EVENT_USER_REMOVED, EVENT_USER_UPDATED
 from homeassistant.components import websocket_api
-from homeassistant.core import Context, Event, HomeAssistant, callback
+from homeassistant.const import EVENT_STATE_CHANGED
+from homeassistant.core import (
+    CALLBACK_TYPE,
+    Context,
+    Event,
+    EventStateChangedData,
+    HomeAssistant,
+    callback,
+)
 from homeassistant.exceptions import HomeAssistantError, UnknownUser
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.llm import LLMContext
@@ -167,30 +176,28 @@ async def async_require(hass: HomeAssistant, need: Need, who: Who, data: Mapping
 class Access:
     """The integration's grants (one per domain, from async_setup_access)."""
 
-    def __init__(
-        self,
-        hass: HomeAssistant,
-        domain: str,
-        kinds: Collection[str],
-        defaults: Iterable[Grant] = (),
-    ) -> None:
+    def __init__(self, hass: HomeAssistant, domain: str, kinds: Collection[str]) -> None:
         self.hass = hass
         self.domain = domain
         self.kinds = frozenset(kinds)
-        self.defaults = list(defaults)
-        for grant in self.defaults:
-            self._check(grant)
         self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, f"{domain}.access")
-        self._grants: list[Grant] = list(self.defaults)
+        self._grants: list[Grant] = []
+        self._stored = False
+        self._listeners: list[Callable[[], None]] = []
 
     async def async_load(self) -> None:
-        """The stored grants; the defaults while none were ever stored (removing every grant
-        stores that, and the defaults do not come back)."""
         data = await self._store.async_load()
-        if data is None:
-            self._grants = list(self.defaults)
-            return
-        self._grants = [Grant(g["who"], g["level"], g["resource"]) for g in data.get("grants", [])]
+        self._stored = data is not None
+        self._grants = [
+            Grant(g["who"], g["level"], g["resource"]) for g in (data or {}).get("grants", [])
+        ]
+
+    @property
+    def stored(self) -> bool:
+        """Whether grants were ever stored: False on a new install (and after the integration was
+        deleted), when the integration sets its first grants; True from then on, even with every
+        grant removed."""
+        return self._stored
 
     @property
     def grants(self) -> list[Grant]:
@@ -288,14 +295,35 @@ class Access:
         await self._save()
         _LOGGER.info("%s grants of %s now belong to %s (renamed)", self.domain, old, new)
 
+    @callback
+    def async_listen(self, listener: Callable[[], None]) -> CALLBACK_TYPE:
+        """Call `listener` (in the event loop) after every change of the grants, and of who they
+        reach: a user added, removed or changed (made an admin or no longer one), a person
+        linked to another user. Returns how to stop."""
+        self._listeners.append(listener)
+        return lambda: self._listeners.remove(listener)
+
+    @callback
+    def changed_reach(self) -> None:
+        """Who the grants reach changed (async_setup_access follows users and people)."""
+        self._changed()
+
+    def _changed(self) -> None:
+        for listener in list(self._listeners):
+            listener()
+
     async def async_remove(self) -> None:
-        """Every stored grant goes; the defaults are back (the integration was deleted: adding
-        it again starts as a new one)."""
-        self._grants = list(self.defaults)
+        """Every grant goes, stored and in memory (the integration was deleted: adding it again is
+        a new install)."""
+        self._grants = []
+        self._stored = False
         await self._store.async_remove()
+        self._changed()
 
     async def _save(self) -> None:
         await self._store.async_save({"grants": [g.as_dict() for g in self._grants]})
+        self._stored = True
+        self._changed()
 
 
 async def async_setup_access(
@@ -303,12 +331,11 @@ async def async_setup_access(
     domain: str,
     *,
     kinds: Collection[str],
-    defaults: Iterable[Grant] = (),
 ) -> Access:
     """Load the integration's grants, follow person renames and register the grant editor's
-    commands. Call once, in async_setup. `defaults` are the grants of a new install (and after
-    the integration was deleted), e.g. Grant(ADMINS, EDIT, "shelf:*")."""
-    access = Access(hass, domain, kinds, defaults)
+    commands. Call once, in async_setup. On a new install (`access.stored` is False) the
+    integration sets its first grants, e.g. in async_setup_entry."""
+    access = Access(hass, domain, kinds)
     await access.async_load()
     hass.data.setdefault(_ACCESS, {})[domain] = access
     on_last_removal(hass, domain, access.async_remove)
@@ -329,6 +356,24 @@ async def async_setup_access(
             hass.async_create_task(access.async_rename(data["old_entity_id"], data["entity_id"]))
 
     hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, rename, event_filter=renamed)
+
+    # who the grants reach changed: users (admin or not), and a person's user
+    @callback
+    def reach_changed(_: Event[Any]) -> None:
+        access.changed_reach()
+
+    @callback
+    def person_user_changed(data: EventStateChangedData) -> bool:
+        if not data["entity_id"].startswith("person."):
+            return False
+        old, new = data["old_state"], data["new_state"]
+        return (old.attributes.get("user_id") if old else None) != (
+            new.attributes.get("user_id") if new else None
+        )
+
+    for event_type in (EVENT_USER_ADDED, EVENT_USER_UPDATED, EVENT_USER_REMOVED):
+        hass.bus.async_listen(event_type, reach_changed)
+    hass.bus.async_listen(EVENT_STATE_CHANGED, reach_changed, event_filter=person_user_changed)
 
     resource = probatio.All(str, probatio.Match(r"^[a-z_]+:.+$"))
 
