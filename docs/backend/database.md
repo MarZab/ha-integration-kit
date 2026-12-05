@@ -15,7 +15,7 @@ disk. You declare the tables and write the queries.
 !!! when "When to use it"
     **Use it** when the integration's data is its own and grows, such as rows you query by date.
 
-    **Not for** small settings read whole: Home Assistant's `Store` keeps those in `.storage/`.
+    **Not for** small settings read whole: keep those in a [versioned Store](store.md).
     Data polled from a device does not need it either.
 
 ## Tables

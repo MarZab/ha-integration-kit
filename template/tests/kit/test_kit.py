@@ -417,12 +417,18 @@ def test_repair_issues_are_translated() -> None:
     assert not problems, "\n".join(problems)
 
 
+STORE_TOO_NEW = (
+    "{name} was saved by a newer release of the integration (version {version}): install that "
+    "release again, or restore a backup."
+)
 # The errors each kit module raises, translated with the integration's exceptions.<key>.
 KIT_ERRORS = {
     "access": {
         "not_allowed": "You are not allowed to do this.",
         "invalid_grant": "Not a valid grant: {error}",
+        "store_too_new": STORE_TOO_NEW,
     },
+    "store": {"store_too_new": STORE_TOO_NEW},
     "database": {"database_closed": "{name} is closed; reload the integration."},
     "panel": {"frontend_missing": "The panel is missing ({module}): reinstall the integration."},
     "frontend": {"frontend_missing": "The frontend is missing ({module}): reinstall it."},

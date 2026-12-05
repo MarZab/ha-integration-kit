@@ -13,6 +13,23 @@ on `<wa-icon .path=${mdiX}>`. Theme variables come from `ha-theme.ts`, which `Ki
 where the page lacks them. A panel that imported the wrappers no longer builds after
 `kit:update`: replace each with the element above (the Elements docs page shows each one).
 
+- **Diagnostics** (every component, `_kit/diagnostics.py`): `entry_diagnostics()` and
+  `device_diagnostics()` give the entry, its devices with their entities and states, and what the
+  integration passes as `data`, on Home Assistant's own helpers. `REDACT` hides the keys Home
+  Assistant's integrations redact most (passwords, tokens, user names, hosts, URLs, places, serial
+  numbers, the title and unique id), and the values of secret keys are replaced wherever they
+  appear. `tests/kit/test_diagnostics.py` fails when a secret field of the config or options
+  flow's first form shows in a download. The starter's `diagnostics.py` uses it and has device
+  diagnostics; an existing `diagnostics.py` is the component's own: move it onto the helpers.
+- **Versioned Store** (every component, `_kit/store.py`): `VersionedStore` is Home Assistant's
+  `Store` with `VERSION`, `MINOR_VERSION` and `UPGRADES` (a step per version, run in order).
+  Before an upgrade the file is copied to `.storage/<key>.v<major>.<minor>.<time>` and read
+  back; a newer minor version loads unchanged (`keep_unknown()` saves back what this release
+  does not know); a newer major version raises `StoreTooNew` (`store_too_new`, translated) and
+  nothing is written. `upgrade_differences()` and `tests/kit/test_store.py` load a saved file of
+  every version of every store (`tests/fixtures/stores/<Class>/v<major>.<minor>.json`) and find
+  steps that are not safe to run twice. The grants' store is `AccessStore` on it and keeps keys it
+  does not know: a component with grants adds `store_too_new` to `translations/en.json`.
 - **Dashboard cards** (feature `cards`): `KitCard` (`frontend/src/kit/kit-card.ts`) draws Home
   Assistant's `<ha-card>`, checks the configuration (`assertConfig`), sizes the card from
   `grid` and `cardSize`, and builds the card editor from `getConfigForm()` with the kit's

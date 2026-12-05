@@ -1,22 +1,36 @@
 {%- set cls = domain | replace('_', ' ') | title | replace(' ', '') -%}
-"""Diagnostics (the integration's page > Download diagnostics), for bug reports: the entry with
-its secrets redacted, and what the integration knows about its own state (e.g. the database's
-size and schema version: `_kit.sqlite.database_info`). Never the user's data itself."""
+"""Diagnostics (the integration's or a device's page > Download diagnostics), for bug reports:
+the entry, its devices and entities, and what the integration knows about its own state, with
+secrets redacted (_kit/diagnostics.py). Never the user's data itself."""
 
 from __future__ import annotations
 
 from typing import Any
 
-from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.device_registry import DeviceEntry
 
 from . import {{ cls }}ConfigEntry
+from ._kit.diagnostics import device_diagnostics, entry_diagnostics
 
-# Entry data and option keys that are secrets (passwords, tokens, keys, addresses).
-TO_REDACT: set[str] = {"password", "token", "api_key"}
+# Keys of the entry's data and options (and of `data` below) that are secrets or personal, on top
+# of the kit's REDACT (password, token, api_key, username, host, ...).
+TO_REDACT: set[str] = set()
+
+
+def _data(entry: {{ cls }}ConfigEntry) -> dict[str, Any] | None:
+    """What the integration knows about its own state: counts, versions, the last update
+    (e.g. the database's size and version: `_kit.sqlite.database_info`)."""
+    return None
 
 
 async def async_get_config_entry_diagnostics(
     hass: HomeAssistant, entry: {{ cls }}ConfigEntry
 ) -> dict[str, Any]:
-    return {"entry": async_redact_data(entry.as_dict(), TO_REDACT)}
+    return entry_diagnostics(hass, entry, to_redact=TO_REDACT, data=_data(entry))
+
+
+async def async_get_device_diagnostics(
+    hass: HomeAssistant, entry: {{ cls }}ConfigEntry, device: DeviceEntry
+) -> dict[str, Any]:
+    return device_diagnostics(hass, entry, device, to_redact=TO_REDACT)

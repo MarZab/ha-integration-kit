@@ -18,6 +18,9 @@
     },
     "frontend_missing": {
       "message": "The panel or the cards are missing ({module}): reinstall the integration."
+    },
+    "store_too_new": {
+      "message": "{name} was saved by a newer release of the integration (version {version}): install that release again, or restore a backup."
     }
   },
   "services": {

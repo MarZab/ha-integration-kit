@@ -312,6 +312,43 @@ More: https://marzab.github.io/ha-integration-kit/backend/assist/
 
 More: https://marzab.github.io/ha-integration-kit/backend/http/
 
+## Saved data
+
+- `_kit/store.py`: `VersionedStore[T]` is Home Assistant's `Store` with `VERSION`,
+  `MINOR_VERSION` and `UPGRADES: ClassVar[Upgrades] = {(major, minor): step}`; construct it with
+  `(hass, key)`.
+- A minor version only adds; a major version changes the shape. Never bump the major for an
+  addition: older releases refuse the file.
+- An upgrade copies the file to `.storage/<key>.v<major>.<minor>.<time>` first and stops when
+  the copy cannot be read back.
+- A newer major version raises `StoreTooNew` (translated `store_too_new` in
+  `translations/en.json` exceptions) and the store writes nothing.
+- A newer minor version loads unchanged: save with `keep_unknown(loaded, data)` so keys this
+  release does not know stay; do not rebuild the data from dataclasses on every load.
+- A step must leave data already in its shape unchanged (an older release saves newer data back
+  with its older minor version).
+- Each store keeps `tests/fixtures/stores/<Class>/v<major>.<minor>.json` for every version (the
+  kit's own in `tests/kit/fixtures/stores/`); `tests/kit/test_store.py` fails without them.
+
+More: https://marzab.github.io/ha-integration-kit/backend/store/
+
+## Diagnostics
+
+- `_kit/diagnostics.py`: `diagnostics.py` returns `entry_diagnostics(hass, entry, to_redact=TO_REDACT,
+  data=...)` and `device_diagnostics(hass, entry, device, to_redact=TO_REDACT)`. They use Home
+  Assistant's `async_redact_data`, `device_entry_as_dict` and `entity_entry_as_dict`.
+- `data` is what the integration knows about its own state (counts, versions, the last update),
+  never the user's data. With the database feature, `_kit.sqlite.database_info` gives the file's
+  size and version.
+- Keys in `REDACT` and `TO_REDACT` are redacted at any depth; the values of keys in `SECRETS` and
+  `TO_REDACT` are replaced wherever they appear.
+- `secret_fields(schema)` lists a flow form's secret fields: password text selectors and `SECRETS`
+  keys, sections included.
+- `tests/kit/test_diagnostics.py` fails when a secret field of the config or options flow's first
+  form shows in the entry's or a device's download: add the key to `TO_REDACT`.
+
+More: https://marzab.github.io/ha-integration-kit/backend/diagnostics/
+
 ## Backend utilities: Entities (entities feature)
 
 - `_kit/entity.py`: `RefreshingEntity` is an entity refreshed from the integration's own store

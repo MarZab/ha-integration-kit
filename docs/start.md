@@ -44,7 +44,7 @@ The new integration passes `mise run check` as it is. What it has:
 | Part | When |
 |---|---|
 | a config flow | always |
-| diagnostics | always |
+| [diagnostics](backend/diagnostics.md), secrets redacted | always |
 | system health | always |
 | a page in the sidebar, with the WebSocket command it calls | with a panel |
 | a status card | with cards |

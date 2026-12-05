@@ -95,7 +95,7 @@ a change older code would misread raises the version of what it changes:
 | Data | Version |
 |---|---|
 | a config entry | the config flow's `VERSION` |
-| a `Store` in `.storage/` | the `Store`'s version |
+| a [versioned Store](backend/store.md) in `.storage/` | its `VERSION` and `MINOR_VERSION` |
 | a [database](backend/database.md) | `SCHEMA_VERSION` |
 
 Home Assistant refuses a newer major version, so the older code fails clearly instead of
