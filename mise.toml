@@ -7,8 +7,9 @@ node = "24"  # the docs pages' examples are built with the kit's Web Awesome bui
 uv = "0.13.6"
 
 [env]
-# Our own .venv, also when checked out inside another mise project that points uv elsewhere.
-UV_PROJECT_ENVIRONMENT = "{{config_root}}/.venv"
+# Our own .venv, also when checked out inside another mise project that points uv elsewhere; an
+# UV_PROJECT_ENVIRONMENT exported before mise runs wins (a sandbox sharing the folder).
+UV_PROJECT_ENVIRONMENT = "{{ get_env(name='UV_PROJECT_ENVIRONMENT', default=config_root ~ '/.venv') }}"
 
 [task_config]
 includes = ["tools/tasks"]

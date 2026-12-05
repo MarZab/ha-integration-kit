@@ -1,0 +1,151 @@
+"""Put the integration's dashboard cards on a dashboard of the dev Home Assistant, open it in
+Chromium and save screenshots.
+
+Usage: card_check.py <base URL> <tag prefix> <screenshot folder> [--user dev|user]
+(through `mise run dev:card`, which runs it with Playwright in a throwaway environment)
+
+The cards are the card picker's entries (window.customCards) whose type starts with
+<tag prefix>- (the domain with dashes), each with its getStubConfig(). They are saved as the
+dashboard /dev-cards of the dev Home Assistant (lovelace/config/save; created when missing, left
+there to look at), light and dark. Fails when the integration lists no card, a card's element is
+not defined, Home Assistant shows its error card, or the page logs an error.
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+import sys
+
+from devha import USERS
+from playwright.sync_api import Page, sync_playwright
+
+DASHBOARD = "dev-cards"
+
+# In the page: the integration's cards with their stub configurations, saved as the dashboard.
+SAVE = """
+async ([prefix, dashboard]) => {
+  const hass = document.querySelector("home-assistant").hass;
+  const cards = (window.customCards || []).filter((c) => c.type.startsWith(prefix + "-"));
+  const configs = [];
+  for (const card of cards) {
+    const element = customElements.get(card.type);
+    const stub = element && element.getStubConfig ? await element.getStubConfig(hass) : {};
+    configs.push({ type: "custom:" + card.type, ...stub });
+  }
+  const dashboards = await hass.callWS({ type: "lovelace/dashboards/list" });
+  if (!dashboards.some((d) => d.url_path === dashboard)) {
+    await hass.callWS({
+      type: "lovelace/dashboards/create",
+      url_path: dashboard,
+      title: "Dev cards",
+      mode: "storage",
+      show_in_sidebar: false,
+      require_admin: false,
+    });
+  }
+  const views = [
+    { title: "Masonry", cards: configs },
+    { title: "Sections", type: "sections", sections: [{ type: "grid", cards: configs }] },
+  ];
+  await hass.callWS({ type: "lovelace/config/save", url_path: dashboard, config: { views } });
+  return cards.map((c) => c.type);
+}
+"""
+
+# In the page: the cards' elements, found through the dashboard's shadow roots.
+FOUND = """
+(types) => {
+  const all = [];
+  const walk = (root) => {
+    for (const el of root.querySelectorAll("*")) {
+      all.push(el.localName);
+      if (el.shadowRoot) walk(el.shadowRoot);
+    }
+  };
+  walk(document);
+  return {
+    missing: types.filter((t) => !all.includes(t) || !customElements.get(t)),
+    errors: all.filter((n) => n === "hui-error-card").length,
+  };
+}
+"""
+
+
+# Home Assistant's own pages ask for integrations the dev Home Assistant leaves out
+# (recorder/info: no recorder) and leave the refusal unhandled: not the cards' error. A card's
+# own WebSocket errors are shown in the card (KitCard), and its configuration errors as Home
+# Assistant's error card.
+QUIET = """
+window.addEventListener("unhandledrejection", (e) => {
+  if (e.reason && e.reason.code === "unknown_command") e.preventDefault();
+});
+"""
+
+
+def login(page: Page, base: str, path: str, user: str) -> None:
+    page.goto(f"{base}/{path}")
+    page.fill('input[name="username"]', USERS[user]["username"])
+    page.fill('input[name="password"]', USERS[user]["password"])
+    page.keyboard.press("Enter")
+    page.wait_for_selector("home-assistant", timeout=20000)
+
+
+def main(base: str, prefix: str, out: Path, user: str = "dev") -> int:
+    if user != "dev":
+        out = out / user
+    out.mkdir(parents=True, exist_ok=True)
+    failed = False
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=os.environ.get("CHROMIUM") or None)
+        # an admin saves the dashboard (a user may only look at it)
+        page = browser.new_page()
+        login(page, base, "config/dashboard", "dev")
+        page.wait_for_function(
+            "p => (window.customCards || []).some(c => c.type.startsWith(p + '-'))",
+            arg=prefix,
+            timeout=20000,
+        )
+        types: list[str] = page.evaluate(SAVE, [prefix, DASHBOARD])
+        page.close()
+        print(f"cards: {', '.join(types) or 'none'}")
+        if not types:
+            return 1
+        for scheme in ("light", "dark"):
+            for view, name in (("0", "masonry"), ("1", "sections")):
+                page = browser.new_page(
+                    viewport={"width": 1280, "height": 800}, color_scheme=scheme
+                )
+                page.add_init_script(QUIET)
+                errors: list[str] = []
+                page.on("pageerror", lambda e, errors=errors: errors.append(str(e)))
+                page.on(
+                    "console",
+                    lambda m, errors=errors: m.type == "error" and errors.append(m.text),
+                )
+                login(page, base, f"{DASHBOARD}/{view}", user)
+                page.wait_for_timeout(2500)  # the dashboard and its cards
+                found = page.evaluate(FOUND, types)
+                if found["missing"]:
+                    errors.append("cards not shown: " + ", ".join(found["missing"]))
+                if found["errors"]:
+                    errors.append(f"{found['errors']} error card(s): a configuration refused")
+                shot = out / f"{name}-{scheme}.png"
+                page.screenshot(path=str(shot))
+                errors = [e for e in errors if "alerts.home-assistant.io" not in e]
+                print(f"{name} {scheme}: {shot}" + "".join(f"\n  error: {e}" for e in errors))
+                failed = failed or bool(errors)
+                page.close()
+        browser.close()
+    print(f"the dashboard: {base}/{DASHBOARD}")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    args = sys.argv[1:]
+    who = "dev"
+    if "--user" in args:
+        at = args.index("--user")
+        who = args[at + 1]
+        del args[at : at + 2]
+    sys.exit(main(args[0], args[1], Path(args[2]), who))

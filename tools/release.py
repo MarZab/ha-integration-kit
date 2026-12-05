@@ -5,7 +5,9 @@ Usage: release.py [--dry-run] [--remote NAME]
 The version is the newest `## <version>` section of CHANGELOG.md. Versions follow Home
 Assistant: it is copier.yml's ha_version (the release the kit is built for, v2026.12.0), or that
 and a fourth number for kit changes before the next one (v2026.12.0.1). Before tagging: on main,
-a clean working tree, the kit lock current, the tag new on the remote, and the fast tests pass.
+a clean working tree, the kit lock current, the files generated from Home Assistant's frontend
+(tools/ha_theme.py, tools/ha_elements.py) current, the tag new on the remote, and the fast
+tests pass.
 Then, after confirmation, an annotated tag v<version> and `git push --atomic <remote> main tag`.
 A tag that already exists here on this commit but not on the remote is only pushed.
 Components pick up the newest tag with `mise run kit:update` (copier takes the newest tag). The
@@ -22,6 +24,10 @@ import sys
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
+
+# Files generated from Home Assistant's frontend at copier.yml's frontend_version: the release
+# (and the weekly drift workflow, .github/workflows/drift.yaml) fails when they differ from it.
+DRIFT_CHECKS = ("tools/ha_theme.py", "tools/ha_elements.py")
 
 
 class ReleaseError(Exception):
@@ -82,6 +88,9 @@ def main(argv: list[str]) -> int:
         lock = ["uv", "run", "python", "tools/kit_lock.py", "--check"]
         if subprocess.run(lock, cwd=ROOT).returncode:
             raise ReleaseError("the kit lock is out of date: mise run lock, then commit")
+        for tool in DRIFT_CHECKS:
+            if subprocess.run(["uv", "run", "python", tool, "--check"], cwd=ROOT).returncode:
+                raise ReleaseError(f"{tool} --check: the generated files differ, run {tool}")
         if subprocess.run(["uv", "run", "pytest", "-q"], cwd=ROOT).returncode:
             raise ReleaseError("the tests fail")
     except ReleaseError as e:

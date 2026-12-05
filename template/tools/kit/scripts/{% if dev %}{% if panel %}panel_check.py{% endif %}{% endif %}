@@ -35,6 +35,16 @@ NAME = r"ha-[a-z0-9]+(?:-[a-z0-9]+)*"
 HA_ELEMENT = re.compile(rf"""<({NAME})[\s>/]|(["'`])({NAME})\2""")
 
 
+# Home Assistant's own pages ask for integrations the dev Home Assistant leaves out
+# (recorder/info: no recorder) and leave the refusal unhandled: not the panel's error (KitPanel
+# shows its own WebSocket errors on the page).
+QUIET = """
+window.addEventListener("unhandledrejection", (e) => {
+  if (e.reason && e.reason.code === "unknown_command") e.preventDefault();
+});
+"""
+
+
 def ha_elements(folder: Path | None) -> list[str]:
     """Home Assistant elements the built panel files name."""
     if folder is None or not folder.is_dir():
@@ -65,6 +75,7 @@ def main(
         browser = pw.chromium.launch()
         for name, viewport, scheme in RUNS:
             page = browser.new_page(viewport=viewport, color_scheme=scheme)
+            page.add_init_script(QUIET)
             errors: list[str] = []
             page.on("pageerror", lambda e, errors=errors: errors.append(str(e)))
             page.on(

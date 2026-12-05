@@ -26,12 +26,18 @@ A grant is **who** + **level** + **resource**:
 
 | Part | Values |
 |---|---|
-| who | `person.<x>` (that person's user), `everyone` (every logged-in user), `automations` (calls without a user), `device:<id>` (a voice satellite, when Assist is asked on it without a user) |
+| who | `person.<x>` (that person's user), `everyone` (every logged-in user), `admins` (every user who is an admin at the time of asking, with a person or not), `automations` (calls without a user), `device:<id>` (a voice satellite, when Assist is asked on it without a user) |
 | level | `read` < `control` < `edit`, Home Assistant's own three; the integration says what each means for its things, and a higher one includes the lower |
 | resource | `kind:id`, a thing the integration names (`shelf:jams`), or `kind:*` for all of that kind |
 
 Nothing granted is refused, **admins included**, and there are no deny rules. That is
-deliberate: an admin who wants in can give themselves a grant, and it is logged.
+deliberate: an admin who wants in can give themselves a grant, and it is logged. To let admins
+in on purpose, grant `admins` (`ADMINS`), for example as a new thing's first grants: it follows
+Home Assistant's admin flag at each request, so an admin without a person counts, and someone
+who stops being an admin loses it at once.
+
+`defaults` are a new install's grants: they apply while none were ever stored, and again after
+the integration was deleted. Removing every grant stores that, and they do not come back.
 
 ## Example
 
@@ -39,7 +45,9 @@ From Pantry, the integration behind these pictures:
 
 ```python
 # async_setup
-access = await async_setup_access(hass, DOMAIN, kinds=["shelf"])
+access = await async_setup_access(
+    hass, DOMAIN, kinds=["shelf"], defaults=[Grant(ADMINS, EDIT, "shelf:*")]
+)
 await access.async_set("shelf:jams", [("person.dev", EDIT), ("person.user", CONTROL)])
 
 # an action only someone who may read the shelf can call
@@ -75,6 +83,12 @@ html`${GrantEditor({
 })}`;
 ```
 
+`levels` names the levels the thing has, and the editor offers only those: Shoebox has two,
+`{ read: "See", edit: "Change" }`, and no middle one. Without `levels` it offers all three with
+the kit's names. A grant at a level it does not offer still shows, under the kit's name, so
+nothing is hidden. The subjects are everyone logged in, admins, automations, each person and
+each voice satellite.
+
 Grants are kept in `.storage/<domain>.access`, every change is logged with who made it, a
 renamed person keeps their grants, and refusals use `exceptions.not_allowed` from the
 integration's `translations/en.json`.
@@ -91,10 +105,12 @@ what Home Assistant cannot express.
 
 <!-- agents -->
 - `_kit/access.py` (`grants` feature): who may do what with the integration's own things. A
-  grant is who (`person.<x>`, `EVERYONE`, `AUTOMATIONS` for calls without a user,
+  grant is who (`person.<x>`, `EVERYONE`, `ADMINS` (admins at the time of asking),
+  `AUTOMATIONS` for calls without a user,
   `device:<id>` for a voice satellite), a level (`READ` < `CONTROL` < `EDIT`) and a resource
   (`kind:id` or `kind:*`); nothing granted is refused, admins included.
-  `await async_setup_access(hass, DOMAIN, kinds=[...])` in `async_setup`;
+  `await async_setup_access(hass, DOMAIN, kinds=[...], defaults=[Grant(ADMINS, EDIT,
+  "kind:*")])` in `async_setup` (defaults: a new install's grants);
   `access=Need(DOMAIN, level, lambda data: "kind:...")` on `@command`, `@subscription`,
   `@service` and `@tool`; `access_of(hass, DOMAIN)` for `can`, `require`, `visible` (lists),
   `async_set` (a new thing's first grants) and `async_remove_resource`.
@@ -102,7 +118,8 @@ what Home Assistant cannot express.
   other resources checks each with `access_of(hass, DOMAIN).require(who, level, resource)`, or
   filters a list with `visible`.
 - Refusals use `exceptions.not_allowed` in `translations/en.json`. The panel's
-  `GrantEditor({ hass, domain, resource, levels })` (from `./kit/grant-editor.js`) changes grants. Grants cannot protect
+  `GrantEditor({ hass, domain, resource, levels })` (from `./kit/grant-editor.js`) changes grants;
+  `levels` lists only the levels the thing has (two: `{ read: "See", edit: "Change" }`). Grants cannot protect
   entity states, events, files and backups, or an admin's automations: show only counts in
   entities, keep events short.
 <!-- /agents -->

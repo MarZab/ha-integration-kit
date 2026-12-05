@@ -16,7 +16,8 @@ are made once, in ha-integration-kit, and every component picks them up with
 
 <!-- agents -->
 - **The kit's files:** `tools/kit/`, `custom_components/<domain>/_kit/`, `tests/kit/`, and
-  with a panel `frontend/src/kit/`, `frontend/test/kit/`, `vite.config.ts` and `tsconfig.json`.
+  with a frontend (a panel or cards) `frontend/src/kit/`, `frontend/test/kit/`, `vite.config.ts`
+  and `tsconfig.json`.
   Also `.github/workflows/` (add workflows of your own next to them, under other names). Never
   edit them here, and never add files to those folders: `tests/kit/test_kit.py` fails (their
   hashes are in `.kit-lock.json`). A change they need goes into ha-integration-kit; then
@@ -30,7 +31,7 @@ are made once, in ha-integration-kit, and every component picks them up with
   adds its own, each with a reason.
 - `kit.toml` is the component's: the kit [features](features.md) it uses.
 - **The integration's own:** everything else. That includes its code, manifest, translations,
-  `quality_scale.yaml`, `tests/*.py`, the panel's own files in `frontend/`, README, CHANGELOG,
+  `quality_scale.yaml`, `tests/*.py`, the panel's and cards' own files in `frontend/`, README, CHANGELOG,
   `hacs.json` and the rest of `tools/`. Its tasks are files in `tools/tasks/`, shared code
   for them in `tools/scripts/`, its dev Home Assistant settings in `tools/`.
 - `.copier-answers.yml` records the kit version and the answers. Never edit it by hand.

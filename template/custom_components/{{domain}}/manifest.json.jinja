@@ -3,7 +3,11 @@
   "name": "{{ name }}",
   "codeowners": ["@{{ codeowner }}"],
   "config_flow": true,
-  "dependencies": [{% if panel %}"frontend", "http", "panel_custom", "websocket_api"{% endif %}],
+{%- set deps = [] %}
+{%- if frontend %}{% set _ = deps.extend(["frontend", "http"]) %}{% endif %}
+{%- if panel %}{% set _ = deps.extend(["panel_custom", "websocket_api"]) %}{% endif %}
+{%- if http %}{% set _ = deps.append("http") %}{% endif %}
+  "dependencies": {{ deps | unique | sort | tojson }},
   "documentation": "https://github.com/{{ github_repo }}",
   "integration_type": "{{ integration_type }}",
   "iot_class": "{{ iot_class }}",

@@ -1,0 +1,35 @@
+name: drift
+
+# The files the kit generates from Home Assistant's frontend (tools/ha_theme.py: the theme
+# variables, tools/ha_elements.py: Home Assistant's Web Awesome elements) still match its source
+# at copier.yml's frontend_version. Weekly, by hand, and on changes to the generators or the pins;
+# the release (tools/release.py) runs the same checks.
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "copier.yml"
+      - "tools/ha_theme.py"
+      - "tools/ha_elements.py"
+      - "tools/webawesome_docs.py"
+      - "template/**/src/kit/ha-theme.ts"
+      - "template/**/src/kit/ha/**"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - run: mise run setup -- --locked
+      - name: Theme variables
+        run: uv run python tools/ha_theme.py --check
+      - name: Home Assistant's elements
+        run: uv run python tools/ha_elements.py --check

@@ -25,7 +25,8 @@ Arguments after `--` go to the task: `mise run dev:screenshot -- /config/integra
 
 What an admin sees and what everyone else sees are often different (an admin-only action, a
 [grant](backend/grants.md)), so there are two users: **dev/dev**, the owner and an admin, and **user/user**, not an admin and linked to
-`person.user`, for checking what a non-admin sees (`--user user` on `dev:token`, `dev:panel` and
+`person.user`, for checking what a non-admin sees (`--user user` on `dev:token`, `dev:panel`,
+`dev:card` and
 `dev:screenshot`; `DevHA(user="user")` in a script).
 
 ## The component's settings, in `tools/`
@@ -72,7 +73,8 @@ runs its script with `devenv.playwright(script, *args)` (Playwright in a throwaw
 <!-- agents -->
 - The dev Home Assistant (`dev` feature) is the only one the tasks touch: `mise run dev:up`,
   `mise run dev:install` (adds the integration through its config flow, answers from
-  `tools/dev-flow.json`), `dev:token`, `dev:panel`, `dev:screenshot`, `dev:logs`. Its files are
+  `tools/dev-flow.json`), `dev:token`, `dev:panel`, `dev:card` (cards on a dashboard),
+  `dev:screenshot`, `dev:logs`. Its files are
   in `.dev/`. Users: dev/dev (owner, admin) and user/user (not an admin, `person.user`):
   `--user user`.
 - Scripted checks use `tools/kit/scripts/devha.py` (`DevHA()`, `Checks`) after

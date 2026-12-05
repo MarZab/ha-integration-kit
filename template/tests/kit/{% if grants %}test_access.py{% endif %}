@@ -76,6 +76,22 @@ async def test_who_may_do_what(
         await access.async_set("list:x", [(kit.EVERYONE, kit.READ)])
 
 
+async def test_admins_are_every_admin_when_asking(
+    hass: HomeAssistant, access: Any, hass_admin_user: User, hass_read_only_user: User
+) -> None:
+    """ADMINS follows the user's admin flag at each request: no person needed, and someone who
+    stops being an admin loses it at once."""
+    kit = _kit("access")
+    await access.async_set("inbox:family", [(kit.ADMINS, kit.EDIT)])
+    admin, user = _user(hass_admin_user), _user(hass_read_only_user)
+    assert access.can(admin, kit.EDIT, "inbox:family")
+    assert not access.can(user, kit.READ, "inbox:family")
+    assert not access.can(kit.AUTOMATION, kit.READ, "inbox:family")
+    no_longer = kit.Who("user", user_id=hass_admin_user.id, admin=False)
+    assert not access.can(no_longer, kit.READ, "inbox:family")
+    assert access.visible(admin, kit.READ, ["inbox:family", "inbox:x"]) == ["inbox:family"]
+
+
 async def test_grants_are_kept_and_follow_renamed_people(
     hass: HomeAssistant, access: Any, hass_read_only_user: User
 ) -> None:
@@ -96,6 +112,28 @@ async def test_grants_are_kept_and_follow_renamed_people(
     assert again.grants == access.grants
     await access.async_remove_resource("inbox:family")
     assert access.grants == []
+
+
+async def test_defaults_until_grants_are_stored_and_again_after_a_delete(
+    hass: HomeAssistant,
+) -> None:
+    kit = _kit("access")
+    defaults = [kit.Grant(kit.ADMINS, kit.EDIT, "inbox:*")]
+
+    async def load() -> Any:  # as after a restart
+        access = kit.Access(hass, DOMAIN, ["inbox"], defaults)
+        await access.async_load()
+        return access
+
+    access = await load()
+    assert access.grants == defaults  # a new install
+    await access.async_set("inbox:*", [])  # every grant removed: stays so
+    assert (await load()).grants == []
+    await access.async_remove()  # the integration was deleted
+    assert access.grants == defaults
+    assert (await load()).grants == defaults
+    with pytest.raises(ValueError, match="not a resource"):
+        kit.Access(hass, DOMAIN, ["inbox"], [kit.Grant(kit.ADMINS, kit.EDIT, "shelf:*")])
 
 
 async def test_commands_actions_and_tools_check_grants(

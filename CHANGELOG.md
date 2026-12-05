@@ -1,5 +1,61 @@
 # Changelog
 
+## 2026.12.0.4
+
+- **Dashboard cards** (feature `cards`): `KitCard` (`frontend/src/kit/kit-card.ts`) draws Home
+  Assistant's `<ha-card>`, checks the configuration (`assertConfig`), sizes the card from
+  `grid` and `cardSize`, and builds the card editor from `getConfigForm()` with the kit's
+  texts; `registerCard()` defines it and lists it in the card picker once. `_kit/cards.py`
+  loads the cards' module on every page (`frontend.add_extra_js_url`, from the versioned URL;
+  no Lovelace resources) with the config entry. A starter card, `mise run dev:card` (the cards
+  on a dashboard of the dev Home Assistant, screenshots). Cards bring the frontend build without
+  a panel.
+- **HTTP views** (feature `http`): `_kit/http.py`, `View` and `@handler(schema, admin=,
+  access=, tokens=)`: the query validated, refusals with 403 (never the 401 Home Assistant
+  counts as a failed login), translated errors as JSON; `signed_url()` (the same URL for half
+  its lifetime), `cached()` (ETag, 304), `file_response()`, `receive_file()` (streamed uploads
+  with a cap) and token access for devices. A kit test fails for a view with
+  `requires_auth = False` that does not go through `@handler`.
+- **Grants**: `admins`, every user who is an admin when asking. The grant editor offers only
+  the levels `levels` names (two for a thing with two), and admins. `defaults=` on
+  `async_setup_access`: a new install's grants (`Grant(ADMINS, EDIT, "kind:*")`).
+- **When the integration is deleted**, `async_remove_entry` removes what it leaves behind
+  (`_kit/remove.py`, `async_remove_data`): an entry's own stores and cache folders, and with the
+  last entry `.cache/<domain>/` and the grants (back to their defaults). A database of people's
+  records is `kept` and its place logged. Nothing outside `.storage/<domain>.*` and
+  `.cache/<domain>/` can be removed.
+- `<wa-icon>` draws Web Awesome's own built-in icons (checkmarks, chevrons, close: Font
+  Awesome's, as in Home Assistant) instead of MDI look-alikes, loaded the first time one is
+  drawn; a panel or card with only `.path` icons never loads them.
+- The build's warning about element names in plain CSS strings no longer counts a path
+  (`import "../kit/wa-icon.js"`).
+- Packages the kit's Home Assistant elements import (`@lit/context`, `@lit-labs/observers`,
+  `memoize-one`, `sortablejs`), and tests resolve packages as a browser does.
+- The frontend's file serving moved from `_kit/panel.py` to `_kit/frontend.py` (`Frontend`, of
+  which `Panel` is one); `_kit/panel.py` still has its names. The frontend files, tasks and
+  `vite.config.ts` come with the panel or cards.
+- **The panel's toolbar** has hooks: `renderActions()` (buttons at its end),
+  `renderToolbarStart()` (the menu button, or a way back), `heading()` (text or a template) and
+  `renderTabs()` (a row under it), so a panel no longer draws its own. The menu button gets
+  `hass` and `narrow`.
+- **An update while a page is open**: `async_serve_frontend` serves each version from a copy in
+  `.cache/<domain>/frontend/<version>/` in Home Assistant's configuration folder (left out of
+  backups) and keeps the last three, so a page opened before a HACS update (or a restart) still
+  loads its lazy chunks. The kit's test fixtures give each test a temporary configuration
+  folder (`hass_config_dir`).
+- **Fields**: `valueOf(ev)`, `checkedOf(ev)`, `options(list)` and `Field` for Web Awesome's
+  fields (`frontend/src/kit/fields.ts`).
+- **`ThemeController`**: the theme variables the page lacks, for `KitPanel` and any other Lit
+  element (a card); what the page has is read once per page, theme and light or dark.
+- **The build warns** about `wa-*` and the kit's `ha-*` element names used as CSS selectors in
+  plain strings (`unsafeCSS(TEXT)`), which it does not rename.
+- **`package-lock.json`**: the frontend tasks run `npm install` instead of `npm ci` when the lock
+  is behind `package.json`; `kit:update` updates it and says so (commit it).
+- **`UV_PROJECT_ENVIRONMENT`** set before mise runs is kept (`mise.toml`), so a sandbox or
+  container sharing the folder keeps its own venv.
+- The kit's release and a weekly workflow check that the theme variables and Home Assistant's
+  elements still match Home Assistant's frontend source.
+
 ## 2026.12.0.3
 
 - **Renamed ha-integration-kit** (was ha-component-kit, a name an unrelated React dashboard

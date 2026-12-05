@@ -1,0 +1,75 @@
+// A starter card: an entity's name and state. KitCard (src/kit/, from the template) draws
+// Home Assistant's <ha-card> around renderContent() and sizes it from `grid`.
+
+import { css, html } from "lit";
+
+import {
+  type CardConfig,
+  configForm,
+  type ConfigForm,
+  type GridOptions,
+  KitCard,
+} from "../kit/kit-card.js";
+import type { HomeAssistant } from "../kit/types.js";
+
+export interface StatusConfig extends CardConfig {
+  entity: string;
+  title?: string;
+}
+
+const TEXTS = {
+  en: { title: "Title", entity_helper: "The entity whose state the card shows" },
+};
+
+export class StatusCard extends KitCard<StatusConfig> {
+  static grid: GridOptions = { columns: 6, rows: 2, min_rows: 2 };
+  static cardSize = 2;
+
+  static styles = [
+    KitCard.styles,
+    css`
+      .state {
+        font-size: 28px;
+        color: var(--primary-text-color);
+      }
+      .name {
+        color: var(--secondary-text-color);
+      }
+    `,
+  ];
+
+  static assertConfig(config: CardConfig): void {
+    if (typeof config.entity !== "string" || !config.entity.includes(".")) {
+      throw new Error("entity: an entity id, such as sun.sun");
+    }
+  }
+
+  static getStubConfig(hass?: HomeAssistant): Record<string, unknown> {
+    const states = Object.keys(hass?.states ?? {});
+    return { entity: states.includes("sun.sun") ? "sun.sun" : (states[0] ?? "sun.sun") };
+  }
+
+  static getConfigForm(): ConfigForm {
+    return configForm(
+      [
+        { name: "entity", required: true, selector: { entity: {} } },
+        { name: "title", selector: { text: {} } },
+      ],
+      TEXTS,
+      StatusCard.assertConfig,
+    );
+  }
+
+  protected header(): string | undefined {
+    return this.config?.title;
+  }
+
+  protected renderContent() {
+    const state = this.hass?.states[this.config!.entity];
+    const name = String(state?.attributes.friendly_name ?? this.config!.entity);
+    return html`<div class="content">
+      <div class="state">${state?.state ?? "…"}</div>
+      <div class="name">${name}</div>
+    </div>`;
+  }
+}

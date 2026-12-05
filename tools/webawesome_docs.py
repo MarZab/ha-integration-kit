@@ -159,6 +159,60 @@ OVERRIDES = {
 </style>""",
 }
 
+# Home Assistant's own elements that are not a Web Awesome element with another look (they are
+# built from one, or Web Awesome has none): their example, under the title of the Web Awesome
+# element named first.
+HA_EXAMPLES = {
+    "ha-icon-button": (
+        "button",
+        """\
+<ha-icon-button label="Settings" name="mdi:cog"></ha-icon-button>
+<ha-icon-button label="Delete" name="mdi:delete"></ha-icon-button>
+<ha-icon-button label="Edit" name="mdi:pencil" disabled></ha-icon-button>""",
+    ),
+    "ha-dialog": (
+        "dialog",
+        """\
+<ha-dialog header-title="Living room" id="ha-dialog-overview">
+  <p>Three lights are on and it is 21.5 °C.</p>
+  <ha-dialog-footer slot="footer">
+    <ha-button slot="secondaryAction" appearance="plain" data-dialog="close">Cancel</ha-button>
+    <ha-button slot="primaryAction" data-dialog="close">Turn off</ha-button>
+  </ha-dialog-footer>
+</ha-dialog>
+
+<ha-button appearance="filled">Open dialog</ha-button>
+
+<script>
+  const dialog = document.querySelector('#ha-dialog-overview');
+  dialog.nextElementSibling.addEventListener('click', () => (dialog.open = true));
+</script>""",
+    ),
+    "ha-input": (
+        "input",
+        """\
+<ha-input label="Name" value="Kitchen"></ha-input>
+<ha-input label="Temperature" type="number" value="21.5" input-suffix="°C"></ha-input>
+<ha-input label="Notes" hint="Shown on the card"></ha-input>""",
+    ),
+    "ha-select": (
+        "select",
+        """\
+<ha-select label="Mode" id="ha-select-overview"></ha-select>
+
+<script>
+  const select = document.querySelector('#ha-select-overview');
+  select.options = [
+    { value: 'auto', label: 'Auto' },
+    { value: 'heat', label: 'Heat' },
+    { value: 'off', label: 'Off' },
+  ];
+  select.value = 'auto';
+  select.addEventListener('selected', (e) => (select.value = e.detail.value));
+</script>""",
+    ),
+}
+
 LAYOUT = ("Stack", "Cluster", "Grid", "Split", "Flank", "Frame")
 TEXT = ("Body", "Headings", "Captions", "Links", "Lists", "Font Size", "Font Weight", "Text Color")
 
@@ -352,23 +406,30 @@ def with_mdi(example: str) -> tuple[str, list[str]]:
 PACKAGE = "@home-assistant/webawesome/dist"
 DOMAIN = "docs"  # the docs build as an integration: <wa-button> is <docs-wa-button> on the page
 TEMPLATE_PLUGIN = (
-    ROOT / "template" / "tools" / "kit" / "scripts" / "{% if panel %}webawesome.ts{% endif %}"
+    ROOT / "template" / "tools" / "kit" / "scripts" / "{% if frontend %}webawesome.ts{% endif %}"
 )
 TEMPLATE_ICON = (
-    ROOT / "template" / "{% if panel %}frontend{% endif %}" / "src" / "kit" / "wa-icon.ts"
+    ROOT / "template" / "{% if frontend %}frontend{% endif %}" / "src" / "kit" / "wa-icon.ts"
 )
-TEMPLATE_HA = ROOT / "template" / "{% if panel %}frontend{% endif %}" / "src" / "kit" / "ha"
+TEMPLATE_HA = ROOT / "template" / "{% if frontend %}frontend{% endif %}" / "src" / "kit" / "ha"
 BUILD = CACHE / "build"
 
 
 def ha_kit() -> dict[str, str]:
-    """The kit's Home Assistant elements: their Web Awesome element (button) -> name (ha-button)."""
+    """The kit's Home Assistant elements that extend a Web Awesome one, as their copied file's
+    header says: the Web Awesome element (button) -> name (ha-button)."""
     out = {}
     for path in sorted(TEMPLATE_HA.glob("*.ts")):
-        base = re.search(r"/components/([\w-]+)/", path.read_text())
+        lines = re.findall(r"^// ?(.*)$", path.read_text().split("\n\n", 1)[0], re.M)
+        base = re.search(r"It extends Web Awesome's <wa-([\w-]+)>", " ".join(lines))
         if base:
             out[base.group(1)] = f"ha-{path.stem}"
     return out
+
+
+def ha_modules() -> dict[str, str]:
+    """Every element the kit carries (ha-button) -> its module on the docs page."""
+    return {f"ha-{p.stem}": f"./kit/ha/{p.stem}.js" for p in sorted(TEMPLATE_HA.glob("*.ts"))}
 
 
 def as_ha(example: str, ha: dict[str, str]) -> str:
@@ -401,7 +462,7 @@ def docs_icon(url: str, key: str) -> str:
 
 def own_icon(key: str) -> str:
     """The mark of the kit's Home Assistant version of an element, with a tooltip."""
-    tip = "Home Assistant's own: Web Awesome's element with Home Assistant's look"
+    tip = "Home Assistant's own element, as Home Assistant makes it"
     return (
         f'<span class="wa-docs-meta"><span id="own-{key}" tabindex="0">'
         f'<{wa("icon")} data-mdi="mdiHomeAssistant" label="{tip}"></{wa("icon")}></span>'
@@ -546,7 +607,7 @@ def pages(
         if d.get("tagName")
     }
     ha = ha_kit()
-    modules |= {tag: f"./kit/ha/{tag.removeprefix('ha-')}.js" for tag in ha.values()}
+    modules |= ha_modules()
     missing: list[str] = []
     found_examples: list[Example] = []
     tags: list[str] = []
@@ -587,13 +648,25 @@ def pages(
         heading = title.group(1) if title else name
         docs = docs_icon(f"https://webawesome.com/docs/components/{name}", name)
         children = [c for c, parent in CHILDREN.items() if parent == name]
-        if name in ha:  # Home Assistant's own first, then Web Awesome's, under one title
+        # Home Assistant's own first, then Web Awesome's, under one title
+        own = []
+        if name in ha:
             ha_tag = ha[name]
             kids = [ha[c] for c, p in children_of.items() if p == name]
-            names = f"`<{ha_tag}>`" + "".join(f", `<{k}>`" for k in kids)
-            ex = add(Example(as_ha(pick, ha), modules), ha_tag)
+            own.append((ha_tag, kids, as_ha(pick, ha)))
+        for ha_tag, (under, example) in HA_EXAMPLES.items():
+            if under == name:
+                kids = [t for t in ha_modules() if t != ha_tag and re.search(rf"<{t}\b", example)]
+                kids = [t for t in kids if t.startswith(f"{ha_tag}-")]
+                example, miss = with_mdi(example)
+                missing += miss
+                own.append((ha_tag, kids, example))
+        if own:
             elements.append(f"### {heading} {{#{name}}}\n")
-            elements.append(row("", ha_tag, ex, f"{names} {own_icon(ha_tag)}"))
+            for ha_tag, kids, example in own:
+                names = f"`<{ha_tag}>`" + "".join(f", `<{k}>`" for k in kids)
+                ex = add(Example(example, modules), ha_tag)
+                elements.append(row("", ha_tag, ex, f"{names} {own_icon(ha_tag)}"))
             heading, anchor = "", f"wa-{name}"
         else:
             anchor = name
@@ -846,7 +919,7 @@ export default defineConfig({
 def build_docs_js(source: str, wa_version: str, mdi_version: str) -> None:
     """docs.js: the examples built with the kit's Web Awesome build, as a panel would be."""
     template = json.loads(
-        (ROOT / "template" / "{% if panel %}package.json{% endif %}.jinja")
+        (ROOT / "template" / "{% if frontend %}package.json{% endif %}.jinja")
         .read_text()
         .replace("{{ domain | replace('_', '-') }}", "docs")
         .replace("{{ name }}", "docs")
@@ -855,10 +928,10 @@ def build_docs_js(source: str, wa_version: str, mdi_version: str) -> None:
         "name": "ha-integration-kit-docs",
         "private": True,
         "type": "module",
-        "dependencies": {
+        "dependencies": template["dependencies"]
+        | {
             "@home-assistant/webawesome": wa_version,
             "@mdi/js": mdi_version,
-            "lit": template["dependencies"]["lit"],
             "vite": template["devDependencies"]["vite"],
         },
     }
@@ -873,6 +946,11 @@ def build_docs_js(source: str, wa_version: str, mdi_version: str) -> None:
     shutil.copytree(TEMPLATE_HA, BUILD / "frontend" / "src" / "kit" / "ha")
     (BUILD / "frontend" / "src" / "docs.ts").write_text(source)
     (BUILD / "vite.config.ts").write_text(VITE_CONFIG)
+    # as in a component (its tsconfig.json): Home Assistant's elements declare fields that their
+    # decorators turn into accessors, which class fields defined on the instance would hide
+    (BUILD / "tsconfig.json").write_text(
+        json.dumps({"compilerOptions": {"target": "ES2022", "useDefineForClassFields": False}})
+    )
     subprocess.run(
         ["npx", "vite", "build"], cwd=BUILD, check=True, env=os.environ | {"DOCS_OUT": str(OUT)}
     )

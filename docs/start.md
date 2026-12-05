@@ -7,7 +7,7 @@ title: Start a component
 A new component starts with the same layout, the same tasks and the same checks as every other
 component.
 
-You need [mise](https://mise.jdx.dev/) (it installs Python, uv and, with a panel, node at the
+You need [mise](https://mise.jdx.dev/) (it installs Python, uv and, with a panel or cards, node at the
 versions the kit pins) and git. Docker, for the dev Home Assistant.
 
 ## A new integration
@@ -45,7 +45,9 @@ mise run kit:update -- --vcs-ref main   # the kit's main branch, or any tag
 
 The update merges the kit's changes into a clean tree; conflicts are left as markers (or
 `.rej` files). It adds the features `kit.toml` asks for, and warns about kit files the component
-does not use. Commit the result after `mise run check`.
+does not use. Commit the result after `mise run check`. With a panel, when the kit's
+`package.json` names new dependencies, the update runs `npm install` and says that
+`package-lock.json` changed: commit it with the rest (CI's `npm ci` needs the lock to match).
 
 <!-- agents -->
 - Never edit `.copier-answers.yml` by hand; `mise run kit:update` changes it.

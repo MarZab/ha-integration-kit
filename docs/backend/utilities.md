@@ -56,3 +56,46 @@ Renames made while the integration is not loaded are not seen.
   entity ids (its database, options, its own entities' unique ids with
   `async_rename_unique_ids`) rewrites them, or it points at an id that no longer exists.
 <!-- /agents -->
+
+## When the integration is deleted
+
+Source: [_kit/remove.py][] · every integration
+
+Deleting the integration in Settings (Home Assistant asks first) calls `async_remove_entry`,
+which the kit's `__init__.py` starts with `await async_remove_data(hass, entry)`. Name what is
+the integration's own there:
+
+```python
+async def async_remove_entry(hass, entry):
+    await async_remove_data(
+        hass,
+        entry,
+        entry_stores=[f"{DOMAIN}.{entry.entry_id}"],      # this entry's own Store
+        kept=[hass.config.path(DOMAIN, "pantry.db")],      # the person's records
+    )
+```
+
+| What | When it goes |
+|---|---|
+| `entry_stores`, `entry_folders` (inside `.cache/<domain>/`) | with that entry |
+| `.cache/<domain>/` (caches, the frontend's copies), `stores`, the grants | with the last entry |
+| the paths in `kept` | never: the log says where they stay |
+
+Nothing outside `.storage/<domain>.*` and `.cache/<domain>/` can be removed (anything else
+raises `ValueError`), and the frontend version a page still uses stays until Home Assistant
+restarts. The grants go back to `defaults`, so adding the integration again starts as a new
+install.
+
+!!! when "When to keep data"
+    **Keep** what people made: a database of their records, files they uploaded. People delete
+    and add an integration again to fix a problem; adding it again picks the data up.
+
+    **Remove** what the integration can rebuild or only it uses: caches, its own state in
+    `.storage`, per-entry files.
+
+<!-- agents -->
+- `_kit/remove.py`: `async_remove_entry` calls `async_remove_data(hass, entry,
+  entry_stores=..., entry_folders=..., stores=..., kept=...)`: an entry's own Store keys and
+  folders under `.cache/<domain>/` go with it; `.cache/<domain>/`, `stores` and the grants with
+  the last entry. A database of people's records is `kept`, never removed.
+<!-- /agents -->

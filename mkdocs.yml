@@ -41,9 +41,11 @@ nav:
       - backend/database.md
       - backend/grants.md
       - backend/assist.md
+      - backend/http.md
       - backend/utilities.md
   - Frontend:
       - frontend/panel.md
+      - frontend/cards.md
       - frontend/elements.md
       - frontend/layout.md
       - frontend/text.md

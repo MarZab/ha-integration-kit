@@ -1,0 +1,18 @@
+// The {{ name }} dashboard cards. Home Assistant loads this module on every page of its frontend
+// (_kit/cards.py), so it only registers the cards: keep what it imports small, and load a
+// card's custom editor with import() when it is opened.
+//
+// A card's tag is permanent once released (dashboards store `custom:<tag>`):
+// {{ domain | replace('_', '-') }}-<name>-card.
+
+import { StatusCard } from "./cards/status-card.js";
+import { registerCard } from "./kit/kit-card.js";
+
+registerCard({
+  type: "{{ domain | replace('_', '-') }}-status-card",
+  element: StatusCard,
+  name: "{{ name }} status",
+  description: "An entity's state, from {{ name }}.",
+  preview: true,
+  documentationURL: "https://github.com/{{ github_repo }}",
+});

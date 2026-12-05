@@ -15,6 +15,14 @@ Tasks are files in two folders that `mise.toml` registers: `tools/kit/` holds th
 `tools/kit/dev/up` is `dev:up`. They are Python with a `uv run` shebang, which mise reads on
 Windows too, so every task works the same on Linux, macOS and Windows.
 
+## One folder, two systems
+
+Tasks use the component's own `.venv` (`mise.toml` sets `UV_PROJECT_ENVIRONMENT`), unless
+`UV_PROJECT_ENVIRONMENT` is already set when mise starts. A sandbox, container or VM that shares
+the folder with your machine sets its own (`export UV_PROJECT_ENVIRONMENT=/tmp/venv-demo`), so
+its `mise run` does not rebuild your `.venv` for another system's Python. The same goes for
+`node_modules/` (the panel's): install it in one of them only, or in a copy of the folder.
+
 ## Everyday tasks
 
 --8<-- "tools/docs-tasks/everyday.md"

@@ -1,0 +1,247 @@
+// A dashboard card's base element (from ha-integration-kit; do not edit, `mise run kit:update`
+// replaces frontend/src/kit/).
+//
+//   export class StatusCard extends KitCard<StatusConfig> {
+//     static grid = { columns: 6, rows: 2, min_rows: 2 };
+//     static assertConfig(config: CardConfig) { if (!config.entity) throw new Error("entity?"); }
+//     static getStubConfig(hass?: HomeAssistant) { return { entity: firstEntity(hass) }; }
+//     static getConfigForm() { return configForm([{ name: "entity", required: true, selector: { entity: {} } }], TEXTS); }
+//     protected renderContent() { return html`${this.hass?.states[this.config!.entity]?.state}`; }
+//   }
+//   registerCard({ type: "my-status-card", element: StatusCard, name: "Status" });
+//
+// Home Assistant creates the card, calls setConfig() (an Error thrown there shows Home
+// Assistant's error card), sets hass on every state change, and asks getCardSize() (masonry
+// view) and getGridOptions() (sections view: 12 columns, rows of 56px). KitCard draws Home
+// Assistant's own <ha-card> (always there on a dashboard: every card uses it) around
+// renderContent(), shows errors, calls firstHass() once, and sets the theme variables the page
+// lacks (ThemeController).
+//
+// The card's tag is permanent once released: dashboards store it as `custom:<tag>`. Name it
+// <domain>-<name>-card (the build does not rename it), and its editor <tag>-editor.
+
+import {
+  css,
+  type CSSResultGroup,
+  html,
+  LitElement,
+  nothing,
+  type PropertyDeclarations,
+  type PropertyValues,
+} from "lit";
+
+import { language, type Loc, loc } from "./dates.js";
+import { errorText } from "./errors.js";
+import { type Texts, translator } from "./i18n.js";
+import { ThemeController } from "./theme-controller.js";
+import type { HomeAssistant, WsMessage } from "./types.js";
+
+/** A card's configuration as the dashboard stores it (type: "custom:<tag>"). */
+export interface CardConfig {
+  type: string;
+  [key: string]: unknown;
+}
+
+/** The card's size in a sections view: 12 columns (use 3, 6, 9 or 12), rows of 56px. */
+export interface GridOptions {
+  columns?: number | "full";
+  rows?: number | "auto";
+  min_columns?: number;
+  max_columns?: number;
+  min_rows?: number;
+  max_rows?: number;
+}
+
+/** A field of Home Assistant's form editor (ha-form): a selector, or a grid / expandable. */
+export interface FormField {
+  name: string;
+  required?: boolean;
+  selector?: Record<string, unknown>;
+  type?: string;
+  schema?: readonly FormField[];
+  [key: string]: unknown;
+}
+
+/** What getConfigForm() returns: Home Assistant draws the card's editor from it. */
+export interface ConfigForm {
+  schema: readonly FormField[];
+  computeLabel?: (field: FormField) => string | undefined;
+  computeHelper?: (field: FormField) => string | undefined;
+  assertConfig?: (config: CardConfig) => void;
+}
+
+/** The language of the page's user (static code has no hass of its own: the editor's form). */
+export function pageLanguage(): string {
+  const app = document.querySelector("home-assistant") as { hass?: HomeAssistant } | null;
+  return app?.hass?.language ?? "en";
+}
+
+/** A getConfigForm() result whose labels and helpers come from `texts` (i18n.ts): `<field>`
+ * is a field's label, `<field>_helper` its helper text. A field without one gets Home
+ * Assistant's own (entity, name, icon, ...). */
+export function configForm<E extends Record<string, string>>(
+  schema: readonly FormField[],
+  texts?: { en: E } & NoInfer<Texts<E>>,
+  assertConfig?: (config: CardConfig) => void,
+): ConfigForm {
+  const text = (key: string): string | undefined => {
+    if (!texts) return undefined;
+    const found = (translator(texts, pageLanguage()) as (k: string) => string)(key);
+    return found === key ? undefined : found; // no text of its own: Home Assistant's
+  };
+  return {
+    schema,
+    computeLabel: (field) => text(field.name),
+    computeHelper: (field) => text(`${field.name}_helper`),
+    ...(assertConfig ? { assertConfig } : {}),
+  };
+}
+
+export abstract class KitCard<C extends CardConfig = CardConfig> extends LitElement {
+  static properties: PropertyDeclarations = {
+    hass: { attribute: false },
+    config: { state: true },
+    error: { state: true },
+  };
+
+  declare hass?: HomeAssistant;
+  declare config?: C;
+  declare error: string;
+
+  /** The card's size in a sections view (getGridOptions()). */
+  static grid: GridOptions = { columns: 6 };
+
+  /** Its height in a masonry view, in rows of 50px (getCardSize()). */
+  static cardSize = 3;
+
+  /** Throws an Error (with a message for the user) when the configuration is not valid. */
+  static assertConfig(_config: CardConfig): void {}
+
+  /** The configuration a new card gets from the card picker (without type). */
+  static getStubConfig(_hass?: HomeAssistant): Record<string, unknown> {
+    return {};
+  }
+
+  private _started = false;
+  private readonly _kitTheme = new ThemeController(this, () => this.hass?.themes);
+
+  constructor() {
+    super();
+    this.error = "";
+  }
+
+  static styles: CSSResultGroup = css`
+    :host {
+      display: block;
+      height: 100%;
+    }
+    ha-card {
+      height: 100%;
+      box-sizing: border-box;
+      overflow: hidden;
+    }
+    .content {
+      padding: 16px;
+    }
+    .error {
+      color: var(--error-color);
+      padding: 0 16px;
+    }
+  `;
+
+  /** Home Assistant's call with the card's configuration: checked by assertConfig(). */
+  setConfig(config: C): void {
+    (this.constructor as typeof KitCard).assertConfig(config);
+    this.config = config;
+  }
+
+  getCardSize(): number {
+    return (this.constructor as typeof KitCard).cardSize;
+  }
+
+  getGridOptions(): GridOptions {
+    return { ...(this.constructor as typeof KitCard).grid };
+  }
+
+  /** The user's language (for translator() and the format functions). */
+  protected get language(): string {
+    return language(this.hass);
+  }
+
+  /** Language, time zone and 12/24 hours, for formatDate/Time/DateTime. */
+  protected get loc(): Loc {
+    return loc(this.hass);
+  }
+
+  /** The card's title in its header; none by default. */
+  protected header(): string | undefined {
+    return undefined;
+  }
+
+  /** What the card shows inside <ha-card>. */
+  protected abstract renderContent(): unknown;
+
+  /** Once, when hass is first set: load what the card shows. Errors are shown. */
+  protected firstHass(): void | Promise<void> {}
+
+  protected willUpdate(changed: PropertyValues<this>): void {
+    super.willUpdate(changed);
+    if (this.hass && !this._started) {
+      this._started = true;
+      Promise.resolve()
+        .then(() => this.firstHass())
+        .catch((err: unknown) => this.showError(err));
+    }
+  }
+
+  render() {
+    if (!this.config) return nothing;
+    return html`
+      <ha-card .header=${this.header()}>
+        ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
+        ${this.renderContent()}
+      </ha-card>
+    `;
+  }
+
+  /** A websocket command's result; rejects with an Error carrying Home Assistant's message. */
+  async callWS<T>(msg: WsMessage): Promise<T> {
+    if (!this.hass) throw new Error("Home Assistant is not connected yet");
+    try {
+      return await this.hass.callWS<T>(msg);
+    } catch (err) {
+      throw new Error(errorText(err));
+    }
+  }
+
+  /** Shows an error in the card; null clears it. */
+  showError(err: unknown): void {
+    this.error = err == null ? "" : errorText(err);
+  }
+}
+
+/** A card in Home Assistant's card picker (window.customCards). */
+export interface CardInfo {
+  /** The card's tag, <domain>-<name>-card: permanent once released. */
+  type: string;
+  name: string;
+  description?: string;
+  /** Show a live preview in the picker (the stub config must render without setup). */
+  preview?: boolean;
+  documentationURL?: string;
+}
+
+declare global {
+  interface Window {
+    customCards?: CardInfo[];
+  }
+}
+
+/** Defines the card's element (once: the module may load twice) and lists it in the card
+ * picker (once per type). */
+export function registerCard(card: CardInfo & { element: CustomElementConstructor }): void {
+  const { element, ...info } = card;
+  if (!customElements.get(info.type)) customElements.define(info.type, element);
+  const cards = (window.customCards ??= []);
+  if (!cards.some((c) => c.type === info.type)) cards.push(info);
+}

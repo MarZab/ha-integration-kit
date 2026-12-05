@@ -1,0 +1,59 @@
+"""Tests of the dashboard cards' loading, from ha-integration-kit.
+
+Do not edit: `mise run kit:update` replaces this folder.
+"""
+
+from __future__ import annotations
+
+import importlib
+from pathlib import Path
+
+from homeassistant.components import frontend
+from homeassistant.core import HomeAssistant
+from homeassistant.setup import async_setup_component
+import pytest
+
+from .plugin import component_domain
+
+
+def _kit(name: str):  # type: ignore[no-untyped-def]
+    return importlib.import_module(f"custom_components.{component_domain()}._kit.{name}")
+
+
+def _loaded(hass: HomeAssistant) -> frozenset[str]:
+    return hass.data[frontend.DATA_EXTRA_MODULE_URL].urls
+
+
+async def test_the_card_module_loads_on_every_page_until_removed(
+    hass: HomeAssistant, tmp_path: Path
+) -> None:
+    cards, files = _kit("cards"), _kit("frontend")
+    assert await async_setup_component(hass, "frontend", {})
+    folder = tmp_path / "frontend"
+    folder.mkdir()
+    (folder / "kit-test-cards.js").write_text("export {}")
+    built = files.Frontend(domain="kit_test", files=folder)
+
+    url = await cards.async_setup_cards(hass, built)
+    version = files.frontend_version(folder)
+    assert url == f"/kit_test_static/{version}/kit-test-cards.js"
+    assert url in _loaded(hass)
+    assert await cards.async_setup_cards(hass, built) == url  # a reload: once
+    assert sum(u.startswith("/kit_test_static/") for u in _loaded(hass)) == 1
+
+    cards.async_remove_cards(hass, built)
+    assert url not in _loaded(hass)
+    cards.async_remove_cards(hass, built)  # nothing left: no error
+
+
+async def test_cards_not_built_are_refused(hass: HomeAssistant, tmp_path: Path) -> None:
+    cards, files = _kit("cards"), _kit("frontend")
+    assert await async_setup_component(hass, "frontend", {})
+    built = files.Frontend(domain="kit_test", files=tmp_path)
+    with pytest.raises(files.FrontendMissing):
+        await cards.async_setup_cards(hass, built)
+    assert not any(u.startswith("/kit_test_static/") for u in _loaded(hass))
+
+
+def test_the_card_module_is_named_after_the_domain() -> None:
+    assert _kit("cards").cards_module("my_thing") == "my-thing-cards.js"

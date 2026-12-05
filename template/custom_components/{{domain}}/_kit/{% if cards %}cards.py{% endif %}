@@ -1,0 +1,57 @@
+"""Dashboard cards: the integration's card module (frontend/src/<domain>-cards.ts, built into
+custom_components/<domain>/frontend/<domain>-cards.js) loaded on every page of Home Assistant's
+frontend, so a dashboard finds its cards (`type: custom:<domain>-<name>-card`).
+
+The module is loaded the way Home Assistant offers integrations (frontend.add_extra_js_url), from
+the frontend's versioned URL (frontend.py): nothing is written to the user's dashboards or their
+resources, it works in YAML-mode dashboards too, and an update changes the URL, so no browser
+keeps an old card. Home Assistant's Cast receiver does not load these modules: a cast dashboard
+shows the cards as missing.
+
+    FRONTEND = Frontend(domain=DOMAIN)        # or the integration's Panel
+
+    async def async_setup_entry(hass, entry):
+        await async_setup_cards(hass, FRONTEND)       # raises FrontendMissing
+
+    async def async_unload_entry(hass, entry):
+        async_remove_cards(hass, FRONTEND)
+"""
+
+from __future__ import annotations
+
+from homeassistant.components import frontend
+from homeassistant.core import HomeAssistant, callback
+
+from .frontend import Frontend, async_serve_frontend, module_url
+
+_LOADED = "_kit_cards_loaded"
+"""hass.data: the card module URL loaded on every page, by domain."""
+
+
+def cards_module(domain: str) -> str:
+    """The built card module's file name: <domain with dashes>-cards.js."""
+    return f"{domain.replace('_', '-')}-cards.js"
+
+
+async def async_setup_cards(hass: HomeAssistant, files: Frontend, module: str | None = None) -> str:
+    """Serve the frontend (once per run) and load the card module on every frontend page;
+    returns its URL. Raises FrontendMissing when the module was not built."""
+    module = module or cards_module(files.domain)
+    version = await async_serve_frontend(hass, files, module)
+    url = module_url(files, version, module)
+    loaded: dict[str, str] = hass.data.setdefault(_LOADED, {})
+    if loaded.get(files.domain) == url:
+        return url
+    if old := loaded.get(files.domain):
+        frontend.remove_extra_js_url(hass, old)
+    frontend.add_extra_js_url(hass, url)
+    loaded[files.domain] = url
+    return url
+
+
+@callback
+def async_remove_cards(hass: HomeAssistant, files: Frontend) -> None:
+    """Stop loading the card module on new pages (pages open keep their cards)."""
+    loaded: dict[str, str] = hass.data.get(_LOADED, {})
+    if url := loaded.pop(files.domain, None):
+        frontend.remove_extra_js_url(hass, url)

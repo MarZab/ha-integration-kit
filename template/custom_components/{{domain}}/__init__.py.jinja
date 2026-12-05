@@ -5,20 +5,36 @@ from __future__ import annotations
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-{%- if panel %}
+{%- if frontend %}
 from homeassistant.exceptions import ConfigEntryError
+{%- endif %}
+{%- if panel %}
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
-
+{%- endif %}
+{{ "" }}
+{%- if panel %}
 from . import websocket
+{%- endif %}
+{%- if cards %}
+from ._kit.cards import async_remove_cards, async_setup_cards
+{%- endif %}
+{%- if frontend %}
+from ._kit.frontend import {% if not panel %}Frontend, {% endif %}FrontendMissing
+{%- endif %}
+{%- if panel %}
 from ._kit.panel import (
-    FrontendMissing,
     Panel,
     async_register_panel,
     async_remove_panel,
     async_serve_frontend,
 )
+{%- endif %}
+from ._kit.remove import async_remove_data
+{%- if panel %}
 from .const import DOMAIN, TITLE
+{%- elif cards %}
+from .const import DOMAIN
 {%- endif %}
 
 type {{ cls }}ConfigEntry = ConfigEntry[None]
@@ -31,6 +47,12 @@ PANEL = Panel(
     title=TITLE,
     icon="mdi:puzzle",
 )
+{%- elif cards %}
+
+# The built frontend (custom_components/{{ domain }}/frontend): the cards' module
+FRONTEND = Frontend(domain=DOMAIN)
+{%- endif %}
+{%- if panel %}
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -43,15 +65,22 @@ async def async_setup_entry(
     hass: HomeAssistant,
     entry: {{ cls }}ConfigEntry,
 ) -> bool:
-{%- if panel %}
+{%- if frontend %}
     try:
+{%- if panel %}
         version = await async_serve_frontend(hass, PANEL)
+{%- endif %}
+{%- if cards %}
+        await async_setup_cards(hass, {{ 'PANEL' if panel else 'FRONTEND' }})
+{%- endif %}
     except FrontendMissing as err:
         raise ConfigEntryError(
             translation_domain=DOMAIN,
             translation_key="frontend_missing",
             translation_placeholders=err.translation_placeholders,
         ) from err
+{%- endif %}
+{%- if panel %}
     await async_register_panel(hass, PANEL, version)
 {%- endif %}
     return True
@@ -61,13 +90,19 @@ async def async_unload_entry(
     hass: HomeAssistant,
     entry: {{ cls }}ConfigEntry,
 ) -> bool:
+{%- if cards %}
+    async_remove_cards(hass, {{ 'PANEL' if panel else 'FRONTEND' }})
+{%- endif %}
     return True
-{%- if panel %}
 
 
 async def async_remove_entry(
     hass: HomeAssistant,
     entry: {{ cls }}ConfigEntry,
 ) -> None:
+    """The integration was deleted: remove what it leaves behind (_kit/remove.py). Name its own
+    stores and folders here, and pass what the person made (a database) as `kept`."""
+{%- if panel %}
     async_remove_panel(hass, PANEL)
 {%- endif %}
+    await async_remove_data(hass, entry)

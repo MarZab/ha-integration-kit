@@ -1,0 +1,186 @@
+// Tests of the kit's grant editor (do not edit, `mise run kit:update` replaces this
+// folder).
+
+import { afterEach, describe, expect, it } from "vitest";
+
+import { type KitGrantEditor } from "../../src/kit/grant-editor.js";
+import { fakeHass, mount, settle } from "./fake-hass.js";
+
+afterEach(() => document.body.replaceChildren());
+
+function entity(entity_id: string, friendly_name: string) {
+  return { entity_id, state: "home", attributes: { friendly_name }, last_changed: "", last_updated: "" };
+}
+
+function setup(grants: { who: string; level: string }[]) {
+  const saved: unknown[] = [];
+  const hass = fakeHass(
+    {
+      "pantry/access/grants": () => ({ grants }),
+      "pantry/access/set": (msg) => {
+        saved.push(msg.grants);
+        return null;
+      },
+    },
+    {
+      states: {
+        "person.ana": entity("person.ana", "Ana"),
+        "assist_satellite.kitchen": entity("assist_satellite.kitchen", "Kitchen"),
+      },
+      entities: { "assist_satellite.kitchen": { entity_id: "assist_satellite.kitchen", device_id: "dev1" } },
+    },
+  );
+  return { hass, saved };
+}
+
+type Select = HTMLElement & { value: string };
+
+const select = (el: KitGrantEditor, index: number, cls: string) =>
+  el.shadowRoot!.querySelectorAll(".grant")[index].querySelector<Select>(`wa-select.${cls}`)!;
+
+/** The options a select offers, as value and label. */
+const options = (sel: Select) =>
+  [...sel.querySelectorAll<HTMLElement & { value: string }>("wa-option")].map((o) => ({
+    value: o.value,
+    label: o.textContent!.trim(),
+  }));
+
+/** Picks `value` in a select as a user does: the value, then its change event. */
+function pick(sel: Select, value: string): void {
+  sel.value = value;
+  sel.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
+const button = (el: KitGrantEditor, cls: string, index = 0) =>
+  el.shadowRoot!.querySelectorAll<HTMLElement & { disabled: boolean }>(`ha-button.${cls}`)[index];
+
+describe("kit-grant-editor", () => {
+  it("shows the resource's grants with names, levels and unknown subjects", async () => {
+    const { hass } = setup([
+      { who: "person.ana", level: "edit" },
+      { who: "person.gone", level: "read" },
+    ]);
+    const el = await mount<KitGrantEditor>("kit-grant-editor", {
+      hass,
+      domain: "pantry",
+      resource: "shelf:a",
+      levels: { edit: "Manage the shelf" },
+    });
+    await settle(el);
+    expect(hass.calls[0]).toEqual({ type: "pantry/access/grants", resource: "shelf:a" });
+    expect(select(el, 0, "who").value).toBe("person.ana");
+    expect(select(el, 0, "level").value).toBe("edit");
+    expect(options(select(el, 0, "level")).find((o) => o.value === "edit")!.label).toBe(
+      "Manage the shelf",
+    );
+    expect(options(select(el, 1, "who"))[0]).toEqual({
+      value: "person.gone",
+      label: "Unknown (person.gone)",
+    });
+    expect(options(select(el, 0, "who")).map((o) => o.value)).toEqual([
+      "everyone",
+      "admins",
+      "automations",
+      "person.ana",
+      "device:dev1",
+    ]);
+  });
+
+  it("adds, changes, removes and saves, warning about everyone", async () => {
+    const { hass, saved } = setup([{ who: "person.ana", level: "read" }]);
+    const el = await mount<KitGrantEditor>("kit-grant-editor", {
+      hass,
+      domain: "pantry",
+      resource: "shelf:a",
+    });
+    await settle(el);
+    expect(button(el, "save").disabled).toBe(true);
+
+    button(el, "add").click();
+    await el.updateComplete;
+    expect(el.grants).toEqual([
+      { who: "person.ana", level: "read" },
+      { who: "everyone", level: "read" },
+    ]);
+    expect(el.shadowRoot!.querySelector(".warning")).not.toBeNull();
+
+    pick(select(el, 0, "level"), "control");
+    button(el, "remove", 1).click();
+    await el.updateComplete;
+
+    let changed = 0;
+    el.addEventListener("grants-changed", () => changed++);
+    await el.save();
+    await el.updateComplete;
+    expect(saved).toEqual([[{ who: "person.ana", level: "control" }]]);
+    expect(changed).toBe(1);
+    expect(el.dirty).toBe(false);
+  });
+
+  it("offers admins as a subject", async () => {
+    const { hass } = setup([{ who: "admins", level: "edit" }]);
+    const el = await mount<KitGrantEditor>("kit-grant-editor", {
+      hass,
+      domain: "pantry",
+      resource: "shelf:a",
+    });
+    await settle(el);
+    expect(options(select(el, 0, "who")).find((o) => o.value === "admins")!.label).toBe("Admins");
+  });
+
+  it("offers only the levels the integration names, still showing other grants' levels", async () => {
+    const { hass } = setup([
+      { who: "person.ana", level: "edit" },
+      { who: "everyone", level: "control" },
+    ]);
+    const el = await mount<KitGrantEditor>("kit-grant-editor", {
+      hass,
+      domain: "pantry",
+      resource: "shelf:a",
+      levels: { read: "See", edit: "Change" },
+    });
+    await settle(el);
+    expect(options(select(el, 0, "level"))).toEqual([
+      { value: "read", label: "See" },
+      { value: "edit", label: "Change" },
+    ]);
+    // a grant at a level not offered keeps it, under the kit's name
+    expect(options(select(el, 1, "level"))).toEqual([
+      { value: "read", label: "See" },
+      { value: "control", label: "Use" },
+      { value: "edit", label: "Change" },
+    ]);
+    button(el, "add").click();
+    await el.updateComplete;
+    expect(el.grants!.at(-1)).toEqual({ who: "admins", level: "read" });
+  });
+
+  it("offers all three levels with the kit's names without levels", async () => {
+    const { hass } = setup([{ who: "person.ana", level: "read" }]);
+    const el = await mount<KitGrantEditor>("kit-grant-editor", {
+      hass,
+      domain: "pantry",
+      resource: "shelf:a",
+    });
+    await settle(el);
+    expect(options(select(el, 0, "level")).map((o) => o.label)).toEqual(["Read", "Use", "Manage"]);
+  });
+
+  it("shows Home Assistant's refusal", async () => {
+    const hass = fakeHass({
+      "pantry/access/grants": () => {
+        throw { code: "home_assistant_error", message: "You are not allowed to do this." };
+      },
+    });
+    const el = await mount<KitGrantEditor>("kit-grant-editor", {
+      hass,
+      domain: "pantry",
+      resource: "shelf:a",
+    });
+    await settle(el);
+    expect(el.shadowRoot!.querySelector(".error")!.textContent).toBe("You are not allowed to do this.");
+    // Nothing to save after a failed load: a save would replace the grants that are there.
+    expect(button(el, "save")).toBeUndefined();
+    expect(el.grants).toBeUndefined();
+  });
+});

@@ -3,22 +3,25 @@ give one thing (an inbox, a list) to chosen users: its groups are admin, users a
 its entity policies have no editor. A grant is
 
     who       a person (person.ana: that person's user), EVERYONE (every logged-in user),
-              AUTOMATIONS (automations and scripts: a call without a user), or a voice satellite
+              ADMINS (every user who is an admin when asking, person or not), AUTOMATIONS
+              (automations and scripts: a call without a user), or a voice satellite
               (device:<device id>, Assist asked on that device without a user)
     level     READ < CONTROL < EDIT (Home Assistant's own three; the integration says what each
               means for it), a higher one includes the lower
     resource  kind:id, a thing the integration names (inbox:01J...), or kind:* (all of that kind)
 
-Nothing granted is refused, admins included; there are no deny rules. In async_setup:
+Nothing granted is refused, admins included (grant ADMINS to let them in); there are no deny
+rules. In async_setup:
 
     await async_setup_access(hass, DOMAIN, kinds=["inbox"])     # loads, registers its commands
 
-and on the kit's helpers (websocket.py, services.py, llm.py):
+and on the kit's helpers (websocket.py, services.py, llm.py, http.py):
 
     INBOX_SEND = Need(DOMAIN, CONTROL, lambda data: f"inbox:{data['inbox']}")
     @command({...}, access=INBOX_SEND)        # checked before the handler runs
     @service("send", SCHEMA, access=INBOX_SEND)
     @tool(DOMAIN, "send", "...", {...}, access=INBOX_SEND)
+    @handler(SCHEMA, access=INBOX_SEND)       # an HTTP view's (who_of_request)
 
     access = access_of(hass, DOMAIN)          # lists: only what the asker may see
     access.visible(who_of_connection(connection), READ, [f"inbox:{i}" for i in ids])
@@ -52,6 +55,7 @@ import logging
 import re
 from typing import Any, Final
 
+from aiohttp import web
 from homeassistant.components import websocket_api
 from homeassistant.core import Context, Event, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, UnknownUser
@@ -62,6 +66,7 @@ from homeassistant.util.hass_dict import HassKey
 import probatio
 
 from . import Need as Need  # here too: `from ._kit.access import Need`
+from .remove import on_last_removal
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -70,11 +75,12 @@ CONTROL: Final = "control"
 EDIT: Final = "edit"
 LEVELS: Final = (READ, CONTROL, EDIT)
 EVERYONE: Final = "everyone"
+ADMINS: Final = "admins"
 AUTOMATIONS: Final = "automations"
 DEVICE_PREFIX: Final = "device:"
 
 STORAGE_VERSION = 1
-_WHO = re.compile(r"^(everyone|automations|person\.[a-z0-9_]+|device:[A-Za-z0-9_-]+)$")
+_WHO = re.compile(r"^(everyone|admins|automations|person\.[a-z0-9_]+|device:[A-Za-z0-9_-]+)$")
 
 
 class NotAllowed(HomeAssistantError):
@@ -107,6 +113,15 @@ class Grant:
 
 def who_of_connection(connection: websocket_api.ActiveConnection) -> Who:
     user = connection.user
+    return Who("user", user_id=user.id, admin=user.is_admin)
+
+
+def who_of_request(request: web.Request) -> Who:
+    """An HTTP request's asker (http.py): its user; NOBODY without one (a device with a token)
+    or for Home Assistant's own system users (the content user of signed media URLs)."""
+    user = request.get("hass_user")  # http.KEY_HASS_USER (no http import: hassfest)
+    if user is None or user.system_generated:
+        return NOBODY
     return Who("user", user_id=user.id, admin=user.is_admin)
 
 
@@ -152,15 +167,29 @@ async def async_require(hass: HomeAssistant, need: Need, who: Who, data: Mapping
 class Access:
     """The integration's grants (one per domain, from async_setup_access)."""
 
-    def __init__(self, hass: HomeAssistant, domain: str, kinds: Collection[str]) -> None:
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        domain: str,
+        kinds: Collection[str],
+        defaults: Iterable[Grant] = (),
+    ) -> None:
         self.hass = hass
         self.domain = domain
         self.kinds = frozenset(kinds)
+        self.defaults = list(defaults)
+        for grant in self.defaults:
+            self._check(grant)
         self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, f"{domain}.access")
-        self._grants: list[Grant] = []
+        self._grants: list[Grant] = list(self.defaults)
 
     async def async_load(self) -> None:
-        data = await self._store.async_load() or {}
+        """The stored grants; the defaults while none were ever stored (removing every grant
+        stores that, and the defaults do not come back)."""
+        data = await self._store.async_load()
+        if data is None:
+            self._grants = list(self.defaults)
+            return
         self._grants = [Grant(g["who"], g["level"], g["resource"]) for g in data.get("grants", [])]
 
     @property
@@ -184,7 +213,7 @@ class Access:
             for state in self.hass.states.async_all("person")
             if who.user_id and state.attributes.get("user_id") == who.user_id
         }
-        return {EVERYONE, *persons}
+        return {EVERYONE, *persons, *([ADMINS] if who.admin else [])}
 
     @callback
     def can(self, who: Who, level: str, resource: str) -> bool:
@@ -259,16 +288,30 @@ class Access:
         await self._save()
         _LOGGER.info("%s grants of %s now belong to %s (renamed)", self.domain, old, new)
 
+    async def async_remove(self) -> None:
+        """Every stored grant goes; the defaults are back (the integration was deleted: adding
+        it again starts as a new one)."""
+        self._grants = list(self.defaults)
+        await self._store.async_remove()
+
     async def _save(self) -> None:
         await self._store.async_save({"grants": [g.as_dict() for g in self._grants]})
 
 
-async def async_setup_access(hass: HomeAssistant, domain: str, *, kinds: Collection[str]) -> Access:
+async def async_setup_access(
+    hass: HomeAssistant,
+    domain: str,
+    *,
+    kinds: Collection[str],
+    defaults: Iterable[Grant] = (),
+) -> Access:
     """Load the integration's grants, follow person renames and register the grant editor's
-    commands. Call once, in async_setup."""
-    access = Access(hass, domain, kinds)
+    commands. Call once, in async_setup. `defaults` are the grants of a new install (and after
+    the integration was deleted), e.g. Grant(ADMINS, EDIT, "shelf:*")."""
+    access = Access(hass, domain, kinds, defaults)
     await access.async_load()
     hass.data.setdefault(_ACCESS, {})[domain] = access
+    on_last_removal(hass, domain, access.async_remove)
 
     @callback
     def renamed(data: er.EventEntityRegistryUpdatedData) -> bool:

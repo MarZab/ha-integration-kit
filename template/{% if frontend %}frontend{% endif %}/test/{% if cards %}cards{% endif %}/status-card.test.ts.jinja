@@ -1,0 +1,51 @@
+import { afterEach, expect, it } from "vitest";
+
+import "../../src/{{ domain | replace('_', '-') }}-cards.js";
+import { StatusCard } from "../../src/cards/status-card.js";
+import { fakeHass } from "../kit/fake-hass.js";
+
+const TAG = "{{ domain | replace('_', '-') }}-status-card";
+
+afterEach(() => document.body.replaceChildren());
+
+const sun = {
+  entity_id: "sun.sun",
+  state: "above_horizon",
+  attributes: { friendly_name: "Sun" },
+  last_changed: "",
+  last_updated: "",
+};
+
+it("is registered for the card picker", () => {
+  expect(customElements.get(TAG)).toBe(StatusCard);
+  expect(window.customCards?.filter((c) => c.type === TAG)).toHaveLength(1);
+});
+
+it("refuses a configuration without an entity", () => {
+  const card = document.createElement(TAG) as StatusCard;
+  expect(() => card.setConfig({ type: `custom:${TAG}` } as never)).toThrow(/entity/);
+});
+
+it("starts from a configuration it accepts", () => {
+  const stub = StatusCard.getStubConfig(fakeHass({}, { states: { "sun.sun": sun } }));
+  const card = document.createElement(TAG) as StatusCard;
+  expect(() => card.setConfig({ type: `custom:${TAG}`, ...stub } as never)).not.toThrow();
+});
+
+it("shows the entity's state", async () => {
+  const card = document.createElement(TAG) as StatusCard;
+  card.setConfig({ type: `custom:${TAG}`, entity: "sun.sun", title: "Sky" });
+  card.hass = fakeHass({}, { states: { "sun.sun": sun } });
+  document.body.append(card);
+  await card.updateComplete;
+  expect(card.shadowRoot!.querySelector(".state")!.textContent).toBe("above_horizon");
+  expect(card.shadowRoot!.querySelector(".name")!.textContent).toBe("Sun");
+  expect(Number(card.getGridOptions().columns) % 3).toBe(0);
+});
+
+it("has an editor form with the entity and a title", () => {
+  const form = StatusCard.getConfigForm();
+  expect(form.schema.map((f) => f.name)).toEqual(["entity", "title"]);
+  expect(form.computeLabel!({ name: "title" })).toBe("Title");
+  expect(form.computeLabel!({ name: "entity" })).toBeUndefined(); // Home Assistant's own
+});

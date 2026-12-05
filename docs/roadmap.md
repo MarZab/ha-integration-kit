@@ -26,7 +26,7 @@ What the kit could do, by topic, when a component needs it.
 - Subscriptions that push the data, skip unchanged pushes, grouped by query.
 - Long jobs that survive a dropped connection.
 - TypeScript types from the WebSocket schemas.
-- Dashboard cards: the Lovelace resource and strategies.
+- Dashboard strategies, and cards on a Cast receiver (`add_extra_js_url` does not reach it).
 - Pre-compressed panel bundles.
 
 ## Tests and releases

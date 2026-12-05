@@ -23,8 +23,8 @@ test = [
   "pytest-homeassistant=={{ ha_version }}",
   "pytest-cov",  # mise run check's coverage
   "pytest-timeout",  # a hung test fails instead of blocking CI
-{%- if panel %}
-  # What the frontend integration of that Home Assistant requires; panel tests load it.
+{%- if frontend %}
+  # What the frontend integration of that Home Assistant requires; panel and card tests load it.
   "home-assistant-frontend=={{ frontend_version }}",
 {%- endif %}
   # Type checks need Home Assistant installed.

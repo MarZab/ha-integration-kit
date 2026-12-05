@@ -7,7 +7,8 @@ Usage: kit_lock.py [--check]   (--check: exit 1 when the lock is out of date, ch
 Kit files are the plain (non-.jinja) files below KIT_ROOTS, minus the component-owned starters
 copier writes only once (_skip_if_exists in copier.yml); "{domain}" stands for the domain. A
 file or folder named "{% if <answer> %}<name>{% endif %}" exists only with that answer (panel,
-or a feature: database, grants, ...): the lock lists the file under "needs" for it.
+or a feature: database, grants, ...; frontend: the panel or cards): the lock lists the file
+under "needs" for it.
 """
 
 from __future__ import annotations
@@ -27,10 +28,10 @@ LOCK = TEMPLATE / ".kit-lock.json"
 KIT_ROOTS = (
     "tools/kit",
     "custom_components/{{domain}}/_kit",
-    "{% if panel %}frontend{% endif %}/src/kit",
-    "{% if panel %}frontend{% endif %}/test/kit",
-    "{% if panel %}vite.config.ts{% endif %}",
-    "{% if panel %}tsconfig.json{% endif %}",
+    "{% if frontend %}frontend{% endif %}/src/kit",
+    "{% if frontend %}frontend{% endif %}/test/kit",
+    "{% if frontend %}vite.config.ts{% endif %}",
+    "{% if frontend %}tsconfig.json{% endif %}",
     "tests/kit",
     ".github",
 )

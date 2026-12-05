@@ -182,6 +182,58 @@ def test_renders_a_component(template: Path, tmp_path: Path, panel: bool) -> Non
     assert found.returncode == 1  # T20 still applies outside tools/
 
 
+@pytest.mark.parametrize(
+    ("panel", "features", "dependencies"),
+    [
+        (False, ["cards", "dev"], ["frontend", "http"]),
+        (False, ["http"], ["http"]),
+        (True, ["cards", "dev", "http"], ["frontend", "http", "panel_custom", "websocket_api"]),
+    ],
+)
+def test_cards_and_http_features(
+    template: Path, tmp_path: Path, panel: bool, features: list[str], dependencies: list[str]
+) -> None:
+    """Cards bring the frontend build without a panel; http only its kit module."""
+    out = generate(template, tmp_path / "ha-demo-thing", panel=panel, features=features)
+    comp = out / "custom_components" / "demo_thing"
+    cards, frontend = "cards" in features, panel or "cards" in features
+    manifest = json.loads((comp / "manifest.json").read_text())
+    assert manifest["dependencies"] == dependencies
+    assert (comp / "_kit" / "http.py").is_file() is ("http" in features)
+    assert (out / "tests" / "kit" / "test_http.py").is_file() is ("http" in features)
+    assert (comp / "_kit" / "cards.py").is_file() is cards
+    assert (comp / "_kit" / "frontend.py").is_file() is frontend
+    for path in (
+        out / "package.json",
+        out / "vite.config.ts",
+        out / "frontend" / "src" / "kit" / "theme-controller.ts",
+        out / "tools" / "kit" / "frontend" / "build",
+        out / "tests" / "kit" / "test_frontend.py",
+    ):
+        assert path.is_file() is frontend, path
+    for path in (
+        out / "frontend" / "src" / "kit" / "kit-card.ts",
+        out / "frontend" / "src" / "demo-thing-cards.ts",
+        out / "frontend" / "src" / "cards" / "status-card.ts",
+        out / "frontend" / "test" / "cards" / "status-card.test.ts",
+        out / "tests" / "test_cards.py",
+        out / "tools" / "kit" / "dev" / "card",
+        out / "tools" / "kit" / "scripts" / "card_check.py",
+    ):
+        assert path.is_file() is cards, path
+    assert (out / "frontend" / "src" / "demo-thing-panel.ts").is_file() is panel
+    assert ('"zip_release": true' in (out / "hacs.json").read_text()) is frontend
+    assert ("home-assistant-frontend==" in (out / "pyproject.toml").read_text()) is frontend
+    assert ('node = "24"' in (out / "mise.toml").read_text()) is frontend
+    if cards:
+        entry = (out / "frontend" / "src" / "demo-thing-cards.ts").read_text()
+        assert 'type: "demo-thing-status-card"' in entry
+        errors = json.loads((comp / "translations" / "en.json").read_text())["exceptions"]
+        assert "frontend_missing" in errors
+    subprocess.run([sys.executable, "-m", "ruff", "check", "."], cwd=out, check=True)
+    subprocess.run([sys.executable, "-m", "ruff", "format", "--check", "."], cwd=out, check=True)
+
+
 def test_update_brings_template_changes_and_keeps_component_files(
     template: Path, tmp_path: Path
 ) -> None:
@@ -638,3 +690,65 @@ def test_the_release_workflow_publishes_the_files_and_the_notes(tmp_path: Path, 
     assert ("--notes-file" in args) == bool(notes)
     if notes:
         assert (tmp_path / "notes").read_text() == notes
+
+
+def kit_module():  # type: ignore[no-untyped-def]
+    """The template's tools/kit/scripts/kit.py, loaded on its own."""
+    import importlib.util
+
+    path = ROOT / "template" / "tools" / "kit" / "scripts" / "kit.py"
+    spec = importlib.util.spec_from_file_location("kit_under_test", path)
+    assert spec
+    assert spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_npm_installs_when_the_lock_is_behind_package_json(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """kit:update adds dependencies to package.json only: npm ci against the old lock fails, so
+    npm_ready() runs npm install then and says the lock changed."""
+    kit = kit_module()
+    monkeypatch.chdir(tmp_path)
+    package = {"dependencies": {"lit": "^3.3.3"}, "devDependencies": {"vite": "^8.4.1"}}
+    lock = {"lockfileVersion": 3, "packages": {"": dict(package)}}
+    (tmp_path / "package.json").write_text(json.dumps(package))
+    (tmp_path / "package-lock.json").write_text(json.dumps(lock))
+    (tmp_path / "node_modules").mkdir()
+    (tmp_path / "node_modules" / ".package-lock.json").write_text("{}")
+    os.utime(tmp_path / "package.json", (1, 1))
+    calls: list[str] = []
+
+    def run(*command: str) -> None:
+        calls.append(command[1])
+        if command[1] == "install":  # npm writes the lock from package.json
+            wanted = json.loads((tmp_path / "package.json").read_text())
+            (tmp_path / "package-lock.json").write_text(
+                json.dumps({"lockfileVersion": 3, "packages": {"": wanted}})
+            )
+
+    monkeypatch.setattr(kit, "run", run)
+    assert kit.npm_ready() is False  # current: nothing to do
+    assert calls == []
+
+    package["dependencies"]["@mdi/js"] = "7.4.47"  # the kit's new dependency
+    (tmp_path / "package.json").write_text(json.dumps(package))
+    os.utime(tmp_path / "package.json", (1, 1))  # even when not newer than the lock
+    assert kit.npm_lock_stale(tmp_path / "package.json", tmp_path / "package-lock.json")
+    assert kit.npm_ready() is True
+    assert calls == ["install"]
+    assert "package-lock.json changed" in capsys.readouterr().err
+    assert not kit.npm_lock_stale(tmp_path / "package.json", tmp_path / "package-lock.json")
+
+    os.utime(tmp_path / "package.json")  # edited after the lock: npm install too
+    os.utime(tmp_path / "package-lock.json", (1, 1))
+    assert kit.npm_lock_stale(tmp_path / "package.json", tmp_path / "package-lock.json")
+
+    (tmp_path / "package-lock.json").touch()  # newer than node_modules: npm ci
+    os.utime(tmp_path / "node_modules" / ".package-lock.json", (1, 1))
+    os.utime(tmp_path / "package.json", (1, 1))
+    calls.clear()
+    assert kit.npm_ready() is False
+    assert calls == ["ci"]

@@ -1,0 +1,71 @@
+// Tests of KitCard and registerCard (from ha-integration-kit; do not edit, `mise run
+// kit:update` replaces frontend/test/kit/).
+import { html } from "lit";
+import { afterEach, expect, it } from "vitest";
+
+import { type CardConfig, configForm, KitCard, registerCard } from "../../src/kit/kit-card.js";
+import { fakeHass, settle } from "./fake-hass.js";
+
+class TestCard extends KitCard {
+  static grid = { columns: 9, rows: 3 };
+  static cardSize = 4;
+  static assertConfig(config: CardConfig) {
+    if (config.n === undefined) throw new Error("n is missing");
+  }
+  loaded = "";
+  protected header() {
+    return "Test";
+  }
+  protected async firstHass() {
+    this.loaded = (await this.callWS<{ v: string }>({ type: "kit_test/get" })).v;
+    this.requestUpdate();
+  }
+  protected renderContent() {
+    return html`<p id="n">${this.config?.n} ${this.loaded}</p>`;
+  }
+}
+
+registerCard({ type: "kit-test-card", element: TestCard, name: "Test card" });
+
+afterEach(() => document.body.replaceChildren());
+
+it("registers the element and the picker entry once", () => {
+  registerCard({ type: "kit-test-card", element: TestCard, name: "Test card" });
+  expect(customElements.get("kit-test-card")).toBe(TestCard);
+  expect(window.customCards?.filter((c) => c.type === "kit-test-card")).toEqual([
+    { type: "kit-test-card", name: "Test card" },
+  ]);
+});
+
+it("checks its configuration and sizes itself", () => {
+  const card = document.createElement("kit-test-card") as TestCard;
+  expect(() => card.setConfig({ type: "custom:kit-test-card" })).toThrow("n is missing");
+  card.setConfig({ type: "custom:kit-test-card", n: 1 });
+  expect(card.getCardSize()).toBe(4);
+  expect(card.getGridOptions()).toEqual({ columns: 9, rows: 3 });
+});
+
+it("renders in ha-card after its first data, and shows errors", async () => {
+  const hass = fakeHass({ "kit_test/get": () => ({ v: "loaded" }) });
+  const card = document.createElement("kit-test-card") as TestCard;
+  card.setConfig({ type: "custom:kit-test-card", n: 2 });
+  card.hass = hass;
+  document.body.append(card);
+  await settle(card);
+  const haCard = card.shadowRoot!.querySelector("ha-card") as HTMLElement & { header?: string };
+  expect(haCard.header).toBe("Test");
+  expect(haCard.querySelector("#n")!.textContent).toBe("2 loaded");
+
+  card.showError({ code: "x", message: "It failed" });
+  await card.updateComplete;
+  expect(card.shadowRoot!.querySelector(".error")!.textContent).toBe("It failed");
+});
+
+it("labels the editor's fields from its texts, else Home Assistant's", () => {
+  const form = configForm([{ name: "title" }, { name: "entity" }], {
+    en: { title: "Title", title_helper: "Shown on top" },
+  });
+  expect(form.computeLabel!({ name: "title" })).toBe("Title");
+  expect(form.computeHelper!({ name: "title" })).toBe("Shown on top");
+  expect(form.computeLabel!({ name: "entity" })).toBeUndefined();
+});

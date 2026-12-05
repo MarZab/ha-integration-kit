@@ -21,7 +21,7 @@ import sys
 import webawesome_docs as docs
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "template" / "{% if panel %}frontend{% endif %}" / "src" / "kit" / "ha-theme.ts"
+OUT = ROOT / "template" / "{% if frontend %}frontend{% endif %}" / "src" / "kit" / "ha-theme.ts"
 
 RUNTIME = """
 /** The parent the panel inherits its variables from (across a shadow root). */

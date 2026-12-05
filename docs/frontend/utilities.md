@@ -12,6 +12,35 @@ Buttons, fields, menus and dialogs are Web Awesome elements and Home Assistant's
 `ha-*` versions of them: [the panel](panel.md#web-awesome-elements), with every element on
 [Elements](elements.md).
 
+## Fields
+
+Source: [frontend/src/kit/fields.ts][] · tests: [frontend/test/kit/fields.test.ts][]
+
+Web Awesome's fields have a few edges: an empty `wa-input`'s value is `null`, not `""`, and a
+select's options are elements. The helpers take care of them:
+
+```ts
+html`<wa-input label="Name" .value=${this.name}
+  @input=${(ev: Event) => (this.name = valueOf(ev))}></wa-input>
+<wa-select label="Shelf" .value=${this.shelf}
+  @change=${(ev: Event) => (this.shelf = valueOf(ev))}>${options(SHELVES)}</wa-select>
+<ha-switch @change=${(ev: Event) => (this.open = checkedOf(ev))}></ha-switch>`;
+```
+
+`valueOf(ev)` is the value of the field the event came from (`""` when empty), `checkedOf(ev)`
+whether a checkbox or switch is on, `options(list)` the `<wa-option>`s of `{ value, label,
+disabled? }`, and `Field` the type of a field (`value`, `updateComplete`). Import the elements
+themselves as usual (`wa-select` and `wa-option` for `options()`).
+
+## Theme variables
+
+Source: [frontend/src/kit/theme-controller.ts][], [frontend/src/kit/ha-theme.ts][] · tests:
+[frontend/test/kit/theme-controller.test.ts][]
+
+`ThemeController` sets on an element the theme variables the page lacks, as `KitPanel` does:
+[dark mode and phones](panel.md#dark-mode-and-phones). `fillTheme()` does it once for any
+element, without the per-page cache.
+
 ## Dates and times
 
 Source: [frontend/src/kit/dates.ts][] · tests: [frontend/test/kit/dates.test.ts][]
@@ -59,6 +88,8 @@ Source: [frontend/test/kit/fake-hass.ts][]
   `firstDay` for `weekStart`, `formatDateNumeric`), texts through `translator()` from
   `i18n.ts`, shared looks
   through `styles.ts`.
+- Field events through `fields.ts`: `valueOf(ev)` (never `ev.target.value`, which is `null` for
+  an empty `wa-input`), `checkedOf(ev)`, `options(list)` for a `wa-select`.
 - Frontend tests are in `frontend/test/` (Vitest, happy-dom), using `fakeHass()`, `mount()` and
   `settle()` from `frontend/test/kit/`.
 <!-- /agents -->

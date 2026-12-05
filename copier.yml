@@ -27,6 +27,9 @@ _exclude:
   - "{% if not starter %}tests/*test_panel.py*{% endif %}"
   - "{% if not starter %}*frontend*/src/*-panel.ts*{% endif %}"
   - "{% if not starter %}*frontend*/test/*-panel.test.ts*{% endif %}"
+  - "{% if not starter %}*frontend*/src/*cards*{% endif %}"
+  - "{% if not starter %}*frontend*/test/*cards*{% endif %}"
+  - "{% if not starter %}tests/*test_cards.py*{% endif %}"
   - "{% if not starter %}/README.md*{% endif %}"
   - "{% if not starter %}/LICENSE*{% endif %}"
   - "{% if not starter %}/hacs.json*{% endif %}"
@@ -115,9 +118,11 @@ features:
   help: >-
     The kit's parts this component uses (more later: kit.toml, then mise run kit:update). database: SQLite store, schema upgrades, backup hold;
     grants: who may do what with its things, the grant editor; assist: Assist tools; entities:
-    entities refreshed from its database, following entity renames; dev: the Docker dev Home Assistant
-    (install, dev:*, devha); next_ha: the weekly tests on the next Home Assistant.
-  choices: [database, grants, assist, entities, dev, next_ha]
+    entities refreshed from its database, following entity renames; http: HTTP views for files,
+    pictures and devices; cards: dashboard cards in Lit + TypeScript (the frontend build, as the
+    panel's); dev: the Docker dev Home Assistant (install, dev:*, devha); next_ha: the weekly tests
+    on the next Home Assistant.
+  choices: [database, grants, assist, entities, http, cards, dev, next_ha]
   default: [database, grants, assist, entities, dev, next_ha]
 
 # One switch per feature for the file names ({% if database %}...): computed, not asked or saved.
@@ -127,13 +132,18 @@ assist: {type: bool, default: "{{ 'assist' in features }}", when: false}
 entities: {type: bool, default: "{{ 'entities' in features }}", when: false}
 dev: {type: bool, default: "{{ 'dev' in features }}", when: false}
 next_ha: {type: bool, default: "{{ 'next_ha' in features }}", when: false}
+http: {type: bool, default: "{{ 'http' in features }}", when: false}
+cards: {type: bool, default: "{{ 'cards' in features }}", when: false}
+# The frontend build (frontend/, package.json, vite.config.ts, the frontend:* tasks): for the panel
+# and for cards.
+frontend: {type: bool, default: "{{ panel or 'cards' in features }}", when: false}
 
 frontend_version:
   type: str
-  when: "{{ panel }}"
+  when: "{{ panel or 'cards' in features }}"
   help: >-
-    home-assistant-frontend that ha_version's frontend integration requires (the panel tests load
-    it); keep the default. `mise run kit:ha -- <version>` sets both, a kit test checks them.
+    home-assistant-frontend that ha_version's frontend integration requires (the panel's and the
+    cards' tests load it); keep the default. `mise run kit:ha -- <version>` sets both, a kit test checks them.
   default: "20261125.4"
 
 _skip_if_exists:
@@ -159,6 +169,10 @@ _skip_if_exists:
   - "custom_components/{{ domain }}/websocket.py"
   - "frontend/src/{{ domain | replace('_', '-') }}-panel.ts"
   - "frontend/test/{{ domain | replace('_', '-') }}-panel.test.ts"
+  - "frontend/src/{{ domain | replace('_', '-') }}-cards.ts"
+  - "frontend/src/cards/status-card.ts"
+  - "frontend/test/cards/status-card.test.ts"
+  - "tests/test_cards.py"
   # anchored at the root: unanchored, "AGENTS.md" would also keep tools/kit/AGENTS.md from updates
   - /tools/README.md
   - /ruff.toml
