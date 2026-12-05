@@ -1,0 +1,27 @@
+{
+  "description": "Shelves of jars: a panel, a dashboard card, grants, an action and a WebSocket command",
+  "port": "8131",
+  "answers": {
+    "domain": "pantry",
+    "name": "Pantry",
+    "github_repo": "MarZab/ha-pantry",
+    "panel": true,
+    "starter": true,
+    "features": [
+      "actions",
+      "assist",
+      "cards",
+      "database",
+      "dev",
+      "entities",
+      "grants",
+      "websocket"
+    ]
+  },
+  "remove": [
+    "tests/test_*.py",
+    "frontend/test/*.test.ts",
+    "frontend/test/cards/*.test.ts",
+    "frontend/src/cards/status-card.ts"
+  ]
+}

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Start Pantry, the example, in a dev HA (--fresh)"
+set -euo pipefail
+uv run python tools/example.py pantry up "$@"

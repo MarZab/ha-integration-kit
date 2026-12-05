@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Stop the Pantry dev HA (--clean removes it)"
+set -euo pipefail
+uv run python tools/example.py pantry down "$@"

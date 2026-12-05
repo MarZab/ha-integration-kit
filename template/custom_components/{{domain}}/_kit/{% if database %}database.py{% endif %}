@@ -122,7 +122,7 @@ class DatabaseAccess:
         """A backup holds the writes."""
         return self._held
 
-    async def run(self, func: Callable[..., Any], *args: Any) -> Any:
+    async def run[T](self, func: Callable[..., T], *args: Any) -> T:
         """`func(*args)` in the executor (a read, or work beside the database); DatabaseClosed
         once closing has started, except inside a write that was already under way."""
         writer = self._writer is not None and asyncio.current_task() is self._writer
@@ -169,7 +169,7 @@ class DatabaseAccess:
                 self._writer = None
                 self._no_write.set()
 
-    async def write(self, func: Callable[..., Any], *args: Any) -> Any:
+    async def write[T](self, func: Callable[..., T], *args: Any) -> T:
         """`func(*args)` in the executor under the write lock."""
         async with self.writing():
             return await self.run(func, *args)

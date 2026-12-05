@@ -143,6 +143,10 @@ export abstract class KitCard<C extends CardConfig = CardConfig> extends LitElem
     .content {
       padding: 16px;
     }
+    /* Under a title the header's own padding is the gap, as in Home Assistant's cards. */
+    .has-header .content {
+      padding-top: 0;
+    }
     .error {
       color: var(--error-color);
       padding: 0 16px;
@@ -196,8 +200,9 @@ export abstract class KitCard<C extends CardConfig = CardConfig> extends LitElem
 
   render() {
     if (!this.config) return nothing;
+    const header = this.header();
     return html`
-      <ha-card .header=${this.header()}>
+      <ha-card class=${header ? "has-header" : ""} .header=${header}>
         ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
         ${this.renderContent()}
       </ha-card>

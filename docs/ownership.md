@@ -4,36 +4,94 @@ title: Who owns what
 
 # Who owns what
 
-A component holds two kinds of files: the kit, which ha-integration-kit owns and updates, and
-everything else, which is the component's.
+A component holds two kinds of files. The kit's files belong to ha-integration-kit, and an
+update replaces them. Everything else is the component's.
 
-The line matters because an update replaces the kit. A fix made to a kit file in one component
-would be lost on the next update, and the other components would never get it. So kit changes
-are made once, in ha-integration-kit, and every component picks them up with
-`mise run kit:update`. A kit test catches an edited kit file before that happens.
+A fix made to a kit file in one component would be lost on the next update, and the other
+components would never get it. So kit changes are made once, in ha-integration-kit. Every
+component picks them up with `mise run kit:update`.
+
+## The kit's files
+
+Do not edit these files. A kit test fails when one changes, or when a folder named `kit` or
+`_kit` holds a file that is not the kit's.
+
+| File or folder | In a component |
+|---|---|
+| `tools/kit/` | always |
+| `custom_components/<domain>/_kit/` | always |
+| `tests/kit/` | always |
+| `.github/workflows/` | always |
+| `frontend/src/kit/` | with a panel or cards |
+| `frontend/test/kit/` | with a panel or cards |
+| `vite.config.ts` | with a panel or cards |
+| `tsconfig.json` | with a panel or cards |
+
+Add workflows of your own to `.github/workflows/`, under names the kit does not use.
+
+## Files you share with the kit
+
+These files are rendered from the kit's template, and an update merges the kit's changes into
+them. Small local additions are fine:
+
+| File | A local addition |
+|---|---|
+| `mise.toml` | a `DEV_PORT` of its own |
+| `pyproject.toml` | a requirement in the `test` group |
+
+`.gitignore` and `.gitattributes` are merged the same way.
+
+Modules from before the kit that are not typed yet can go in `pyproject.toml`'s
+`[[tool.mypy.overrides]]`, with `ignore_errors = true`. Take a module off the list once it
+passes, and keep new code out of it.
+
+## The component's files
+
+Everything else is the component's. These files are worth knowing:
+
+| File | What it holds |
+|---|---|
+| `ruff.toml` | the kit's rules, and the component's own, each with a reason |
+| `kit.toml` | the kit's [features](features.md) it uses |
+| `manifest.json`, `hacs.json` | the component's settings. An update only adds the keys a feature needs. |
+| `tools/tasks/` | the component's own tasks |
+| `.copier-answers.yml` | the kit version and the answers. Only `mise run kit:update` changes it. |
+
+## The kit's tasks
+
+The kit's tasks in a component:
 
 --8<-- "tools/docs-tasks/kit.md"
 
 <!-- agents -->
-- **The kit's files:** `tools/kit/`, `custom_components/<domain>/_kit/`, `tests/kit/`, and
-  with a frontend (a panel or cards) `frontend/src/kit/`, `frontend/test/kit/`, `vite.config.ts`
-  and `tsconfig.json`.
-  Also `.github/workflows/` (add workflows of your own next to them, under other names). Never
-  edit them here, and never add files to those folders: `tests/kit/test_kit.py` fails (their
-  hashes are in `.kit-lock.json`). A change they need goes into ha-integration-kit; then
-  `mise run kit:update`.
-- **Rendered from the kit's template and merged on update:** `mise.toml`, `pyproject.toml`,
-  `.gitignore`, `.gitattributes`. Small local additions are fine, such as a requirement in the `test` group, a
-  `DEV_PORT`, `DEV_TZ` or `PANEL_PATH` of its own, or `[[tool.mypy.overrides]]` with
-  `ignore_errors = true` for modules not typed yet (from before the kit; take a module off
-  the list once it passes, never add new code to it).
-- `ruff.toml` is the component's: it extends the kit's rules (`tools/kit/.ruff.toml`) and
-  adds its own, each with a reason.
+- The integration uses the kit's shared code, listed on the kit's pages, instead of code of its
+  own.
+- The kit's files: `tools/kit/`, `custom_components/<domain>/_kit/`, `tests/kit/` and
+  `.github/workflows/`.
+- With a frontend (a panel or cards), the kit's files also include `frontend/src/kit/`,
+  `frontend/test/kit/`, `vite.config.ts` and `tsconfig.json`.
+- `tests/kit/test_kit.py` fails when a kit file is edited in the component.
+- `tests/kit/test_kit.py` fails when a `kit` or `_kit` folder holds a file that is not the
+  kit's.
+- The kit files' hashes are in `.kit-lock.json`.
+- The component's own workflows sit next to the kit's in `.github/workflows/`, under other
+  names.
+- A change a kit file needs goes into ha-integration-kit, then `mise run kit:update`.
+- Rendered from the kit's template and merged on update: `mise.toml`, `pyproject.toml`,
+  `.gitignore`, `.gitattributes`.
+- Small local additions to those files are fine: a requirement in the `test` group, or a
+  `DEV_PORT`, `DEV_TZ` or `PANEL_PATH` of its own.
+- `[[tool.mypy.overrides]]` with `ignore_errors = true` lists modules from before the kit that
+  are not typed yet. A module comes off the list once it passes, and no new code goes in one.
+- `ruff.toml` is the component's: it extends the kit's rules (`tools/kit/.ruff.toml`) and adds
+  its own, each with a reason.
 - `kit.toml` is the component's: the kit [features](features.md) it uses.
-- **The integration's own:** everything else. That includes its code, manifest, translations,
-  `quality_scale.yaml`, `tests/*.py`, the panel's and cards' own files in `frontend/`, README, CHANGELOG,
-  `hacs.json` and the rest of `tools/`. `mise run kit:update` only adds to `manifest.json`
-  and `hacs.json` the keys a kit feature needs (dependencies, the zip release). Its tasks are files in `tools/tasks/`, shared code
-  for them in `tools/scripts/`, its dev Home Assistant settings in `tools/`.
-- `.copier-answers.yml` records the kit version and the answers. Never edit it by hand.
+- Everything else is the integration's own: its code, manifest, translations,
+  `quality_scale.yaml`, `tests/*.py`, the panel's and cards' own files in `frontend/`, README,
+  CHANGELOG, `hacs.json` and the rest of `tools/`.
+- `mise run kit:update` only adds to `manifest.json` and `hacs.json` the keys a kit feature
+  needs: the dependencies and the zip release.
+- The component's tasks are files in `tools/tasks/`; code several tasks share is a `.py` file
+  there without a shebang, and its dev Home Assistant settings are in `tools/`.
+- `.copier-answers.yml` records the kit version and the answers. It is not edited by hand.
 <!-- /agents -->

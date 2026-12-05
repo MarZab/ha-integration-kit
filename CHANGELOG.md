@@ -80,9 +80,28 @@ where the page lacks them. A panel that imported the wrappers no longer builds a
   container sharing the folder keeps its own venv.
 - The kit's release and a weekly workflow check that the theme variables and Home Assistant's
   elements still match Home Assistant's frontend source.
+- **`Table.update(conn, values, where)`** (`_kit/rows.py`) sets some columns of the rows `where`
+  matches, stored as the columns store them; it returns the number of rows changed.
+- **The dev Home Assistant's port** is a copier question (`dev_port`, with the `dev` feature):
+  `DEV_PORT` in `mise.toml` and the message after `copier copy` use it.
+- **WebSocket commands and actions are features** (`websocket`, `actions`), no longer in every
+  component: `_kit/websocket.py` and `_kit/services.py` come with them, the panel brings
+  `websocket`. An update keeps both for a component that has their files and adds them to
+  `kit.toml`.
 
 ### Fixed (review of 2026-12-05)
+- **`mise run format`** formats before it lints, so a long line the formatter can fix no longer
+  stops it.
+- **Web Awesome's utility stylesheets** (`layout.css.js`, `text.css.js`) type-check: the kit has
+  their declarations in `frontend/src/kit/webawesome-styles.d.ts`.
+- **`DatabaseAccess.run` and `write`** return the type of the function they call, so a store
+  needs no `type: ignore`.
+- **Assist tools**: `_kit/llm.py`'s example offers the tool it defines (`jars`), and imports
+  `callback`.
 
+- **Card titles**: a `KitCard` with a title (`header()`) no longer leaves a wide gap under it:
+  its `<ha-card>` gets the class `has-header`, and `.content` loses its top padding there, as
+  in Home Assistant's own cards.
 - **Backups and unloading**: an entry unloaded while a backup waits for a running write no
   longer hangs: the backup does not take the hold of a closing database, and its end releases
   exactly the databases it held, whatever their entry's state.

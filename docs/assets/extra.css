@@ -2,31 +2,16 @@
 :root {
   --md-admonition-icon--when: url('data:image/svg+xml;charset=utf-8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M11 2h2v2h5l3 3-3 3h-5v2h-2v-2H5V4h6V2m2 12h-2v8h2v-8M6 13h5v-1H6l-2 2 2 2h5v-1H6v-2z"/></svg>');
 }
-/* Plain, quiet: a thin rule on the left, a small grey heading, no icon or colours. */
-.md-typeset .admonition.when {
-  border: 0;
-  border-left: 2px solid var(--md-default-fg-color--lighter);
-  border-radius: 0;
-  box-shadow: none;
-  background: none;
-  padding: 0 0 0 1em;
-  font-size: inherit;
+/* The same box as the theme's own (the warning's), in the site's primary colour. */
+.md-typeset .admonition.when,
+.md-typeset details.when {
+  border-color: var(--md-primary-fg-color);
 }
-.md-typeset .when > .admonition-title {
-  background: none;
-  padding: 0;
-  margin: 0;
-  font-size: 0.7rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--md-default-fg-color--light);
-}
-.md-typeset .when > .admonition-title::before {
-  display: none;
-}
-.md-typeset .when p {
-  margin: 0.4em 0;
+.md-typeset .when > .admonition-title::before,
+.md-typeset .when > summary::before {
+  background-color: var(--md-primary-fg-color);
+  -webkit-mask-image: var(--md-admonition-icon--when);
+  mask-image: var(--md-admonition-icon--when);
 }
 
 /* The Git-icon "Source" dropdown right after a heading's title (assets/source.js). */
@@ -120,19 +105,51 @@
   content: "In kit.toml";
 }
 
-/* Screenshots side by side at one height (![...](a.png){ .shot style="--ratio: 1.58" } in one
-   paragraph, --ratio its width / height): each takes a share of the row as wide as it is. */
+/* Screenshots are small; a click opens the picture at full size (assets/source.js). Several in
+   one paragraph sit side by side at one height (![...](a.png){ .shot }). */
+.md-typeset p > img.kit-zoomable {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: min(100%, 22rem);
+  max-height: 14rem;
+  border-radius: 0.2rem;
+  box-shadow: var(--md-shadow-z1);
+  cursor: zoom-in;
+}
 .md-typeset p:has(> img.shot) {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.6rem;
   align-items: flex-start;
 }
-.md-typeset img.shot {
-  flex: var(--ratio, 1) 1 0;
-  min-width: 0;
-  height: auto;
-  border-radius: 0.2rem;
-  box-shadow: var(--md-shadow-z1);
+.md-typeset p > img.shot.kit-zoomable {
+  max-width: none;
+  height: 10rem;
+  max-height: none;
+}
+dialog.kit-zoom {
+  border: 0;
+  padding: 0;
+  max-width: 94vw;
+  max-height: 94vh;
+  background: none;
+  cursor: zoom-out;
+}
+dialog.kit-zoom::backdrop {
+  background: rgb(0 0 0 / 70%);
+}
+dialog.kit-zoom img {
+  display: block;
+  max-width: 94vw;
+  max-height: 88vh;
+  border-radius: 0.3rem;
+}
+dialog.kit-zoom p {
+  margin: 0.5em 0 0;
+  color: #fff;
+  font-size: 0.7rem;
+  text-align: center;
 }
 
 /* Tables use the page's full width. */
@@ -143,4 +160,43 @@
 .md-typeset__table table:not([class]) {
   display: table;
   width: 100%;
+}
+/* Rows half as tall as the theme's: the cells' padding about halved. */
+.md-typeset table:not([class]) th,
+.md-typeset table:not([class]) td {
+  padding: 0.45em 0.9em;
+}
+
+/* Source code a step smaller than the theme's (0.85em), in code blocks and in the text; code in
+   tables stays as it is, since table text is smaller already. */
+.md-typeset code,
+.md-typeset pre > code {
+  font-size: 0.78em;
+}
+.md-typeset table:not([class]) code {
+  font-size: 0.85em;
+}
+
+/* "Implementation details" (assets/source.js): a muted bar at the end of the page, closed; the
+   details below it in small text when opened. The same bar as the other boxes, in grey. */
+.md-typeset details.kit-agents {
+  border: 0;
+  box-shadow: none;
+  background-color: var(--md-default-fg-color--lightest);
+  margin: 2em 0 0;
+  font-size: 0.7rem;
+  color: var(--md-default-fg-color--light);
+}
+.md-typeset details.kit-agents > summary {
+  background: none;
+  font-weight: 600;
+  color: var(--md-default-fg-color--light);
+}
+.md-typeset details.kit-agents > summary::before {
+  background-color: var(--md-default-fg-color--light);
+  -webkit-mask-image: var(--md-admonition-icon--abstract);
+  mask-image: var(--md-admonition-icon--abstract);
+}
+.md-typeset details.kit-agents > summary::after {
+  background-color: var(--md-default-fg-color--light);
 }

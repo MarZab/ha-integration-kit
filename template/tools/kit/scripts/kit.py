@@ -97,6 +97,8 @@ def lint(args: list[str]) -> int:
 
 @task("format")
 def format_(args: list[str]) -> int:
+    # formatted first: ruff check fails on what only the formatter fixes (a long line)
+    run("uv", "run", "ruff", "format", ".", *args)
     run("uv", "run", "ruff", "check", "--fix", ".")
     run("uv", "run", "ruff", "format", ".", *args)
     return 0
@@ -427,6 +429,8 @@ def _kit_import(*modules: str) -> str:
 
 FEATURE_USES = {
     "panel": _kit_import("panel"),
+    "websocket": _kit_import("websocket"),
+    "actions": _kit_import("services"),
     "database": _kit_import("database", "sqlite", "backup"),
     "grants": _kit_import("access"),
     "assist": _kit_import("llm"),
@@ -440,6 +444,10 @@ FEATURE_USES = {
 
 # Features merged into another one: kit.toml and the answers may still name them.
 MERGED = {"renames": "entities"}
+
+# Parts every component had before they became features, by the kit file that shows it has
+# them: an update keeps them (adds them to kit.toml) instead of removing their files.
+WERE_ALWAYS_THERE = {"websocket": "websocket.py", "actions": "services.py"}
 
 
 def kit_paths(lock_text: str) -> set[str]:
@@ -487,6 +495,12 @@ def features_wanted() -> tuple[list[str], list[str]] | None:
         now.append(MERGED.get(line[2:].strip(), line[2:].strip()))
     if "\nfeatures:" not in answers:  # from before features: it had them all
         now = [f for f in FEATURE_USES if f != "panel" or "\npanel: true" in answers]
+    kit = Path("custom_components") / domain() / "_kit"
+    for feature, file in WERE_ALWAYS_THERE.items():
+        if feature == "websocket" and "panel" in {*now, *wanted}:
+            continue  # the panel brings it
+        if feature not in now and (kit / file).is_file():
+            now.append(feature)
     return sorted(wanted), sorted(now)
 
 

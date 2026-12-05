@@ -39,11 +39,77 @@ function sourceDropdowns() {
   }
 }
 
+// The Elements page: an element's name opens its code in a dialog; ×, Escape or a click beside
+// it closes it.
+document.addEventListener("click", (e) => {
+  const show = e.target.closest?.(".wa-docs-show");
+  if (show) {
+    show.parentElement.querySelector("dialog.wa-docs-dialog").showModal();
+    return;
+  }
+  const dialog = e.target.closest?.("dialog.wa-docs-dialog");
+  if (dialog && (e.target === dialog || e.target.closest(".wa-docs-close"))) dialog.close();
+});
+
 document.addEventListener("click", (e) => {
   for (const open of document.querySelectorAll("details.kit-source[open]")) {
     if (!open.contains(e.target)) open.open = false;
   }
 });
 
-if (typeof document$ !== "undefined") document$.subscribe(sourceDropdowns);
-else document.addEventListener("DOMContentLoaded", sourceDropdowns);
+// The rules between <!-- agents --> and <!-- /agents --> (the part tools/kit/AGENTS.md is
+// generated from) fold into a closed "Implementation details" bar: people read the page above.
+function agentRules() {
+  const article = document.querySelector(".md-content article");
+  if (!article) return;
+  const walker = document.createTreeWalker(article, NodeFilter.SHOW_COMMENT);
+  const starts = [];
+  while (walker.nextNode()) {
+    if (/^\s*agents\b/.test(walker.currentNode.data)) starts.push(walker.currentNode);
+  }
+  for (const start of starts) {
+    const box = document.createElement("details");
+    box.className = "note kit-agents";
+    const summary = document.createElement("summary");
+    summary.textContent = "Implementation details";
+    box.append(summary);
+    let node = start.nextSibling;
+    while (node && !(node.nodeType === Node.COMMENT_NODE && /^\s*\/agents/.test(node.data))) {
+      const next = node.nextSibling;
+      box.append(node);
+      node = next;
+    }
+    start.replaceWith(box);
+  }
+}
+
+// Screenshots: small on the page, a click opens the picture at full size over it.
+function zoomableShots() {
+  for (const img of document.querySelectorAll(".md-content article p > img")) {
+    if (img.classList.contains("kit-zoomable")) continue;
+    img.classList.add("kit-zoomable");
+    img.addEventListener("click", () => {
+      const dialog = document.createElement("dialog");
+      dialog.className = "kit-zoom";
+      const big = document.createElement("img");
+      big.src = img.src;
+      big.alt = img.alt;
+      const caption = document.createElement("p");
+      caption.textContent = img.alt;
+      dialog.append(big, caption);
+      dialog.addEventListener("click", () => dialog.close());
+      dialog.addEventListener("close", () => dialog.remove());
+      document.body.append(dialog);
+      dialog.showModal();
+    });
+  }
+}
+
+function enhance() {
+  sourceDropdowns();
+  agentRules();
+  zoomableShots();
+}
+
+if (typeof document$ !== "undefined") document$.subscribe(enhance);
+else document.addEventListener("DOMContentLoaded", enhance);

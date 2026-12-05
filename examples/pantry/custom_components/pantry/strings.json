@@ -1,0 +1,48 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "description": "Add Pantry?"
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Pantry is already added."
+    }
+  },
+  "exceptions": {
+    "not_allowed": {
+      "message": "Nobody gave you access to this."
+    },
+    "invalid_grant": {
+      "message": "Not a valid grant: {error}"
+    },
+    "frontend_missing": {
+      "message": "The panel or the cards are missing ({module}): reinstall the integration."
+    }
+  },
+  "services": {
+    "count": {
+      "name": "Count jars",
+      "description": "How many jars are on a shelf, and which are empty.",
+      "fields": {
+        "shelf": {
+          "name": "Shelf",
+          "description": "The shelf to count."
+        }
+      }
+    }
+  },
+  "system_health": {
+    "info": {
+      "version": "Version",
+      "loaded_entries": "Loaded entries"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "jars": {
+        "name": "{shelf} jars"
+      }
+    }
+  }
+}

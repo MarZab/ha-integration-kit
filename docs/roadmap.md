@@ -9,8 +9,9 @@ What the kit could do, by topic, when a component needs it.
 ## Config entries
 
 - A migration starter: `VERSION` 2 and a test that opens the old format.
-- Reconfigure and reauth flows, subentries included.
-- Repair issues with fix flows; a schema upgrade reported as one.
+- Reconfigure and reauth flows, for subentries too.
+- Repair issues with fix flows.
+- A schema upgrade reported as a repair issue.
 - Removing a device from the UI.
 
 ## Automations and Assist
@@ -23,10 +24,13 @@ What the kit could do, by topic, when a component needs it.
 
 ## WebSocket and panel
 
-- Subscriptions that push the data, skip unchanged pushes, grouped by query.
+- Subscriptions that push the data.
+- No push when the data has not changed.
+- Subscriptions grouped by query.
 - Long jobs that survive a dropped connection.
 - TypeScript types from the WebSocket schemas.
-- Dashboard strategies, and cards on a Cast receiver (`add_extra_js_url` does not reach it).
+- Dashboard strategies.
+- Cards on a Cast receiver, which `add_extra_js_url` does not reach.
 - Pre-compressed panel bundles.
 
 ## Tests and releases

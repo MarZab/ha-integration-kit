@@ -4,45 +4,55 @@ title: Features
 
 # Features
 
-Not every integration needs a database or per-user access, and code you do not use is code you
-still have to read. So the kit comes in parts. Each component lists the parts it uses in
-`kit.toml` at its root:
+Not every integration needs a database, and code you do not use is code you still have to read.
+So the kit comes in parts, called features. Each component lists the ones it uses in `kit.toml`
+at its root:
 
 ```toml
 features = ["database", "dev", "panel"]
 ```
 
+copier asks about the panel on its own, and `kit.toml` lists it with the others.
+
 | Feature | What it gives you | Take it when |
 |---|---|---|
-| `panel` | A sidebar panel in Lit + TypeScript, with Home Assistant's controls ([the panel](frontend/panel.md)) | the integration has a page of its own |
-| `cards` | Dashboard cards in Lit + TypeScript, loaded on every page, with Home Assistant's card editor ([cards](frontend/cards.md)) | people want its data on their dashboards |
-| `database` | An SQLite file with schema upgrades and safe backups ([database](backend/database.md)) | it keeps data of its own that grows |
-| `entities` | Entities refreshed from that database, and following entity renames ([entities](backend/utilities.md#entities)) | an entity's state needs a query, or it stores entity ids |
-| `assist` | Tools for conversation agents ([Assist](backend/assist.md)) | people will ask about its data in words |
-| `http` | HTTP views: files, pictures for `<img>`, uploads, devices with a token ([HTTP views](backend/http.md)) | something WebSocket cannot carry |
-| `grants` | Who may do what with each of its things; the integration draws its own editor with `<domain>/access/grants` and `<domain>/access/set` ([grants](backend/grants.md)) | its things belong to different people |
-| `dev` | A Home Assistant in Docker to try it in ([the dev Home Assistant](dev.md)) | almost always |
+| `panel` | [A sidebar panel](frontend/panel.md) in Lit + TypeScript, with Home Assistant's controls | the integration has a page of its own |
+| `websocket` | [WebSocket commands](backend/websocket.md) and subscriptions, typed, with grants | a panel or card asks the integration for something; the panel brings it |
+| `actions` | [Actions](backend/actions.md) with fields and responses, typed, with grants | automations should be able to call the integration |
+| `cards` | [Dashboard cards](frontend/cards.md) in Lit + TypeScript, with Home Assistant's card editor | people want its data on their dashboards |
+| `database` | [An SQLite file](backend/database.md) with schema upgrades and safe backups | it keeps data of its own that grows |
+| `entities` | [Entities](backend/utilities.md#entities) that refresh when the integration's data changes, and following entity renames | an entity's state needs a query, or it stores entity ids |
+| `assist` | [Tools for conversation agents](backend/assist.md) | people will ask about its data in words |
+| `http` | [HTTP views](backend/http.md), such as pictures for `<img>` | something WebSocket cannot carry |
+| `grants` | [Who may do what](backend/grants.md) with each of its things | its things belong to different people |
+| `dev` | [A Home Assistant in Docker](dev.md) to try it in | almost always |
 | `next_ha` | A weekly CI run on the next Home Assistant, stable and beta | it is released to others |
-
-Always there, whatever the list says: the tasks, CI, [WebSocket commands](backend/websocket.md),
-[actions](backend/actions.md), and the kit tests every component runs.
 
 ## Adding one later
 
-Add it to the list, then `mise run kit:update`: the update writes the feature's files. `panel`
-and `cards` share the frontend build (`frontend/`, `package.json`, `vite.config.ts`, the
-`frontend:*` tasks): the first of them brings it. It also adds what the feature needs to the
-component's `manifest.json` (`http`, `frontend`, `panel_custom` in its dependencies) and
-`hacs.json` (with a frontend, `zip_release` and `filename`: the built files are not in git, so
-HACS installs the release zip); a kit test fails while one is missing.
+1. Add the feature to the list in `kit.toml`.
+2. Run `mise run kit:update`. It writes the feature's files.
 
-Features are never taken away by an update: it keeps what is listed, and warns about kit files
-none of the component's code imports (delete those by hand if it never will). A kit test fails
-when `kit.toml` and the kit's files disagree.
-
-What the kit could do later is in the [roadmap](roadmap.md).
+An update never takes a feature away. It warns about kit files that none of the component's code
+imports. A feature's files stay while `kit.toml` lists it. A kit test fails when one of them is
+missing or edited.
 
 <!-- agents -->
-- The kit's features are listed in `kit.toml`; to use one the component does not have (for
-  example `_kit/access.py` without `grants`), add it there and run `mise run kit:update`.
+- `kit.toml` lists the kit's features the component has.
+- A kit file of a feature the component does not have, such as `_kit/access.py` without
+  `grants`, comes by adding the feature to `kit.toml` and running `mise run kit:update`.
+- `mise run kit:update` writes the files of the features `kit.toml` lists.
+- `panel` and `cards` share the frontend build: `frontend/`, `package.json`, `vite.config.ts` and
+  the `frontend:*` tasks. The first of them brings it.
+- The update adds what a feature needs to the component's `manifest.json` dependencies:
+  `frontend` and `http` for a panel or cards, also `panel_custom` and `websocket_api` for a
+  panel, `http` for the http feature (`DEPENDENCIES` in `tools/kit/scripts/kitlock.py`).
+- With a frontend, the update adds `zip_release` and `filename` to `hacs.json`: the built files
+  are not in git, so HACS installs the release zip.
+- A kit test fails while one of those keys is missing.
+- With `grants`, the integration draws its own editor with `<domain>/access/grants` and
+  `<domain>/access/set`.
+- An update keeps the features `kit.toml` lists and never takes one away.
+- An update warns about kit files that none of the component's code imports.
+- A kit test fails when `kit.toml` and the kit's files disagree.
 <!-- /agents -->

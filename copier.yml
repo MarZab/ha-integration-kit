@@ -116,17 +116,22 @@ features:
   type: str
   multiselect: true
   help: >-
-    The kit's parts this component uses (more later: kit.toml, then mise run kit:update). database: SQLite store, schema upgrades, backup hold;
+    The kit's parts this component uses (more later: kit.toml, then mise run kit:update).
+    websocket: typed WebSocket commands and subscriptions (the panel brings it); actions: typed
+    actions with responses; database: SQLite store, schema upgrades, backup hold;
     grants: who may do what with its things (the integration draws its own editor with
     <domain>/access/grants and /access/set); assist: Assist tools; entities:
     entities refreshed from its database, following entity renames; http: HTTP views for files,
     pictures and devices; cards: dashboard cards in Lit + TypeScript (the frontend build, as the
     panel's); dev: the Docker dev Home Assistant (install, dev:*, devha); next_ha: the weekly tests
     on the next Home Assistant.
-  choices: [database, grants, assist, entities, http, cards, dev, next_ha]
-  default: [database, grants, assist, entities, dev, next_ha]
+  choices: [websocket, actions, database, grants, assist, entities, http, cards, dev, next_ha]
+  default: [websocket, actions, database, grants, assist, entities, dev, next_ha]
 
 # One switch per feature for the file names ({% if database %}...): computed, not asked or saved.
+# The panel's starter command is a WebSocket command: the panel brings websocket.
+websocket: {type: bool, default: "{{ panel or 'websocket' in features }}", when: false}
+actions: {type: bool, default: "{{ 'actions' in features }}", when: false}
 database: {type: bool, default: "{{ 'database' in features }}", when: false}
 grants: {type: bool, default: "{{ 'grants' in features }}", when: false}
 assist: {type: bool, default: "{{ 'assist' in features }}", when: false}
@@ -138,6 +143,14 @@ cards: {type: bool, default: "{{ 'cards' in features }}", when: false}
 # The frontend build (frontend/, package.json, vite.config.ts, the frontend:* tasks): for the panel
 # and for cards.
 frontend: {type: bool, default: "{{ panel or 'cards' in features }}", when: false}
+
+dev_port:
+  type: int
+  when: "{{ 'dev' in features }}"
+  help: >-
+    Port of the dev Home Assistant (mise run dev:up): another one than 8123 when another component's
+    or your own Home Assistant uses it (DEV_PORT in mise.toml)
+  default: 8123
 
 frontend_version:
   type: str
@@ -190,8 +203,10 @@ _message_after_copy: |
     mise run setup        # dependencies, writes uv.lock
     mise run check        # lint, types, tests
     git add -A && git commit -m "From ha-integration-kit"
-    mise run dev:up       # Home Assistant on http://localhost:8123
+  {%- if dev %}
+    mise run dev:up       # Home Assistant on http://localhost:{{ dev_port }}
     mise run dev:install  # load the integration there and add it
+  {%- endif %}
 
 _message_after_update: |
   Template updated. Review the diff (and any conflict markers), then:

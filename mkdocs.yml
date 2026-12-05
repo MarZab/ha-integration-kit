@@ -28,7 +28,7 @@ markdown_extensions:
   - tables
   - toc: {permalink: true}
   - pymdownx.superfences
-  - pymdownx.snippets: {base_path: ["."], check_paths: true, auto_append: [tools/docs-links.md]}
+  - pymdownx.snippets: {base_path: ["."], check_paths: true, auto_append: [tools/docs-links.md], dedent_subsections: true}
 nav:
   - Home: index.md
   - Get started:
@@ -54,7 +54,6 @@ nav:
   - Development:
       - tasks.md
       - dev.md
-      - python.md
       - testing.md
       - release.md
   - Roadmap: roadmap.md

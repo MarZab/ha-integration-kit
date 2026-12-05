@@ -13,7 +13,7 @@ class TestCard extends KitCard {
     if (config.n === undefined) throw new Error("n is missing");
   }
   loaded = "";
-  protected header() {
+  protected header(): string | undefined {
     return "Test";
   }
   protected async firstHass() {
@@ -59,6 +59,29 @@ it("renders in ha-card after its first data, and shows errors", async () => {
   card.showError({ code: "x", message: "It failed" });
   await card.updateComplete;
   expect(card.shadowRoot!.querySelector(".error")!.textContent).toBe("It failed");
+});
+
+it("drops the content's top padding under a title, as Home Assistant's cards do", async () => {
+  class Untitled extends TestCard {
+    protected header() {
+      return undefined;
+    }
+  }
+  registerCard({ type: "kit-untitled-card", element: Untitled, name: "Untitled" });
+  const hass = fakeHass({ "kit_test/get": () => ({ v: "" }) });
+  const [titled, untitled] = ["kit-test-card", "kit-untitled-card"].map((tag) => {
+    const card = document.createElement(tag) as TestCard;
+    card.setConfig({ type: `custom:${tag}`, n: 1 });
+    card.hass = hass;
+    document.body.append(card);
+    return card;
+  });
+  await settle(titled);
+  await settle(untitled);
+  expect(titled.shadowRoot!.querySelector("ha-card")!.classList.contains("has-header")).toBe(true);
+  expect(untitled.shadowRoot!.querySelector("ha-card")!.classList.contains("has-header")).toBe(false);
+  const styles = String((KitCard.styles as { cssText: string }).cssText);
+  expect(styles).toMatch(/\.has-header \.content\s*\{\s*padding-top: 0;/);
 });
 
 it("labels the editor's fields from its texts, else Home Assistant's", () => {

@@ -40,7 +40,9 @@ import zipfile
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-CACHE = ROOT / ".cache" / "webawesome-docs"
+# KIT_DOCS_CACHE: another folder for the downloads and the npm build, e.g. in a sandbox that shares
+# the repository with a machine of another platform (its node_modules would not run here).
+CACHE = Path(os.environ.get("KIT_DOCS_CACHE") or ROOT / ".cache" / "webawesome-docs")
 OUT = ROOT / "docs" / "assets" / "wa"
 PAGES = ROOT / "docs" / "frontend"
 GENERATED_PAGES = ("elements.md", "layout.md", "text.md", "icons.md")
@@ -536,10 +538,12 @@ class Example:
         out += ["", "// in the panel element", "render() {", "  return html`"]
         out += [f"    {line}" for line in self.markup.splitlines()]
         out += ["  `;", "}"]
+        # the panel's own styles first: KitPanel.styles sets the page up
         sheet = [self.stylesheet] if self.stylesheet else []
         if self.styles:
             sheet.append("css`\n" + textwrap.indent(self.styles, "    ") + "\n  `")
         if sheet:
+            sheet.insert(0, "KitPanel.styles")
             out += ["", f"static styles = [{', '.join(sheet)}];"]
         if self.script:
             out += ["", "firstUpdated() {", textwrap.indent(self.script.strip(), "  "), "}"]
@@ -566,18 +570,25 @@ class Example:
         return "\n".join(line for line in lines if line)
 
 
-def row(title: str, anchor: str, ex: Example, note: str = "", kind: str = "") -> str:
-    """An example and its code, under a heading of its own, or (without a title) under the one
-    before it with an anchor of its own. Its element is docs-example-<anchor>."""
+def tile(
+    title: str, anchor: str, ex: Example, names: str = "Code", mark: str = "", kind: str = ""
+) -> str:
+    """An example in a page's grid: its title, preview and names; its code opens in a dialog
+    (assets/source.js). Its element is docs-example-<anchor>."""
     tag = f"docs-example-{anchor}"
-    top = f"### {title} {{#{anchor}}}\n\n" if title else f'<a id="{anchor}"></a>\n\n'
+    code = html.escape(ex.panel())
     return (
-        top
-        + (f"{note}\n\n" if note else "")
-        + '<div class="wa-docs-row">\n'
-        + f'<div class="ha-preview{kind}"><{tag}></{tag}></div>\n'
-        + f'<pre class="wa-docs-code"><code>{html.escape(ex.panel())}</code></pre>\n'
-        + "</div>\n"
+        f'<div class="wa-docs-tile" id="{anchor}">\n'
+        '<div class="wa-docs-tile-head">'
+        f'<span class="wa-docs-tile-title">{title}</span>{mark}</div>\n'
+        f'<div class="ha-preview wa-docs-tile-preview{kind}"><{tag}></{tag}></div>\n'
+        f'<button type="button" class="wa-docs-show">{names}</button>\n'
+        f'<dialog class="wa-docs-dialog" aria-label="{title}: the code">\n'
+        f'<div class="wa-docs-dialog-head"><span>{title} {names}</span>'
+        '<button type="button" class="wa-docs-close" aria-label="Close">&times;</button></div>\n'
+        f'<pre class="wa-docs-code"><code>{code}</code></pre>\n'
+        "</dialog>\n"
+        "</div>\n"
     )
 
 
@@ -631,10 +642,6 @@ def pages(
     missing: list[str] = []
     found_examples: list[Example] = []
     tags: list[str] = []
-    version = (
-        f"<small>`@home-assistant/webawesome` {wa_version}, the version Home Assistant "
-        f"frontend {tag} uses.</small>"
-    )
 
     def add(ex: Example, anchor: str) -> Example:
         found_examples.append(ex)
@@ -644,15 +651,14 @@ def pages(
     elements = head(
         "Elements",
         [
-            "The building blocks for a panel, as they look in Home Assistant, each with the code "
-            "for your panel. How names and imports work: "
+            "The building blocks for a panel, as they look in Home Assistant. Select an "
+            "element's name for the code for your panel. How names and imports work: "
             "[the panel](panel.md#web-awesome-elements).",
-            "",
-            version,
             "",
         ],
     )
     children_of = {c: p for c, p in CHILDREN.items() if c in ha and p in ha}
+    elements.append('<div class="wa-docs-grid">')
     for path in sorted((refs / "components").glob("*.md")):
         md = path.read_text()
         name = path.stem
@@ -681,19 +687,20 @@ def pages(
                 example, miss = with_mdi(example)
                 missing += miss
                 own.append((ha_tag, kids, example))
-        if own:
-            elements.append(f"### {heading} {{#{name}}}\n")
-            for ha_tag, kids, example in own:
-                names = f"`<{ha_tag}>`" + "".join(f", `<{k}>`" for k in kids)
-                ex = add(Example(example, modules), ha_tag)
-                elements.append(row("", ha_tag, ex, f"{names} {own_icon(ha_tag)}"))
-            heading, anchor = "", f"wa-{name}"
-        else:
-            anchor = name
-        names = f"`<wa-{name}>`" + "".join(f", `<wa-{c}>`" for c in children)
+        for ha_tag, kids, example in own:
+            names = f"<code>&lt;{ha_tag}&gt;</code>" + "".join(
+                f" <code>&lt;{k}&gt;</code>" for k in kids
+            )
+            ex = add(Example(example, modules), ha_tag)
+            elements.append(tile(heading, ha_tag, ex, names, own_icon(ha_tag)))
+        anchor = f"wa-{name}" if own else name
+        names = f"<code>&lt;wa-{name}&gt;</code>" + "".join(
+            f" <code>&lt;wa-{c}&gt;</code>" for c in children
+        )
         ex = add(Example(pick, modules), anchor)
-        elements.append(row(heading, anchor, ex, f"{names} {docs}"))
+        elements.append(tile(heading, anchor, ex, names, docs))
 
+    elements.append("</div>")
     out = {"elements": "\n".join(elements)}
     for file, names, intro in (
         (
@@ -701,17 +708,19 @@ def pages(
             LAYOUT,
             "Classes that arrange things in rows, columns and grids with Home Assistant's "
             "spacing. Home Assistant's own screens don't use them; your panel can, by adding "
-            "the stylesheet to its styles.",
+            "the stylesheet to its styles. Select Code for an example's code.",
         ),
         (
             "text",
             TEXT,
             "Classes for text sizes, weights and colours on Home Assistant's type scale. Like "
-            "the layout classes, a panel adds the stylesheet to its styles to use them.",
+            "the layout classes, a panel adds the stylesheet to its styles to use them. Select "
+            "Code for an example's code.",
         ),
     ):
         title = file.capitalize()
-        lines = head(title, [intro, "", version, ""])
+        lines = head(title, [intro, ""])
+        lines.append('<div class="wa-docs-grid">')
         md = (refs / "utilities" / f"{file}.md").read_text()
         for name in names:
             example = section(md, name)
@@ -721,7 +730,8 @@ def pages(
                 anchor = f"{file}-{name.lower().replace(' ', '-')}"
                 ex = add(Example(example, modules, stylesheet=file), anchor)
                 kind = " wa-docs-layout" if file == "layout" else ""
-                lines.append(row(name, anchor, ex, kind=kind))
+                lines.append(tile(name, anchor, ex, kind=kind))
+        lines.append("</div>")
         out[file] = "\n".join(lines)
 
     out["icons"] = "\n".join(
@@ -991,10 +1001,6 @@ def build_docs_js(source: str, wa_version: str, mdi_version: str) -> None:
 
 ELEMENTS_CSS = """\
 /* Generated by tools/webawesome_docs.py: the Elements pages' layout. */
-.wa-docs-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem;
-  align-items: start; margin: 0.5rem 0 2rem; }
-@media (max-width: 900px) { .wa-docs-row { grid-template-columns: minmax(0, 1fr); } }
-.wa-docs-row .ha-preview { min-height: 3rem; overflow: auto; }
 .wa-docs-code { margin: 0; max-height: 24rem; overflow: auto; font-size: 0.7rem; }
 .wa-docs-code code { white-space: pre; }
 .wa-docs-meta { display: inline-flex; vertical-align: middle; margin-left: 0.4rem;
@@ -1024,6 +1030,34 @@ ELEMENTS_CSS = """\
 .wa-docs-icon docs-wa-icon { font-size: 1.5rem; }
 .wa-docs-icon-pages { display: flex; align-items: center; justify-content: center; gap: 1rem;
   margin-top: 0.5rem; }
+/* the Elements page: a grid of tiles, the code in a dialog */
+.wa-docs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  gap: 0.75rem; margin: 1rem 0; }
+.wa-docs-tile { display: flex; flex-direction: column; min-width: 0;
+  border: 1px solid var(--md-default-fg-color--lightest); border-radius: 0.4rem;
+  overflow: hidden; scroll-margin-top: 4rem; }
+.wa-docs-tile:target { outline: 2px solid var(--md-accent-fg-color); }
+.wa-docs-tile-head { display: flex; align-items: center; justify-content: space-between;
+  padding: 0.4rem 0.6rem; font-size: 0.7rem; font-weight: 600; }
+.wa-docs-tile-head .wa-docs-meta { font-size: 0.9rem; }
+.wa-docs-tile-preview { flex: 1; min-height: 5rem; max-height: 10rem; overflow: auto;
+  padding: 0.75rem; display: flex; flex-direction: column; justify-content: center; }
+.wa-docs-show { padding: 0.35rem 0.6rem; font: inherit; font-size: 0.6rem; text-align: left;
+  color: var(--md-default-fg-color--light); background: var(--md-code-bg-color); border: 0;
+  border-top: 1px solid var(--md-default-fg-color--lightest); cursor: pointer; }
+.wa-docs-show:hover { color: var(--md-accent-fg-color); }
+.wa-docs-show code { background: none; padding: 0; }
+.wa-docs-dialog { width: min(48rem, 92vw); max-height: 86vh; padding: 0; border: 0;
+  border-radius: 0.4rem; background: var(--md-default-bg-color); color: var(--md-default-fg-color);
+  box-shadow: var(--md-shadow-z3); }
+.wa-docs-dialog::backdrop { background: rgb(0 0 0 / 55%); }
+.wa-docs-dialog-head { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.75rem;
+  font-size: 0.7rem; font-weight: 600; }
+.wa-docs-dialog-head span { flex: 1; }
+.wa-docs-dialog-head button { font: inherit; font-size: 0.65rem; color: inherit; cursor: pointer;
+  background: none; border: 1px solid var(--md-default-fg-color--lightest); border-radius: 0.2rem;
+  padding: 0.15rem 0.5rem; }
+.wa-docs-dialog .wa-docs-code { max-height: 70vh; border-radius: 0; }
 /* layout examples use empty boxes: make them visible */
 .wa-docs-layout :is(div, span):empty { min-height: 2.5rem; min-width: 2.5rem;
   background: var(--ha-color-fill-primary-normal-resting);

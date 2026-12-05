@@ -278,6 +278,8 @@ def test_features_choose_the_kit_files_and_update_switches_them(
     out = generate(template, tmp_path / "ha-demo-thing", panel=True, features=["database"])
     kit = out / "custom_components" / "demo_thing" / "_kit"
     assert (kit / "database.py").is_file()
+    assert (kit / "websocket.py").is_file()  # the panel brings it
+    assert not (kit / "services.py").exists()
     assert not (kit / "access.py").exists()
     assert not (out / "tools" / "kit" / "scripts" / "devha.py").exists()
     assert not (out / "tools" / "kit" / "dev").exists()
@@ -323,6 +325,36 @@ def test_features_choose_the_kit_files_and_update_switches_them(
     result = update()
     assert result.returncode == 0, result.stdout + result.stderr
     assert "grants feature" not in result.stderr
+
+
+def test_update_keeps_websocket_and_actions_of_a_component_from_before_they_were_features(
+    template: Path, tmp_path: Path
+) -> None:
+    out = generate(template, tmp_path / "ha-demo-thing", features=["database"])
+    kit = out / "custom_components" / "demo_thing" / "_kit"
+    assert not (kit / "websocket.py").exists()
+    assert not (kit / "services.py").exists()
+    # an older kit wrote both into every component
+    source = template / "template" / "custom_components" / "{{domain}}" / "_kit"
+    for name, feature in (("websocket.py", "websocket"), ("services.py", "actions")):
+        shutil.copy(source / f"{{% if {feature} %}}{name}{{% endif %}}", kit / name)
+    git(out, "add", "-A")
+    git(out, "commit", "-qm", "from an older kit")
+    git(template, "commit", "-q", "--allow-empty", "-m", "next")
+    git(template, "tag", "v0.2.0")
+
+    env = {**os.environ, "DOMAIN": "demo_thing"}
+    command = [sys.executable, "tools/kit/scripts/kit.py", "kit:update", "--defaults"]
+    result = subprocess.run(command, cwd=out, env=env, capture_output=True, text=True)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (kit / "websocket.py").is_file()
+    assert (kit / "services.py").is_file()
+    answers = (out / ".copier-answers.yml").read_text()
+    assert "- websocket" in answers
+    assert "- actions" in answers
+    kit_toml = (out / "kit.toml").read_text()
+    assert 'features = ["actions", "database", "websocket"]' in kit_toml
 
 
 @pytest.mark.full

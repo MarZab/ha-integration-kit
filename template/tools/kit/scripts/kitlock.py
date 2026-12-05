@@ -59,11 +59,14 @@ def answers(root: Path) -> dict[str, str]:
 
 
 def features(root: Path) -> set[str]:
-    """The features the component's kit was written for (the panel answer is one of them), and
-    `frontend` (the frontend build) with the panel or cards."""
+    """The features the component's kit was written for (the panel answer is one of them),
+    `frontend` (the frontend build) with the panel or cards, and `websocket` with the panel (its
+    starter command is one)."""
     have = {name for name, value in answers(root).items() if value.lower() == "true"}
     if have & {"panel", "cards"}:
         have.add("frontend")
+    if "panel" in have:
+        have.add("websocket")
     return have
 
 

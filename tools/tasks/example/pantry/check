@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Generate Pantry and run its mise run check"
+set -euo pipefail
+uv run python tools/example.py pantry check "$@"
