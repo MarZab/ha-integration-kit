@@ -10,6 +10,7 @@ on:
       - "mkdocs.yml"
       - "CHANGELOG.md"
       - "tools/docs.py"
+      - "tools/webawesome_docs.py"
       - "tools/tasks/docs/**"
       - "template/**"
   workflow_dispatch:

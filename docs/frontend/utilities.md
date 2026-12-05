@@ -8,47 +8,9 @@ feature: panel
 The smaller parts of the panel kit, all in `frontend/src/kit/` and exported from its
 `index.ts`.
 
-## Home Assistant's elements
-
-Source: [frontend/src/kit/ui.ts][], [frontend/src/kit/elements.ts][], [frontend/src/kit/controls.ts][] ·
-tests: [frontend/test/kit/ui.test.ts][]
-
-Home Assistant's buttons, fields and dialogs are web components, and in an html`` template
-nothing checks their properties: a misspelt `.lable` or a number for `.value` fails silently in
-the browser. The kit puts each behind a typed function, called like a React component:
-
-```ts
-import { Button, Input, Select, Switch } from "./kit/index.js";
-
-html`${Select({ label: "Shelf", value: this.shelf, options, onChange: (v) => (this.shelf = v) })}
-     ${Input({ label: "Name", value: this.name, onInput: (v) => (this.name = v) })}
-     ${Switch({ checked: this.shown, onChange: (on) => (this.shown = on) }, "Shown")}
-     ${Button({ variant: "primary", disabled: !this.dirty, onClick: () => this.save() }, "Save")}`;
-```
-
-![Select and Button in a panel: Home Assistant's own select and buttons](../assets/controls.png)
-
-| Function | Home Assistant's element |
-|---|---|
-| `Button`, `IconButton` | `ha-button`, `ha-icon-button` |
-| `Select` | `ha-select` |
-| `Input`, `Textarea` | `ha-input`, `ha-textarea` |
-| `Switch`, `Checkbox` | `ha-switch`, `ha-checkbox` |
-| `Dialog`, `Alert` | `ha-dialog`, `ha-alert` |
-| `Icon` | `ha-svg-icon`, `ha-icon` |
-
-Underneath is a small element that draws Home Assistant's element once the page has it, and a
-native one in Vitest, so the same panel code is tested without Home Assistant. Events arrive as
-plain values (`onChange(value)`), not events to dig in. The elements are registered under the
-integration's own names (`pantry-kit-button`, so two integrations' kits never clash): use the
-functions, never the tag names. Each element has the class `kit-<name>` (`kit-input`,
-`kit-button`) besides the `class` you give, so CSS and `querySelector` use `.kit-input.tag`.
-
-!!! when "When to use it"
-    **Use it** for every button, field, choice and dialog in a panel.
-
-    **Not for** the panel's own structure (calendar days, list rows, tabs): plain elements
-    with the panel's CSS.
+Buttons, fields, menus and dialogs are Web Awesome elements and Home Assistant's own
+`ha-*` versions of them: [the panel](panel.md#web-awesome-elements), with every element on
+[Elements](elements.md).
 
 ## Dates and times
 
@@ -93,12 +55,6 @@ Source: [frontend/test/kit/fake-hass.ts][]
 `settle()` waits until it has rendered (Vitest in happy-dom, `frontend/test/`).
 
 <!-- agents -->
-- Buttons, fields, choices, dialogs and alerts are the typed functions in `ui.ts` (`Button`,
-  `IconButton`, `Select`, `Input`, `Textarea`, `Switch`, `Checkbox`, `Dialog`, `Alert`, `Icon`):
-  Home Assistant's own elements in a panel, native in tests. Not native `<button>`/`<input>`,
-  and never a kit element by tag name: each kit element has its function (`GrantEditor` too),
-  and the tags carry the integration's domain (`<domain>-kit-button`): select them by class
-  (`.kit-input.tag`, each has `kit-<name>` besides the `class` given).
 - Dates go through `dates.ts` (`loc(hass)` follows the user's profile: time zone, 12/24 hours,
   `firstDay` for `weekStart`, `formatDateNumeric`), texts through `translator()` from
   `i18n.ts`, shared looks

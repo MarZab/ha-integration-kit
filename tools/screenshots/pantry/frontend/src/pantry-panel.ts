@@ -1,10 +1,15 @@
 // The Pantry panel, for the documentation's screenshots (tools/screenshots.py): the shelves the
 // user may read, chosen with Select, and the chosen shelf's jars and grants.
 
+import "@home-assistant/webawesome/dist/components/input/input.js";
+import "@home-assistant/webawesome/dist/components/option/option.js";
+import "@home-assistant/webawesome/dist/components/select/select.js";
 import { css, html, nothing } from "lit";
 
 import { GrantEditor } from "./kit/grant-editor.js";
-import { Button, cardStyles, Input, KitPanel, Select, Switch } from "./kit/index.js";
+import "./kit/ha/button.js";
+import "./kit/ha/switch.js";
+import { cardStyles, KitPanel } from "./kit/index.js";
 
 interface Shelf {
   id: string;
@@ -73,17 +78,26 @@ export class PantryPanel extends KitPanel {
     const shelf = this.shelves.find((s) => s.id === this.shelf) ?? this.shelves[0];
     return html`<div class="content">
       <div class="card row">
-        ${Select({
-          label: "Shelf",
-          value: shelf.id,
-          options: this.shelves.map((s) => ({ value: s.id, label: s.name })),
-          onChange: (id) => (this.shelf = id),
-        })}
-        ${Input({ label: "New jar", value: this.jar, onInput: (v) => (this.jar = v) })}
-        ${Button({ variant: "primary", disabled: !this.jar }, "Add a jar")}
-        ${Switch({ checked: this.labels, onChange: (on) => (this.labels = on) }, "Labels")}
-        ${Button({ variant: "plain" }, "Print labels")}
-        ${Button({ variant: "danger" }, "Clear the shelf")}
+        <wa-select
+          label="Shelf"
+          .value=${shelf.id}
+          @change=${(e: Event) => (this.shelf = (e.target as HTMLSelectElement).value)}
+        >
+          ${this.shelves.map((s) => html`<wa-option value=${s.id}>${s.name}</wa-option>`)}
+        </wa-select>
+        <wa-input
+          label="New jar"
+          .value=${this.jar}
+          @input=${(e: Event) => (this.jar = (e.target as HTMLInputElement).value)}
+        ></wa-input>
+        <ha-button ?disabled=${!this.jar}>Add a jar</ha-button>
+        <ha-switch
+          ?checked=${this.labels}
+          @change=${(e: Event) => (this.labels = (e.target as HTMLInputElement).checked)}
+          >Labels</ha-switch
+        >
+        <ha-button appearance="plain">Print labels</ha-button>
+        <ha-button variant="danger" appearance="plain">Clear the shelf</ha-button>
       </div>
       <div class="card">
         <h2>${shelf.name}</h2>

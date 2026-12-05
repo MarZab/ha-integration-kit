@@ -3,4 +3,5 @@
 set -euo pipefail
 ZENSICAL_VERSION=0.1.5
 uv run python tools/docs.py generate
+uv run python tools/webawesome_docs.py generate
 uvx "zensical==$ZENSICAL_VERSION" serve "$@"

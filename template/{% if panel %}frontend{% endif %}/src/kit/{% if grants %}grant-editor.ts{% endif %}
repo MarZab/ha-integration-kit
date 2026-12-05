@@ -9,16 +9,23 @@
 // Only admins and whoever has edit on the thing get its grants (others see Home Assistant's
 // refusal). People are person entities, voice satellites assist_satellite entities' devices.
 
+import "@home-assistant/webawesome/dist/components/option/option.js";
+import "@home-assistant/webawesome/dist/components/select/select.js";
 import { css, html, LitElement, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { html as tagged, unsafeStatic } from "lit/static-html.js";
 
-import type { SelectOption } from "./controls.js";
 import { language } from "./dates.js";
+import "./ha/button.js";
 import { translator } from "./i18n.js";
 import { errorText } from "./kit-panel.js";
-import { defineKit } from "./tags.js";
 import type { HomeAssistant } from "./types.js";
-import { Button, Select } from "./ui.js";
+
+declare const __KIT_WA_PREFIX__: string;
+
+interface Option {
+  value: string;
+  label: string;
+}
 
 export interface GrantRow {
   who: string;
@@ -117,6 +124,15 @@ export class KitGrantEditor extends LitElement {
         flex: 3 1 14em;
         min-width: 0;
       }
+      /* the header row names the columns; each select keeps its label for screen readers */
+      wa-select::part(form-control-label) {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
       .muted {
         color: var(--secondary-text-color);
       }
@@ -212,7 +228,7 @@ export class KitGrantEditor extends LitElement {
     who: string,
     subjects: [string, string][],
     taken: Set<string>,
-  ): SelectOption[] {
+  ): Option[] {
     const own = subjects.some(([id]) => id === who)
       ? []
       : [{ value: who, label: this.label(who, subjects) }];
@@ -269,40 +285,49 @@ export class KitGrantEditor extends LitElement {
     if (this.grants === undefined) {
       return this.error
         ? html`<p class="error" role="alert">${this.error}</p>
-            ${Button({ onClick: () => void this.load() }, t("retry"))}`
+            <ha-button class="retry" appearance="plain" @click=${() => void this.load()}>
+              ${t("retry")}
+            </ha-button>`
         : nothing;
     }
     const subjects = this.subjects();
     const taken = new Set(this.grants.map((row) => row.who));
+    const choose = (label: string, cls: string, value: string, options: Option[],
+      onChange: (value: string) => void) => html`<wa-select
+        class=${cls}
+        label=${label}
+        size="small"
+        .value=${value}
+        @change=${(e: Event) => onChange((e.target as HTMLElement & { value: string }).value)}
+      >
+        ${options.map((o) => html`<wa-option value=${o.value}>${o.label}</wa-option>`)}
+      </wa-select>`;
     return html`
-      ${customElements.get("ha-select")
-        ? nothing
-        : html`<div class="row muted">
-            <span class="who">${t("who")}</span><span class="level">${t("level")}</span>
-          </div>`}
+      <div class="row muted">
+        <span class="who">${t("who")}</span><span class="level">${t("level")}</span>
+      </div>
       ${this.grants.length ? nothing : html`<p class="muted">${t("none")}</p>`}
       ${this.grants.map(
         (row, index) => html`
           <div class="row grant">
-            ${Select({
-              class: "who",
-              label: t("who"),
-              value: row.who,
-              options: this.whoOptions(row.who, subjects, taken),
-              onChange: (who) => this.changeRow(index, { who }),
-            })}
-            ${Select({
-              class: "level",
-              label: t("level"),
-              value: row.level,
-              options: LEVELS.map((level) => ({ value: level, label: this.levelName(level) })),
-              onChange: (level) => this.changeRow(index, { level }),
-            })}
-            ${Button(
-              { class: "remove", variant: "danger", onClick: () => this.removeRow(index) },
-              t("remove"),
-              html`<span class="sr">: ${this.label(row.who, subjects)}</span>`,
+            ${choose(t("who"), "who", row.who, this.whoOptions(row.who, subjects, taken), (who) =>
+              this.changeRow(index, { who }),
             )}
+            ${choose(
+              t("level"),
+              "level",
+              row.level,
+              LEVELS.map((level) => ({ value: level, label: this.levelName(level) })),
+              (level) => this.changeRow(index, { level }),
+            )}
+            <ha-button
+              class="remove"
+              variant="danger"
+              appearance="plain"
+              @click=${() => this.removeRow(index)}
+            >
+              ${t("remove")}<span class="sr">: ${this.label(row.who, subjects)}</span>
+            </ha-button>
           </div>
         `,
       )}
@@ -311,18 +336,22 @@ export class KitGrantEditor extends LitElement {
         : nothing}
       ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
       <div class="actions">
-        ${Button({ class: "add", onClick: () => this.addRow() }, t("add"))}
-        ${Button(
-          { class: "save", variant: "primary", disabled: !this.dirty, onClick: () => void this.save() },
-          t("save"),
-        )}
+        <ha-button class="add" appearance="plain" @click=${() => this.addRow()}>
+          ${t("add")}
+        </ha-button>
+        <ha-button class="save" ?disabled=${!this.dirty} @click=${() => void this.save()}>
+          ${t("save")}
+        </ha-button>
         <span class="muted" role="status">${this.status}</span>
       </div>
     `;
   }
 }
 
-const TAG = unsafeStatic(defineKit("grant-editor", KitGrantEditor));
+// Registered under the integration's name (agenda-kit-grant-editor), as the build names the rest.
+const tagName = `${__KIT_WA_PREFIX__}kit-grant-editor`;
+if (!customElements.get(tagName)) customElements.define(tagName, KitGrantEditor);
+const TAG = unsafeStatic(tagName);
 
 export interface GrantEditorProps {
   hass: HomeAssistant | undefined;

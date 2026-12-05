@@ -4,7 +4,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { type KitGrantEditor } from "../../src/kit/grant-editor.js";
-import { type KitSelect } from "../../src/kit/index.js";
 import { fakeHass, mount, settle } from "./fake-hass.js";
 
 afterEach(() => document.body.replaceChildren());
@@ -34,19 +33,26 @@ function setup(grants: { who: string; level: string }[]) {
   return { hass, saved };
 }
 
-const select = (el: KitGrantEditor, index: number, cls: string) =>
-  el.shadowRoot!.querySelectorAll(".grant")[index].querySelector<KitSelect>(`.kit-select.${cls}`)!;
+type Select = HTMLElement & { value: string };
 
-/** Picks `value` in a kit-select as a user does (its native select, outside Home Assistant). */
-async function pick(kit: KitSelect, value: string): Promise<void> {
-  await kit.updateComplete;
-  const native = kit.shadowRoot!.querySelector("select")!;
-  native.value = value;
-  native.dispatchEvent(new Event("change"));
+const select = (el: KitGrantEditor, index: number, cls: string) =>
+  el.shadowRoot!.querySelectorAll(".grant")[index].querySelector<Select>(`wa-select.${cls}`)!;
+
+/** The options a select offers, as value and label. */
+const options = (sel: Select) =>
+  [...sel.querySelectorAll<HTMLElement & { value: string }>("wa-option")].map((o) => ({
+    value: o.value,
+    label: o.textContent!.trim(),
+  }));
+
+/** Picks `value` in a select as a user does: the value, then its change event. */
+function pick(sel: Select, value: string): void {
+  sel.value = value;
+  sel.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
 const button = (el: KitGrantEditor, cls: string, index = 0) =>
-  el.shadowRoot!.querySelectorAll<HTMLElement & { disabled: boolean }>(`.kit-button.${cls}`)[index];
+  el.shadowRoot!.querySelectorAll<HTMLElement & { disabled: boolean }>(`ha-button.${cls}`)[index];
 
 describe("kit-grant-editor", () => {
   it("shows the resource's grants with names, levels and unknown subjects", async () => {
@@ -64,10 +70,19 @@ describe("kit-grant-editor", () => {
     expect(hass.calls[0]).toEqual({ type: "pantry/access/grants", resource: "shelf:a" });
     expect(select(el, 0, "who").value).toBe("person.ana");
     expect(select(el, 0, "level").value).toBe("edit");
-    expect(select(el, 0, "level").options.find((o) => o.value === "edit")!.label).toBe("Manage the shelf");
-    expect(select(el, 1, "who").options[0]).toEqual({ value: "person.gone", label: "Unknown (person.gone)" });
-    const options = select(el, 0, "who").options.map((o) => o.value);
-    expect(options).toEqual(["everyone", "automations", "person.ana", "device:dev1"]);
+    expect(options(select(el, 0, "level")).find((o) => o.value === "edit")!.label).toBe(
+      "Manage the shelf",
+    );
+    expect(options(select(el, 1, "who"))[0]).toEqual({
+      value: "person.gone",
+      label: "Unknown (person.gone)",
+    });
+    expect(options(select(el, 0, "who")).map((o) => o.value)).toEqual([
+      "everyone",
+      "automations",
+      "person.ana",
+      "device:dev1",
+    ]);
   });
 
   it("adds, changes, removes and saves, warning about everyone", async () => {
@@ -88,7 +103,7 @@ describe("kit-grant-editor", () => {
     ]);
     expect(el.shadowRoot!.querySelector(".warning")).not.toBeNull();
 
-    await pick(select(el, 0, "level"), "control");
+    pick(select(el, 0, "level"), "control");
     button(el, "remove", 1).click();
     await el.updateComplete;
 

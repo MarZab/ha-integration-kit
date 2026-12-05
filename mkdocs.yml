@@ -44,6 +44,10 @@ nav:
       - backend/utilities.md
   - Frontend:
       - frontend/panel.md
+      - frontend/elements.md
+      - frontend/layout.md
+      - frontend/text.md
+      - frontend/icons.md
       - frontend/utilities.md
   - Development:
       - tasks.md

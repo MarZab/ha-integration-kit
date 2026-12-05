@@ -69,12 +69,28 @@ def generate(
 
 def test_agent_instructions_are_generated_from_the_docs() -> None:
     """template/tools/kit/AGENTS.md is what tools/docs.py writes from docs/ (mise run docs)."""
+    import webawesome_docs
+
     import docs
 
     assert docs.main(["check"]) == 0, "run: mise run docs"
     assert "<!-- agents -->" not in docs.agents()
+    # the docs build writes the Web Awesome pages: a fresh checkout (CI) does not have them
+    generated = {f"frontend/{name}" for name in webawesome_docs.GENERATED_PAGES}
     for page in docs.nav_pages():
-        assert (docs.DOCS / page).is_file() or page.startswith("reference/"), page
+        assert (docs.DOCS / page).is_file() or page.startswith("reference/") or page in generated, (
+            page
+        )
+
+
+def test_web_awesome_pages_load_their_assets_from_the_site() -> None:
+    """The generated pages link their stylesheets and script relative to their Markdown file (the
+    docs build rewrites that for the page's folder); one level too many leaves the site on GitHub
+    Pages (/ha-integration-kit/) and loads nothing."""
+    import webawesome_docs
+
+    folder = (webawesome_docs.PAGES / webawesome_docs.ASSETS).resolve()
+    assert folder == webawesome_docs.OUT.resolve(), folder
 
 
 def test_lock_is_current() -> None:

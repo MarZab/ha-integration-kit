@@ -5,3 +5,9 @@ __pycache__/
 site/
 tools/docs-tasks/
 tools/docs-links.md
+.cache/
+docs/assets/wa/
+docs/frontend/elements.md
+docs/frontend/layout.md
+docs/frontend/text.md
+docs/frontend/icons.md

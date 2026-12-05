@@ -4,6 +4,7 @@ set -euo pipefail
 # Zensical (the Material for MkDocs team's successor) reads mkdocs.yml.
 ZENSICAL_VERSION=0.1.5
 uv run python tools/docs.py generate
+uv run python tools/webawesome_docs.py generate
 uv run python tools/kit_lock.py  # AGENTS.md is a kit file
 uvx "zensical==$ZENSICAL_VERSION" build --clean
 uv run python tools/docs.py llms
