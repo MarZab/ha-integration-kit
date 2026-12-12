@@ -14,7 +14,7 @@
     "custom_components/{domain}/_kit/entity.py": "74cd0e77b04f2f9a",
     "custom_components/{domain}/_kit/frontend.py": "0343067632476194",
     "custom_components/{domain}/_kit/http.py": "071281f4494666f6",
-    "custom_components/{domain}/_kit/imaging.py": "dd3826a0055fe770",
+    "custom_components/{domain}/_kit/imaging.py": "fc813c4de7716246",
     "custom_components/{domain}/_kit/llm.py": "f1c716e37329321a",
     "custom_components/{domain}/_kit/options.py": "52517add37432ed2",
     "custom_components/{domain}/_kit/panel.py": "f90024b0f45c5397",
@@ -24,6 +24,8 @@
     "custom_components/{domain}/_kit/services.py": "82a88859fc81f83e",
     "custom_components/{domain}/_kit/sqlite.py": "93a6165010eff46b",
     "custom_components/{domain}/_kit/store.py": "c5c41e401763dcbc",
+    "custom_components/{domain}/_kit/variants.py": "c29026500c5fcfed",
+    "custom_components/{domain}/_kit/video.py": "1e2f048261af3eaa",
     "custom_components/{domain}/_kit/websocket.py": "c8e2710a3ebebde7",
     "frontend/src/kit/dates.ts": "304af257c1624354",
     "frontend/src/kit/errors.ts": "0df8ec76b8ab8010",
@@ -109,7 +111,7 @@
     "tests/kit/test_entity.py": "6dbb39204bc963e0",
     "tests/kit/test_frontend.py": "ea79e242cf1211c6",
     "tests/kit/test_http.py": "54dc2cf11588f6cf",
-    "tests/kit/test_imaging.py": "fb59b3174ce88981",
+    "tests/kit/test_imaging.py": "cddcc4f348097df0",
     "tests/kit/test_kit.py": "ba8a24d0413b6ab8",
     "tests/kit/test_llm.py": "b7baddd4a3b4d708",
     "tests/kit/test_options.py": "d3242f7a979cf68a",
@@ -120,9 +122,11 @@
     "tests/kit/test_services.py": "afa79b80af112065",
     "tests/kit/test_sqlite.py": "7ea7fc73cc55cb4f",
     "tests/kit/test_store.py": "434a1a388ccf8a0e",
+    "tests/kit/test_variants.py": "b46a339a01fcfd5d",
+    "tests/kit/test_video.py": "94ad1deea89ae103",
     "tests/kit/test_websocket.py": "9f600fee24f2de79",
     "tools/kit/.ruff.toml": "a8c013273e03de4a",
-    "tools/kit/AGENTS.md": "c55273f4a1d55538",
+    "tools/kit/AGENTS.md": "b1c2fd1df9f221ae",
     "tools/kit/check": "2f25249826f15192",
     "tools/kit/clean": "a9201488797d8f32",
     "tools/kit/compose.yaml": "49981f629b98e816",
@@ -154,7 +158,7 @@
     "tools/kit/scripts/ha_upgrade.py": "c0a0ac3e134fdde5",
     "tools/kit/scripts/kit.py": "0f3fa1605acf803e",
     "tools/kit/scripts/kit_status.py": "ed785ce00615b813",
-    "tools/kit/scripts/kitlock.py": "173a50500d73d688",
+    "tools/kit/scripts/kitlock.py": "552ffdc9f6113e2b",
     "tools/kit/scripts/panel_check.py": "22c18b168384098c",
     "tools/kit/scripts/release.py": "6bf17cdb48d67b15",
     "tools/kit/scripts/release_assets.py": "7976372f5b404b60",
@@ -329,6 +333,14 @@
       "tests/kit/test_panel.py",
       "tools/kit/dev/panel",
       "tools/kit/scripts/panel_check.py"
+    ],
+    "variants": [
+      "custom_components/{domain}/_kit/variants.py",
+      "tests/kit/test_variants.py"
+    ],
+    "video": [
+      "custom_components/{domain}/_kit/video.py",
+      "tests/kit/test_video.py"
     ],
     "websocket": [
       "custom_components/{domain}/_kit/websocket.py",

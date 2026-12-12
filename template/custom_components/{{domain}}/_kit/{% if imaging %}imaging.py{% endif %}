@@ -1,12 +1,14 @@
 """Prepare pictures at a requested size, and keep the prepared ones in an on-disk cache.
 
-``render()`` applies the picture's crop (read from its metadata), then its EXIF orientation, then
-cover or contain to the requested size, and encodes a baseline JPEG; ``prepare()`` returns the
-fitted RGB image for a caller that encodes it itself (a display palette, another format).
-``VariantCache`` keeps the results: one JPEG per (source, size, fit), named by a hash of the
-source's path, size and mtime, aged out least-recently-used within a byte budget, and it removes
-only files named like its own. Its ``VERSION`` is part of every key: bump it when ``render()``
-output changes, which is why the cache lives in the same module as the renderer.
+``render()`` applies the picture's crop when asked (``use_crop``, read from its metadata — off by
+default, since a stored crop is an editor convention, not something every consumer wants), then its
+EXIF orientation, then cover or contain to the requested size, and encodes a baseline JPEG;
+``prepare()`` returns the fitted RGB image for a caller that encodes it itself (a display palette,
+another format, or a progressive JPEG).
+``render_variant()`` is the common case in one call: it renders through the shared ``VariantCache``
+(``_kit/variants.py``, brought by imaging or video), computing the key and folding this module's
+``VERSION`` so an imaging-render change ages out only imaging's variants. Bump ``VERSION`` when
+``render()`` output changes.
 
 This module does not import Home Assistant, and it does not import ``pillow_heif``. An integration
 that wants HEIC adds ``pillow-heif`` to its manifest and calls
@@ -28,21 +30,16 @@ and a crop's straightening angle (XMP ``crs:CropAngle``) is not applied.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
-import contextlib
-from dataclasses import dataclass
-import hashlib
 import io
 import math
-import os
 from pathlib import Path
 import re
 import struct
-import tempfile
-import threading
 from typing import Final, Literal
 
 from PIL import Image, ImageOps
+
+from .variants import ImageError, Variant, VariantCache, _unreadable
 
 ORIENTATION_TAG: Final = 0x0112
 EXIF_HEADER: Final = b"Exif\x00\x00"
@@ -76,16 +73,6 @@ _TRANSPOSE: Final = {
 }
 _INVERSE: Final = {1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 8, 7: 7, 8: 6}
 _NO_LENGTH: Final = frozenset({0x01, *range(0xD0, 0xD8)})  # TEM and RSTn carry no length
-
-
-class ImageError(Exception):
-    """A picture that cannot be read or prepared; ``key`` names a translation the integration has
-    (the integration's runtime maps it to a translated Home Assistant error)."""
-
-    def __init__(self, key: str, **placeholders: object) -> None:
-        super().__init__(key)
-        self.key = key
-        self.placeholders = {k: str(v) for k, v in placeholders.items()}
 
 
 # ---------------------------------------------------------------- orientation arithmetic
@@ -245,13 +232,6 @@ def get_crop(path: Path) -> Box | None:
 # ---------------------------------------------------------------- preparing
 
 
-def _unreadable(path: Path, err: Exception) -> ImageError:
-    """Pillow's messages name the full path; users see only the file's name."""
-    return ImageError(
-        "picture_unreadable", name=path.name, error=str(err).replace(str(path), path.name)
-    )
-
-
 def _check_pixels(im: Image.Image, path: Path) -> None:
     if im.width * im.height > MAX_PIXELS:
         raise ImageError(
@@ -263,13 +243,14 @@ def _check_pixels(im: Image.Image, path: Path) -> None:
 
 
 def prepare(
-    path: Path, width: int, height: int, fit: Fit = "cover", *, use_crop: bool = True
+    path: Path, width: int, height: int, fit: Fit = "cover", *, use_crop: bool = False
 ) -> Image.Image:
-    """The picture as an RGB Pillow image: crop, orientation, then cover or contain to the size.
+    """The picture as an RGB Pillow image: crop (if asked), orientation, then cover or contain.
 
     cover is exactly width x height, scaled to cover with the overhang cut evenly; contain is scaled
-    to fit inside, aspect kept. use_crop=False ignores a stored crop (e.g. to draw a new crop on).
-    The caller encodes it; render() encodes a baseline JPEG.
+    to fit inside, aspect kept. use_crop=True reads a stored crop (Adobe Camera Raw XMP) and applies
+    it; it is off by default, as a stored crop is an editor convention rather than something every
+    consumer wants. The caller encodes it; render() encodes a baseline JPEG.
     """
     if fit not in FITS:
         raise ImageError("picture_invalid_fit", fit=str(fit), allowed=", ".join(FITS))
@@ -324,224 +305,67 @@ def _prepare(
 
 
 def render(
-    path: Path, width: int, height: int, fit: Fit = "cover", *, use_crop: bool = True
+    path: Path,
+    width: int,
+    height: int,
+    fit: Fit = "cover",
+    *,
+    use_crop: bool = False,
+    progressive: bool = False,
 ) -> bytes:
-    """The picture prepared at a size (prepare()) as a baseline JPEG (not progressive: small
-    displays such as ESPHome decode only baseline)."""
+    """The picture prepared at a size (prepare()) as a JPEG. Baseline by default — the widely
+    decodable default (some small displays, such as ESPHome's, decode only baseline);
+    progressive=True encodes a progressive JPEG instead. For a palette or another format, encode
+    prepare()'s image yourself."""
     im = prepare(path, width, height, fit, use_crop=use_crop)
     out = io.BytesIO()
-    im.save(out, "JPEG", quality=JPEG_QUALITY, progressive=False)
+    im.save(out, "JPEG", quality=JPEG_QUALITY, progressive=progressive)
     return out.getvalue()
 
 
-# ---------------------------------------------------------------- variant cache
+# ---------------------------------------------------------------- through the variant cache
 
-VERSION: Final = "1"  # part of every key: bump when render() output changes
-_NAME: Final = re.compile(r"\A[0-9a-f]{64}\.jpg\Z")
-_TMP: Final = re.compile(r"\A\.[^/]*\.tmp\Z")
-
-
-def is_variant_name(name: str) -> bool:
-    return bool(_NAME.match(name))
+# The imaging producer's version, folded into the cache key (variants.VERSION's default is this
+# same value). Bump it when render() output changes: old imaging variants age out and browsers
+# fetch the new picture at a new key, while another producer's (e.g. video's) variants stay.
+VERSION: Final = "1"
 
 
-@dataclass(frozen=True)
-class Variant:
-    data: bytes
-    key: str  # identifies this prepared picture, e.g. for an ETag
-    hit: bool
+def render_variant(
+    cache: VariantCache,
+    source: Path,
+    width: int,
+    height: int,
+    fit: Fit = "cover",
+    *,
+    use_crop: bool = False,
+    progressive: bool = False,
+    extra: str = "",
+    store: bool = True,
+) -> Variant:
+    """A rendered JPEG through the shared cache, in one call: the common case. It computes the key
+    (folding this module's VERSION) and renders with render() for you, so (source, size, fit) are
+    not repeated in a make callable.
 
-
-@dataclass
-class _Making:
-    lock: threading.Lock
-    waiters: int = 0
-
-
-class VariantCache:
-    """Prepared pictures on disk: derived data only, safe to clear. One JPEG per (file path, file
-    size, file mtime, width, height, fit[, extra]). A limit of 0 turns it off.
-
-    Size ``limit_bytes`` above the working set: a budget smaller than the pictures in play makes
-    every store evict one another renders next, so a repeating scan is all misses."""
-
-    def __init__(self, directory: Path, limit_bytes: int) -> None:
-        self.directory = Path(directory)
-        self.limit_bytes = limit_bytes
-        self._lock = threading.Lock()
-        self._making: dict[str, _Making] = {}  # one maker per key in flight (single-flight)
-
-    @staticmethod
-    def key(source: Path, width: int, height: int, fit: str, extra: str = "") -> str:
-        try:
-            st = os.stat(source)
-        except (
-            OSError
-        ) as err:  # a missing/unreadable source is picture_unreadable, as render() gives
-            raise _unreadable(Path(source), err) from err
-        text = f"{VERSION}|{os.path.realpath(source)}|{st.st_size}|{st.st_mtime_ns}"
-        text += f"|{width}x{height}|{fit}"
-        if extra:
-            text += "|" + extra
-        return hashlib.sha256(text.encode()).hexdigest()
-
-    @property
-    def enabled(self) -> bool:
-        return self.limit_bytes > 0
-
-    def render(
-        self,
-        source: Path,
-        width: int,
-        height: int,
-        fit: Fit = "cover",
-        *,
-        use_crop: bool = True,
-        extra: str = "",
-        store: bool = True,
-    ) -> Variant:
-        """A rendered JPEG through the cache, in one call: the common case. It computes the key and
-        renders with render() for you, so (source, size, fit) are not repeated in a make callable.
-
-        use_crop is part of the key: a file's cropped and uncropped renders never collide. Pass
-        extra to vary the key when one size can look different (a palette, a mode). Use get()
-        instead when the variant is not render()'s output (a different format or palette).
-        """
-        key_extra = extra if use_crop else f"nocrop|{extra}" if extra else "nocrop"
-        return self.get(
-            source,
-            width,
-            height,
-            fit,
-            lambda: render(source, width, height, fit, use_crop=use_crop),
-            key_extra,
-            store=store,
-        )
-
-    def get(
-        self,
-        source: Path,
-        width: int,
-        height: int,
-        fit: str,
-        make: Callable[[], bytes],
-        extra: str = "",
-        *,
-        store: bool = True,
-    ) -> Variant:
-        """The prepared picture, from the cache or made by ``make`` now (stored when the cache is
-        on). Prefer render() when ``make`` would just call render(); a missing source is an
-        ImageError, as with render().
-
-        store=False makes it now and keeps it out of the cache: for one-off pictures (trying display
-        options) that would only push useful pictures out.
-        """
-        key = self.key(source, width, height, fit, extra)
-        if not self.enabled or not store:
-            return Variant(make(), key, hit=False)
-        target = self.directory / f"{key}.jpg"
-        cached = self._read(target)
-        if cached is not None:
-            return Variant(cached, key, hit=True)
-        # single-flight: a burst for one picture renders it once, not N times
-        with self._maker(key):
-            cached = self._read(target)  # another thread may have made it while we waited
-            if cached is not None:
-                return Variant(cached, key, hit=True)
-            data = make()
-            self._store(target, data)
-            return Variant(data, key, hit=False)
-
-    def _read(self, target: Path) -> bytes | None:
-        """The variant's bytes, touched for recently-used order; None when it is not there."""
-        try:
-            data = target.read_bytes()
-        except FileNotFoundError:
-            return None
-        os.utime(target)
-        return data
-
-    def _store(self, target: Path, data: bytes) -> None:
-        """Write a variant atomically (temp then os.replace), then trim to the budget."""
-        self.directory.mkdir(parents=True, exist_ok=True)
-        fd, tmp = tempfile.mkstemp(prefix=".", suffix=".tmp", dir=self.directory)
-        try:
-            with os.fdopen(fd, "wb") as f:
-                f.write(data)
-            os.replace(tmp, target)
-        except BaseException:
-            if os.path.exists(tmp):
-                os.unlink(tmp)
-            raise
-        self.evict(keep=target.name)
-
-    @contextlib.contextmanager
-    def _maker(self, key: str) -> Iterator[None]:
-        """Hold the one lock for this key, so concurrent misses render it once and the rest wait."""
-        with self._lock:
-            making = self._making.get(key)
-            if making is None:
-                making = self._making[key] = _Making(threading.Lock())
-            making.waiters += 1
-        with making.lock:
-            try:
-                yield
-            finally:
-                with self._lock:
-                    making.waiters -= 1
-                    if making.waiters == 0:
-                        self._making.pop(key, None)
-
-    def _files(self) -> list[tuple[float, int, str]]:
-        try:
-            names = os.listdir(self.directory)
-        except FileNotFoundError:
-            return []
-        out: list[tuple[float, int, str]] = []
-        for n in names:
-            if is_variant_name(n):
-                try:
-                    st = os.stat(self.directory / n)
-                except FileNotFoundError:
-                    continue
-                out.append((st.st_mtime, st.st_size, n))
-        return out
-
-    def usage(self) -> tuple[int, int]:
-        """(number of variants, bytes)."""
-        files = self._files()
-        return len(files), sum(f[1] for f in files)
-
-    def evict(self, keep: str | None = None) -> int:
-        """Remove least recently used variants until within the limit; returns how many went."""
-        with self._lock:
-            files = sorted(self._files())
-            total = sum(f[1] for f in files)
-            removed = 0
-            for _, size, name in files:
-                if total <= self.limit_bytes:
-                    break
-                if name == keep:
-                    continue
-                with contextlib.suppress(FileNotFoundError):
-                    os.unlink(self.directory / name)
-                total -= size
-                removed += 1
-            return removed
-
-    def clear(self) -> int:
-        """Remove every variant and leftover temporary file; nothing else in the folder."""
-        removed = 0
-        with self._lock:
-            try:
-                names = os.listdir(self.directory)
-            except FileNotFoundError:
-                return 0
-            for n in names:
-                if is_variant_name(n) or _TMP.match(n):
-                    try:
-                        os.unlink(self.directory / n)
-                    except FileNotFoundError:
-                        continue
-                    removed += 1
-        return removed
+    use_crop and progressive (both off by default, like render()) are part of the key, so a file's
+    cropped and uncropped, baseline and progressive renders never collide. Pass extra to vary the
+    key when one size can look different (a palette, a mode). Use cache.get() instead when the
+    variant is not render()'s output (a different format or palette).
+    """
+    markers = []
+    if not use_crop:
+        markers.append("nocrop")
+    if progressive:
+        markers.append("prog")
+    if extra:
+        markers.append(extra)
+    return cache.get(
+        source,
+        width,
+        height,
+        fit,
+        lambda: render(source, width, height, fit, use_crop=use_crop, progressive=progressive),
+        "|".join(markers),
+        store=store,
+        version=VERSION,
+    )

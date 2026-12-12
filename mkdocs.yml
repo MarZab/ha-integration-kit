@@ -43,6 +43,7 @@ nav:
       - backend/assist.md
       - backend/http.md
       - backend/imaging.md
+      - backend/video.md
       - backend/connection.md
       - backend/polling.md
       - backend/options.md
