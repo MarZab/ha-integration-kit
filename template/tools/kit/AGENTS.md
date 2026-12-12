@@ -312,6 +312,49 @@ More: https://marzab.github.io/ha-integration-kit/backend/assist/
 
 More: https://marzab.github.io/ha-integration-kit/backend/http/
 
+## Pictures (imaging feature)
+
+- `_kit/imaging.py` is the `imaging` feature: render a picture to a size and keep the results in an
+  on-disk cache. Pillow ships with Home Assistant, so it adds no dependency.
+- `render(path, width, height, fit="cover", *, use_crop=True)` returns baseline-JPEG bytes (not
+  progressive: small displays such as ESPHome decode only baseline).
+- `prepare(...)` returns the fitted RGB `Image.Image`, for a caller that encodes it itself (a
+  display palette, another format); `use_crop=False` ignores a stored crop (to draw a new one on).
+- Both read the picture's crop (from its XMP metadata) and EXIF orientation, so a render is
+  faithful. Only the read side of the metadata is here; writing it (lossless rotate and crop) is an
+  editor the integration builds on top.
+- `fit` is `"cover"` (exactly width x height, overhang cut) or `"contain"` (fit inside, aspect
+  kept, a small source scaled up); any other value is `ImageError("picture_invalid_fit")`, and a
+  width or height that is not positive is `ImageError("picture_invalid_size")`.
+- A picture over `MAX_PIXELS` (50 MP) is `ImageError("picture_too_large", limit=...)`; a JPEG is
+  decoded reduced before the check, so an oversized JPEG that scales down renders instead.
+- `ImageError(key, **placeholders)` carries a translation key, not a message. Keys and
+  placeholders: `picture_unreadable` (name, error), `picture_too_large` (name, megapixels, limit),
+  `picture_invalid_fit` (fit, allowed), `picture_invalid_size` (width, height). The integration's
+  runtime maps it to a translated Home Assistant error; `translations/en.json` has each key it
+  surfaces under `exceptions`.
+- `VariantCache(directory, limit_bytes)` keeps one JPEG per (source path, size, mtime, width,
+  height, fit[, extra]), aged out least-recently-used within the budget. A budget of 0 turns it
+  off; size it above the working set or a repeating scan thrashes.
+- `cache.render(source, w, h, fit="cover", *, use_crop=True, extra="", store=True)` is the one call
+  for the common case: it computes the key and renders for you (no repeating of source/size/fit),
+  with `use_crop` folded into the key. A concurrent burst for one key renders once.
+- `cache.get(source, w, h, fit, make, extra="", *, store=True)` returns a `Variant(data, key, hit)`
+  from the cache or made by `make()` now; use it when the variant is not `render()`'s plain output.
+  `store=False` makes it without storing (one-off pictures); `extra` adds to the key. A missing
+  source is `ImageError("picture_unreadable")`, as with `render()`.
+- The cache removes only files named like its own (a 64-hex `.jpg`) and its own temp files;
+  `usage()`, `evict(keep=...)` and `clear()` manage it. Keep it under `.cache/<domain>/` so backups
+  skip it and the integration's removal clears it.
+- `VERSION` is part of every key; bump it when `render()` output changes, so old variants age out
+  and browsers fetch the new picture at a new key. That is why the cache is in the renderer's
+  module.
+- The module does not import Home Assistant and does not import `pillow_heif`. For HEIC a component
+  adds `pillow-heif` to the manifest (and pins it in the test group) and calls
+  `pillow_heif.register_heif_opener()` once at setup; without it a HEIC is `picture_unreadable`.
+
+More: https://marzab.github.io/ha-integration-kit/backend/imaging/
+
 ## Connection
 
 - `_kit/connection.py` (`connection` feature): `ConnectionFlow` is the config flow, with

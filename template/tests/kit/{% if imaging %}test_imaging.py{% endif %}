@@ -1,0 +1,262 @@
+"""Tests of the picture pipeline (_kit/imaging.py), from ha-integration-kit.
+
+Do not edit: `mise run kit:update` replaces this folder.
+"""
+
+from __future__ import annotations
+
+import importlib
+import io
+import os
+from pathlib import Path
+import threading
+from types import ModuleType
+
+from PIL import Image
+import pytest
+
+from .plugin import component_domain
+
+
+def _imaging() -> ModuleType:
+    return importlib.import_module(f"custom_components.{component_domain()}._kit.imaging")
+
+
+def _jpeg(path: Path, width: int, height: int, *, orientation: int | None = None) -> Path:
+    im = Image.new("RGB", (width, height), (120, 60, 30))
+    file = path / f"{width}x{height}-{orientation or 0}.jpg"
+    if orientation is not None:
+        exif = im.getexif()
+        exif[0x0112] = orientation
+        im.save(file, "JPEG", exif=exif)
+    else:
+        im.save(file, "JPEG")
+    return file
+
+
+@pytest.mark.parametrize(
+    ("fit", "expected"),
+    [("cover", (100, 100)), ("contain", (100, 50))],
+)
+def test_render_fit(tmp_path: Path, fit: str, expected: tuple[int, int]) -> None:
+    """cover is exactly the box; contain fits inside keeping the 2:1 aspect."""
+    imaging = _imaging()
+    src = _jpeg(tmp_path, 200, 100)
+    out = Image.open(io.BytesIO(imaging.render(src, 100, 100, fit)))
+    assert out.format == "JPEG"
+    assert out.size == expected
+
+
+def test_render_applies_orientation(tmp_path: Path) -> None:
+    """EXIF orientation 6 shows a 200x100 file as 100x200; contain into 1000 keeps that."""
+    imaging = _imaging()
+    src = _jpeg(tmp_path, 200, 100, orientation=6)
+    out = Image.open(io.BytesIO(imaging.render(src, 1000, 1000, "contain")))
+    assert out.size == (500, 1000)
+
+
+def test_render_refuses_too_many_pixels(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    imaging = _imaging()
+    src = _jpeg(tmp_path, 300, 300)
+    monkeypatch.setattr(imaging, "MAX_PIXELS", 100)
+    with pytest.raises(imaging.ImageError) as err:
+        imaging.render(src, 50, 50)
+    assert err.value.key == "picture_too_large"
+
+
+def test_render_refuses_unreadable(tmp_path: Path) -> None:
+    imaging = _imaging()
+    bad = tmp_path / "broken.jpg"
+    bad.write_bytes(b"this is not an image")
+    with pytest.raises(imaging.ImageError) as err:
+        imaging.render(bad, 10, 10)
+    assert err.value.key == "picture_unreadable"
+    assert err.value.placeholders.get("name") == "broken.jpg"
+
+
+def test_render_refuses_a_decompression_bomb(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Pillow's own bomb guard (not an OSError) raised while reading a non-JPEG's metadata must
+    still come out as ImageError, not leak."""
+    imaging = _imaging()
+    src = tmp_path / "big.png"
+    Image.new("RGB", (1500, 1500)).save(src, "PNG")
+    monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 1000)
+    with pytest.raises(imaging.ImageError) as err:
+        imaging.render(src, 100, 100)
+    assert err.value.key == "picture_unreadable"
+
+
+def test_render_rejects_bad_fit_and_size(tmp_path: Path) -> None:
+    imaging = _imaging()
+    src = _jpeg(tmp_path, 10, 10)
+    with pytest.raises(imaging.ImageError) as fit:
+        imaging.render(src, 10, 10, "squash")  # type: ignore[arg-type]  # testing the guard
+    assert fit.value.key == "picture_invalid_fit"
+    assert fit.value.placeholders == {"fit": "squash", "allowed": "cover, contain"}
+    with pytest.raises(imaging.ImageError) as size:
+        imaging.render(src, 0, 10)
+    assert size.value.key == "picture_invalid_size"
+
+
+def test_parse_crop_reads_adobe_xmp() -> None:
+    imaging = _imaging()
+    xmp = (
+        '<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF '
+        'xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">'
+        f'<rdf:Description rdf:about="" xmlns:crs="{imaging.CRS_NS}" '
+        'crs:HasCrop="True" crs:CropLeft="0.1" crs:CropTop="0.2" '
+        'crs:CropRight="0.8" crs:CropBottom="0.9"/></rdf:RDF></x:xmpmeta>'
+    )
+    assert imaging.parse_crop(xmp) == (0.1, 0.2, 0.8, 0.9)
+    assert imaging.parse_crop("<x:xmpmeta>no crop here</x:xmpmeta>") is None
+
+
+def _file(path: Path, data: bytes = b"picture") -> Path:
+    """A plain file to key on: the cache keys on the source's stat, never decodes it."""
+    path.write_bytes(data)
+    return path
+
+
+def test_cache_key_changes_with_every_part(tmp_path: Path) -> None:
+    key = _imaging().VariantCache.key
+    src = _file(tmp_path / "a.jpg")
+    base = key(src, 10, 10, "cover")
+    variants = {
+        key(src, 11, 10, "cover"),
+        key(src, 10, 11, "cover"),
+        key(src, 10, 10, "contain"),
+        key(src, 10, 10, "cover", "nocrop"),
+    }
+    assert key(src, 10, 10, "cover") == base  # same inputs, same key
+    os.utime(src, ns=(1, 1))
+    variants.add(key(src, 10, 10, "cover"))  # a new mtime is a new key
+    src.write_bytes(b"longer picture")
+    os.utime(src, ns=(1, 1))
+    variants.add(key(src, 10, 10, "cover"))  # a new size is a new key
+    assert base not in variants
+    assert len(variants) == 6
+
+
+def test_cache_makes_once_then_reads(tmp_path: Path) -> None:
+    cache = _imaging().VariantCache(tmp_path / "cache", 1 << 20)
+    src = _file(tmp_path / "a.jpg")
+    made: list[int] = []
+
+    def make() -> bytes:
+        made.append(1)
+        return b"jpeg"
+
+    first = cache.get(src, 10, 10, "cover", make)
+    assert (first.data, first.hit, made) == (b"jpeg", False, [1])
+    second = cache.get(src, 10, 10, "cover", make)
+    assert (second.data, second.key, second.hit, made) == (b"jpeg", first.key, True, [1])
+    assert cache.usage() == (1, 4)
+
+
+@pytest.mark.parametrize(
+    ("limit", "store"),
+    [(0, True), (1 << 20, False)],  # the cache off, or a one-off picture such as a display trial
+)
+def test_cache_stores_nothing_when_off_or_one_off(tmp_path: Path, limit: int, store: bool) -> None:
+    cache = _imaging().VariantCache(tmp_path / "cache", limit)
+    src = _file(tmp_path / "a.jpg")
+    for _ in range(2):
+        variant = cache.get(src, 10, 10, "cover", lambda: b"jpeg", store=store)
+        assert (variant.data, variant.hit) == (b"jpeg", False)
+    assert not cache.directory.exists()
+
+
+def test_cache_make_failure_leaves_nothing(tmp_path: Path) -> None:
+    cache = _imaging().VariantCache(tmp_path / "cache", 25)
+    src = _file(tmp_path / "a.jpg")
+
+    def fail() -> bytes:
+        raise ValueError("broken")
+
+    with pytest.raises(ValueError, match="broken"):
+        cache.get(src, 10, 10, "cover", fail)
+    assert cache.usage() == (0, 0)
+
+
+def test_cache_evicts_least_recently_used_but_keeps_the_new_one(tmp_path: Path) -> None:
+    cache = _imaging().VariantCache(tmp_path / "cache", 25)
+    names = []
+    for i, size in enumerate((10, 10, 10)):
+        src = _file(tmp_path / f"{i}.jpg", b"x")
+        name = cache.get(src, 1, 1, "cover", lambda size=size: b"v" * size).key + ".jpg"
+        os.utime(cache.directory / name, (i, i))
+        names.append(name)
+    assert not (cache.directory / names[0]).exists()  # the oldest went when the third arrived
+    assert cache.usage() == (2, 20)
+    cache.limit_bytes = 0
+    assert cache.evict(keep=names[2]) == 1
+    assert [p.name for p in cache.directory.iterdir()] == [names[2]]
+
+
+def test_cache_clear_removes_only_its_own_files(tmp_path: Path) -> None:
+    cache = _imaging().VariantCache(tmp_path / "cache", 25)
+    src = _file(tmp_path / "a.jpg")
+    cache.get(src, 1, 1, "cover", lambda: b"v")
+    (cache.directory / ".leftover.tmp").write_bytes(b"")
+    (cache.directory / "notes.txt").write_text("keep")
+    assert cache.clear() == 2
+    assert [p.name for p in cache.directory.iterdir()] == ["notes.txt"]
+
+
+def test_cache_render_renders_through_the_cache_in_one_call(tmp_path: Path) -> None:
+    """render() computes the key and renders for you; use_crop is part of the key."""
+    imaging = _imaging()
+    cache = imaging.VariantCache(tmp_path / "cache", 1 << 20)
+    src = _jpeg(tmp_path, 200, 100)
+    first = cache.render(src, 50, 50, "cover")
+    assert first.hit is False
+    assert Image.open(io.BytesIO(first.data)).size == (50, 50)
+    assert cache.render(src, 50, 50, "cover").hit is True  # the same call hits
+    # use_crop is folded into the key, so the uncropped render is a separate variant, not a hit
+    assert cache.render(src, 50, 50, "cover", use_crop=False).hit is False
+
+
+def test_cache_get_on_a_missing_source_is_image_error(tmp_path: Path) -> None:
+    """key()/get() stat the source first, so a missing one is picture_unreadable (as render is),
+    not a raw OSError — even when the cache is off."""
+    imaging = _imaging()
+    cache = imaging.VariantCache(tmp_path / "cache", 0)
+    with pytest.raises(imaging.ImageError) as err:
+        cache.get(tmp_path / "gone.jpg", 10, 10, "cover", lambda: b"x")
+    assert err.value.key == "picture_unreadable"
+
+
+def test_cache_single_flight_renders_a_key_once(tmp_path: Path) -> None:
+    """A burst of concurrent misses for one key renders once; the rest read the stored result."""
+    cache = _imaging().VariantCache(tmp_path / "cache", 1 << 20)
+    src = _file(tmp_path / "a.jpg")
+    made: list[int] = []
+    in_make = threading.Event()
+    release = threading.Event()
+
+    def make() -> bytes:
+        made.append(1)
+        in_make.set()
+        assert release.wait(5)  # hold the one maker so the others pile onto its key lock
+        return b"jpeg"
+
+    hits: list[bool] = []
+    datas: list[bytes] = []
+
+    def worker() -> None:
+        variant = cache.get(src, 10, 10, "cover", make)
+        hits.append(variant.hit)
+        datas.append(variant.data)
+
+    workers = [threading.Thread(target=worker) for _ in range(8)]
+    for w in workers:
+        w.start()
+    assert in_make.wait(5)  # one worker is inside make(); the rest are waiting on its key lock
+    release.set()
+    for w in workers:
+        w.join(5)
+    assert made == [1]  # rendered exactly once
+    assert hits.count(False) == 1  # one miss, seven hits
+    assert all(data == b"jpeg" for data in datas)

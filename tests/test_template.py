@@ -258,6 +258,17 @@ def test_cards_and_http_features(
     subprocess.run([sys.executable, "-m", "ruff", "format", "--check", "."], cwd=out, check=True)
 
 
+@pytest.mark.parametrize("has", [False, True])
+def test_imaging_feature(template: Path, tmp_path: Path, has: bool) -> None:
+    """Imaging adds its one pure module and its test, and no manifest requirement: Pillow ships
+    with Home Assistant, and HEIC is the component's own pillow-heif."""
+    out = generate(template, tmp_path / "ha-demo-thing", features=["imaging"] if has else [])
+    comp = out / "custom_components" / "demo_thing"
+    assert (comp / "_kit" / "imaging.py").is_file() is has
+    assert (out / "tests" / "kit" / "test_imaging.py").is_file() is has
+    assert json.loads((comp / "manifest.json").read_text())["requirements"] == []
+
+
 def test_update_brings_template_changes_and_keeps_component_files(
     template: Path, tmp_path: Path
 ) -> None:
@@ -349,8 +360,8 @@ def test_features_choose_the_kit_files_and_update_switches_them(
 @pytest.mark.parametrize("panel", [False, True])
 def test_generated_component_passes_its_check(template: Path, tmp_path: Path, panel: bool) -> None:
     # without the panel: a component that connects to a service (its own config flow, client,
-    # coordinator and sensor)
-    features = None if panel else [*DEFAULT_FEATURES, "connection"]
+    # coordinator and sensor), plus the imaging feature (render + variant cache)
+    features = None if panel else [*DEFAULT_FEATURES, "connection", "imaging"]
     out = generate(template, tmp_path / "ha-demo-thing", panel=panel, features=features)
     if not panel:
         comp = out / "custom_components" / "demo_thing"

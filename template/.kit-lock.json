@@ -14,6 +14,7 @@
     "custom_components/{domain}/_kit/entity.py": "74cd0e77b04f2f9a",
     "custom_components/{domain}/_kit/frontend.py": "0343067632476194",
     "custom_components/{domain}/_kit/http.py": "071281f4494666f6",
+    "custom_components/{domain}/_kit/imaging.py": "dd3826a0055fe770",
     "custom_components/{domain}/_kit/llm.py": "f1c716e37329321a",
     "custom_components/{domain}/_kit/options.py": "52517add37432ed2",
     "custom_components/{domain}/_kit/panel.py": "f90024b0f45c5397",
@@ -108,6 +109,7 @@
     "tests/kit/test_entity.py": "6dbb39204bc963e0",
     "tests/kit/test_frontend.py": "ea79e242cf1211c6",
     "tests/kit/test_http.py": "54dc2cf11588f6cf",
+    "tests/kit/test_imaging.py": "fb59b3174ce88981",
     "tests/kit/test_kit.py": "ba8a24d0413b6ab8",
     "tests/kit/test_llm.py": "b7baddd4a3b4d708",
     "tests/kit/test_options.py": "d3242f7a979cf68a",
@@ -120,7 +122,7 @@
     "tests/kit/test_store.py": "434a1a388ccf8a0e",
     "tests/kit/test_websocket.py": "9f600fee24f2de79",
     "tools/kit/.ruff.toml": "a8c013273e03de4a",
-    "tools/kit/AGENTS.md": "9d88af72aa923ed6",
+    "tools/kit/AGENTS.md": "c55273f4a1d55538",
     "tools/kit/check": "2f25249826f15192",
     "tools/kit/clean": "a9201488797d8f32",
     "tools/kit/compose.yaml": "49981f629b98e816",
@@ -314,6 +316,10 @@
     "http": [
       "custom_components/{domain}/_kit/http.py",
       "tests/kit/test_http.py"
+    ],
+    "imaging": [
+      "custom_components/{domain}/_kit/imaging.py",
+      "tests/kit/test_imaging.py"
     ],
     "next_ha": [
       ".github/workflows/next-home-assistant.yaml"
