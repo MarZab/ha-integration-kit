@@ -1,5 +1,39 @@
 # Changelog
 
+## 2026.12.2
+
+Built for Home Assistant 2026.12.2 (frontend 20261125.5), the release the tests and the dev
+Home Assistant run on; still supports 2026.12.0 and up. A component moves its own tests and
+dev Home Assistant with `mise run kit:ha -- 2026.12.2`.
+
+### New
+
+- **Imaging and video on a shared on-disk cache** (features `imaging` and `video`): one
+  `VariantCache` (`_kit/variants.py`) holds every derived blob — one per source and parameters,
+  aged least-recently-used within a byte budget, single-flight — and each producer folds its own
+  `VERSION`, so ageing one leaves the other's in place.
+  - *Imaging* renders a picture to a size — crop (opt-in), EXIF orientation, fit cover or contain
+    — as a baseline JPEG; `use_crop` and `progressive` are the caller's choice (both default off,
+    both in the key). HEIC is opt-in: the module imports neither Home Assistant nor pillow-heif,
+    so a component that wants it adds pillow-heif and registers the opener at setup ([Imaging]).
+  - *Video* reads metadata with the standard library alone — content type, brand, codec,
+    displayed dimensions (swapped for a 90/270° track), duration, creation time, display rotation
+    and a Live Photo's hero-frame time (through the edit list). With Home Assistant's ffmpeg it
+    also makes `poster()` stills, `transcode()` tiers (`long_edge`/`crf`, with shared `preview`
+    and `full` presets) and `motion()` frame sequences (by `fps` or `count`); `poster()` and
+    `motion()` take `ignore_editlist` to reach a trimmed clip's full length ([Video]).
+
+### Fixed
+
+- `KitPanel` reloads on reconnect (a dropped-and-resumed websocket, a Home Assistant restart) by
+  clearing the error and calling `reconnected()` (default `firstHass()`) on each "ready", instead
+  of staying on a stale screen; it also never renders "[object Object]", falling back to "Unknown
+  error". Override `reconnected()` when first-load setup must not repeat ([Panel]).
+- A panel no longer crashes to a blank screen after a HACS update: the build registers its
+  renamed elements idempotently, so Home Assistant re-evaluating the module does not throw.
+- An http-feature integration with grants no longer logs a blocking-call traceback on each 4xx:
+  `_kit/http.py` resolves `access.py` once at import, not per request.
+
 ## 2026.12.0.4
 
 ### What a component has to do
@@ -65,6 +99,8 @@
 [HTTP views]: https://marzab.github.io/ha-integration-kit/backend/http/
 [Utilities]: https://marzab.github.io/ha-integration-kit/backend/utilities/#when-the-integration-is-deleted
 [Panel]: https://marzab.github.io/ha-integration-kit/frontend/panel/
+[Imaging]: https://marzab.github.io/ha-integration-kit/backend/imaging/
+[Video]: https://marzab.github.io/ha-integration-kit/backend/video/
 
 ## 2026.12.0.3
 
