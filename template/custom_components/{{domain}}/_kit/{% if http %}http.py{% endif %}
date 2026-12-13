@@ -84,7 +84,10 @@ except ImportError:
 
 def _not_allowed() -> type[Exception] | None:
     """access.py's NotAllowed, when the integration has grants."""
-    return _access.NotAllowed if _access is not None else None  # type: ignore[no-any-return]
+    if _access is None:
+        return None
+    not_allowed: type[Exception] = _access.NotAllowed  # from Any; a concrete return, no ignore
+    return not_allowed
 
 
 class NotFound(HomeAssistantError):

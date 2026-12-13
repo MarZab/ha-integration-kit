@@ -13,7 +13,7 @@
     "custom_components/{domain}/_kit/diagnostics.py": "ca5b57246822d722",
     "custom_components/{domain}/_kit/entity.py": "74cd0e77b04f2f9a",
     "custom_components/{domain}/_kit/frontend.py": "0343067632476194",
-    "custom_components/{domain}/_kit/http.py": "6cbd01bd09b5a676",
+    "custom_components/{domain}/_kit/http.py": "fc2eafebbdb044f8",
     "custom_components/{domain}/_kit/imaging.py": "fc813c4de7716246",
     "custom_components/{domain}/_kit/llm.py": "f1c716e37329321a",
     "custom_components/{domain}/_kit/options.py": "52517add37432ed2",

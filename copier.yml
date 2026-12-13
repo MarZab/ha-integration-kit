@@ -131,7 +131,8 @@ features:
     imaging: render pictures to a size with an on-disk variant cache (Pillow ships with Home
     Assistant; HEIC when the integration adds pillow-heif and registers its opener);
     video: read video metadata and Live Photo still-image-time (stdlib ISO-BMFF/QuickTime
-    parsing, no ffmpeg; shares the imaging variant cache);
+    parsing), and derive posters, transcodes and motion frames with Home Assistant's ffmpeg (adds
+    the ffmpeg dependency); shares the imaging variant cache;
     dev: the Docker dev Home Assistant (install, dev:*, devha); next_ha: the weekly tests on the
     next Home Assistant.
   choices: [websocket, actions, database, grants, assist, entities, http, cards, connection, imaging, video, dev, next_ha]
