@@ -1,17 +1,20 @@
-"""Release the kit: tag the newest CHANGELOG.md version and push main and the tag.
+"""Release the kit through a pull request.
 
-Usage: release.py [--dry-run] [--remote NAME]
+A release PR adds the `## <version>` section to CHANGELOG.md. ci.yaml runs on it like any pull
+request. When it merges to main, .github/workflows/release.yaml runs CI again on the merge commit
+and, if that version has no tag yet, tags it v<version> and pushes the tag (release.py --tag). The
+PR's CI is the gate: a release is never tagged before its tests pass. Components pick up the newest
+tag with `mise run kit:update`; there is no GitHub release to build (the kit is a template).
 
-The version is the newest `## <version>` section of CHANGELOG.md. Versions follow Home
-Assistant: it is copier.yml's ha_version (the release the kit is built for, v2026.12.0), or that
-and a fourth number for kit changes before the next one (v2026.12.0.1). Before tagging: on main,
-a clean working tree, the kit lock current, the files generated from Home Assistant's frontend
-(tools/ha_theme.py, tools/ha_elements.py) current, the tag new on the remote, and the fast
-tests pass.
-Then, after confirmation, an annotated tag v<version> and `git push --atomic <remote> main tag`.
-A tag that already exists here on this commit but not on the remote is only pushed.
-Components pick up the newest tag with `mise run kit:update` (copier takes the newest tag). The
-docs do not depend on releases: they deploy on any push to main that changes them.
+The version is the newest `## <version>` section of CHANGELOG.md. It is copier.yml's ha_version
+(the Home Assistant release the kit is built for, v2026.12.0), or that and a fourth number for kit
+changes before the next one (v2026.12.0.1).
+
+Usage: release.py          show the pending version and whether it is released (reads only)
+       release.py --tag    on main after a merge (CI): tag v<version> if it is new, after the
+                           lock and frontend-drift checks, and push the tag
+
+Only release.yaml creates a tag, and only on main after CI; nothing here pushes to main.
 """
 
 from __future__ import annotations
@@ -26,7 +29,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 
 # Files generated from Home Assistant's frontend at copier.yml's frontend_version: the release
-# (and the weekly drift workflow, .github/workflows/drift.yaml) fails when they differ from it.
+# (like the weekly drift workflow, .github/workflows/drift.yaml) fails when they differ from it.
 DRIFT_CHECKS = ("tools/ha_theme.py", "tools/ha_elements.py")
 
 
@@ -63,54 +66,69 @@ def git(*args: str, cwd: Path = ROOT, check: bool = True) -> str:
     return r.stdout.strip()
 
 
-def plan(remote: str, cwd: Path = ROOT) -> tuple[str, bool]:
-    """The tag to release and whether it must be created (False: it exists here, push it)."""
+def pending(cwd: Path = ROOT) -> str:
+    """CHANGELOG.md's newest version, checked against copier.yml's ha_version."""
     version = newest_version((cwd / "CHANGELOG.md").read_text())
     check_version(version, ha_version((cwd / "copier.yml").read_text()))
-    tag = f"v{version}"
-    if git("branch", "--show-current", cwd=cwd) != "main":
-        raise ReleaseError("release from main")
-    if git("status", "--porcelain", cwd=cwd):
-        raise ReleaseError("commit or stash your changes first")
-    if git("ls-remote", "--tags", remote, f"refs/tags/{tag}", cwd=cwd):
-        raise ReleaseError(f"{tag} is already released on {remote}: add a CHANGELOG.md section")
-    local = git("rev-parse", "-q", "--verify", f"refs/tags/{tag}^{{commit}}", cwd=cwd, check=False)
-    if local and local != git("rev-parse", "HEAD", cwd=cwd):
-        raise ReleaseError(f"{tag} exists here on another commit ({local[:7]}): delete it first")
-    return tag, not local
+    return version
+
+
+def on_remote(remote: str, tag: str, cwd: Path = ROOT) -> bool:
+    """Whether `remote` already has `tag` (so the version is released)."""
+    return bool(git("ls-remote", "--tags", remote, f"refs/tags/{tag}", cwd=cwd))
+
+
+def plan(remote: str, cwd: Path = ROOT) -> tuple[str, bool]:
+    """The release tag, and whether it must still be created (False: `remote` already has it)."""
+    tag = f"v{pending(cwd)}"
+    return tag, not on_remote(remote, tag, cwd)
+
+
+def gates(cwd: Path = ROOT) -> None:
+    """Checked again before tagging: the kit lock and the frontend-drift files are current. The
+    tests are ci.yaml's (release.yaml tags only after `needs: ci` passes)."""
+    if subprocess.run(["uv", "run", "python", "tools/kit_lock.py", "--check"], cwd=cwd).returncode:
+        raise ReleaseError("the kit lock is out of date: mise run lock, then commit")
+    for tool in DRIFT_CHECKS:
+        if subprocess.run(["uv", "run", "python", tool, "--check"], cwd=cwd).returncode:
+            raise ReleaseError(f"{tool} --check: the generated files differ; run {tool}")
+
+
+def tag_release(remote: str = "origin", cwd: Path = ROOT) -> str | None:
+    """Tag the pending version on HEAD and push the tag, when `remote` does not have it yet.
+    Returns the tag created, or None when it is already released. Runs the gates first."""
+    tag, create = plan(remote, cwd)
+    if not create:
+        return None
+    gates(cwd)
+    git("tag", "--annotate", tag, "--message", f"ha-integration-kit {tag[1:]}", cwd=cwd)
+    git("push", remote, tag, cwd=cwd)
+    return tag
 
 
 def main(argv: list[str]) -> int:
-    dry_run = "--dry-run" in argv
-    remote = argv[argv.index("--remote") + 1] if "--remote" in argv else "origin"
     try:
-        tag, create = plan(remote)
-        lock = ["uv", "run", "python", "tools/kit_lock.py", "--check"]
-        if subprocess.run(lock, cwd=ROOT).returncode:
-            raise ReleaseError("the kit lock is out of date: mise run lock, then commit")
-        for tool in DRIFT_CHECKS:
-            if subprocess.run(["uv", "run", "python", tool, "--check"], cwd=ROOT).returncode:
-                raise ReleaseError(f"{tool} --check: the generated files differ, run {tool}")
-        if subprocess.run(["uv", "run", "pytest", "-q"], cwd=ROOT).returncode:
-            raise ReleaseError("the tests fail")
+        if "--tag" in argv:
+            tag = tag_release()
+            print(f"released {tag}" if tag else "already released: nothing to tag")
+            return 0
+        tag = f"v{pending()}"
+        try:
+            released = on_remote("origin", tag)
+        except ReleaseError:
+            print(f"{tag}: cannot reach origin to see whether it is released")
+            return 0
+        if released:
+            print(f"{tag}: already released")
+        else:
+            print(
+                f"{tag}: not released. Open a pull request with its CHANGELOG.md section; "
+                "release.yaml tags it when the PR merges and CI passes."
+            )
+        return 0
     except ReleaseError as e:
         print(f"release: {e}", file=sys.stderr)
         return 1
-    head = git("log", "-1", "--format=%h %s")
-    print(f"\n{'tag' if create else 'push the existing tag'} {tag} on {head}")
-    print(f"then: git push --atomic {remote} main {tag}")
-    if dry_run:
-        print("(dry run: nothing changed)")
-        return 0
-    if input(f"Release {tag}? [y/N] ").strip().lower() != "y":
-        print("nothing changed")
-        return 1
-    if create:
-        version = tag[1:]
-        git("tag", "-a", tag, "-m", f"ha-integration-kit {version}")
-    git("push", "--atomic", remote, "main", tag)
-    print(f"released {tag}: components take it with `mise run kit:update`")
-    return 0
 
 
 if __name__ == "__main__":

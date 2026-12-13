@@ -34,6 +34,13 @@ dev Home Assistant with `mise run kit:ha -- 2026.12.2`.
 - An http-feature integration with grants no longer logs a blocking-call traceback on each 4xx:
   `_kit/http.py` resolves `access.py` once at import, not per request.
 
+### Kit
+
+- The kit now releases through a pull request: `release.yaml` tags the merge commit after CI
+  passes, so a version is never tagged before its tests are green. `mise run release` shows the
+  pending version; nothing pushes to `main` by hand. This changes only how the kit itself is cut —
+  components are unaffected.
+
 ## 2026.12.0.4
 
 ### What a component has to do

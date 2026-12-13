@@ -15,7 +15,7 @@ mise run example:pantry:up      # Pantry, the example (examples/pantry/), in a d
 mise run example:pantry:check   # Pantry generated from the kit as it is, and its check
 mise run test        # lock current, rendering, lint of the output, copier update
 mise run test:full   # generates a component and runs its setup, check and hassfest
-mise run release     # tag the newest CHANGELOG.md version, push main and the tag
+mise run release     # the pending release, and whether it is tagged (CI tags on merge)
 ```
 
 ## Versions
@@ -33,17 +33,19 @@ Each version has a section in `CHANGELOG.md`. A test checks that the newest one 
 
 ## Releasing
 
-`mise run release` releases the newest version in `CHANGELOG.md`. With `-- --dry-run` it
-changes nothing. It does this in order:
+The kit is released through a pull request, so its tests always pass on CI before it is tagged:
 
-1. Checks that it runs on `main`, with a clean tree.
-2. Checks that the lock is current.
-3. Checks the files generated from Home Assistant's frontend.
-4. Runs the tests.
-5. Asks you to confirm.
-6. Tags `v<version>`, and pushes `main` and the tag.
+1. Add the `## <version>` section to `CHANGELOG.md` (the version is `ha_version`, or `ha_version`
+   and a fourth number), and open a pull request. `mise run release` shows the pending version and
+   whether it is already tagged.
+2. `ci.yaml` runs on the PR like any other. Review and merge it.
+3. On the merge to `main`, [`release.yaml`](https://github.com/MarZab/ha-integration-kit/blob/main/.github/workflows/release.yaml)
+   runs CI again, then (if that version has no tag yet) checks the lock and the files generated
+   from Home Assistant's frontend, tags `v<version>` on the merge commit and pushes the tag. That
+   is `mise run release -- --tag`, which only the workflow runs; nothing pushes to `main` by hand.
 
-Components pick up the newest tag with `mise run kit:update`.
+There is no GitHub release to build — the kit is a template, not an integration. Components pick up
+the newest tag with `mise run kit:update`.
 
 ## Files generated from Home Assistant
 

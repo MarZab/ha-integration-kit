@@ -1,10 +1,9 @@
 name: ci
 
 on:
-  push:
-    branches: [main]
   pull_request:
   workflow_dispatch:
+  workflow_call: # release.yaml runs this on main after a merge, before it tags
 
 permissions:
   contents: read

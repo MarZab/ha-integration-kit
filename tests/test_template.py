@@ -628,7 +628,8 @@ def test_release_versions_follow_home_assistant(version: str, ok: bool) -> None:
             release.check_version(version, "2026.12.0")
 
 
-def test_release_plans_the_tag_and_refuses_what_is_not_ready(tmp_path: Path) -> None:
+def test_release_plans_the_tag_from_the_remote(tmp_path: Path) -> None:
+    """release.yaml tags on merge: the tag is still to create until the remote has it."""
     remote, repo = tmp_path / "remote.git", tmp_path / "kit"
     git(tmp_path, "init", "-q", "--bare", "-b", "main", str(remote))
     git(tmp_path, "init", "-q", "-b", "main", str(repo))
@@ -639,17 +640,16 @@ def test_release_plans_the_tag_and_refuses_what_is_not_ready(tmp_path: Path) -> 
     git(repo, "commit", "-q", "-m", "kit")
     git(repo, "remote", "add", "origin", str(remote))
 
-    assert release.plan("origin", repo) == (f"v{ha}", True)  # a new tag
-    git(repo, "tag", "-a", f"v{ha}", "-m", "x")
-    assert release.plan("origin", repo) == (f"v{ha}", False)  # tagged here: push it only
+    assert release.plan("origin", repo) == (f"v{ha}", True)  # the remote has no tag yet
+    assert not release.on_remote("origin", f"v{ha}", repo)
+    git(repo, "tag", "-a", f"v{ha}", "-m", "x")  # a tag only here is not a release
+    assert release.plan("origin", repo) == (f"v{ha}", True)
+    git(repo, "push", "-q", "origin", f"v{ha}")  # the remote is the source of truth
+    assert release.plan("origin", repo) == (f"v{ha}", False)
+    assert release.on_remote("origin", f"v{ha}", repo)
 
-    (repo / "notes.txt").write_text("not committed")
-    with pytest.raises(release.ReleaseError, match="commit or stash"):
-        release.plan("origin", repo)
-    (repo / "notes.txt").unlink()
-
-    git(repo, "push", "-q", "origin", "main", f"v{ha}")
-    with pytest.raises(release.ReleaseError, match="already released"):
+    (repo / "CHANGELOG.md").write_text("# Changelog\n\n## 1.0.0\n")  # not copier.yml's ha_version
+    with pytest.raises(release.ReleaseError, match="not for Home Assistant"):
         release.plan("origin", repo)
 
 
