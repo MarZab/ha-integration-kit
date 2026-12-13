@@ -1,4 +1,4 @@
 #!/usr/bin/env bash
-#MISE description="Tag the newest CHANGELOG version, push main and the tag"
+#MISE description="Show the pending release (CI tags it on merge)"
 set -euo pipefail
 uv run python tools/release.py "$@"

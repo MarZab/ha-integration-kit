@@ -258,6 +258,39 @@ def test_cards_and_http_features(
     subprocess.run([sys.executable, "-m", "ruff", "format", "--check", "."], cwd=out, check=True)
 
 
+@pytest.mark.parametrize("has", [False, True])
+def test_imaging_feature(template: Path, tmp_path: Path, has: bool) -> None:
+    """Imaging adds its module, the shared variant cache and their tests, and no manifest
+    requirement: Pillow ships with Home Assistant, and HEIC is the component's own pillow-heif."""
+    out = generate(template, tmp_path / "ha-demo-thing", features=["imaging"] if has else [])
+    comp = out / "custom_components" / "demo_thing"
+    assert (comp / "_kit" / "imaging.py").is_file() is has
+    assert (comp / "_kit" / "variants.py").is_file() is has  # the shared cache, imaging or video
+    assert (out / "tests" / "kit" / "test_imaging.py").is_file() is has
+    assert (out / "tests" / "kit" / "test_variants.py").is_file() is has
+    assert not (comp / "_kit" / "video.py").exists()  # video is its own feature
+    assert json.loads((comp / "manifest.json").read_text())["requirements"] == []
+
+
+@pytest.mark.parametrize("features", [[], ["video"], ["imaging", "video"]])
+def test_video_feature(template: Path, tmp_path: Path, features: list[str]) -> None:
+    """Video adds its module and its test, and brings the shared variant cache on its own (as
+    imaging does). Its ffmpeg half runs Home Assistant's ffmpeg integration binary, so the feature
+    adds ``ffmpeg`` to the manifest's dependencies — but no pip requirement."""
+    out = generate(template, tmp_path / "ha-demo-thing", features=features)
+    comp = out / "custom_components" / "demo_thing"
+    has_video = "video" in features
+    wants_cache = bool({"imaging", "video"} & set(features))
+    assert (comp / "_kit" / "video.py").is_file() is has_video
+    assert (out / "tests" / "kit" / "test_video.py").is_file() is has_video
+    assert (comp / "_kit" / "variants.py").is_file() is wants_cache
+    assert (comp / "_kit" / "imaging.py").is_file() is ("imaging" in features)
+    manifest = json.loads((comp / "manifest.json").read_text())
+    assert manifest["requirements"] == []
+    assert ("ffmpeg" in manifest["dependencies"]) is has_video
+    assert ('"video"' in (out / "kit.toml").read_text()) is has_video
+
+
 def test_update_brings_template_changes_and_keeps_component_files(
     template: Path, tmp_path: Path
 ) -> None:
@@ -346,13 +379,25 @@ def test_features_choose_the_kit_files_and_update_switches_them(
 
 
 @pytest.mark.full
-@pytest.mark.parametrize("panel", [False, True])
-def test_generated_component_passes_its_check(template: Path, tmp_path: Path, panel: bool) -> None:
-    # without the panel: a component that connects to a service (its own config flow, client,
-    # coordinator and sensor)
-    features = None if panel else [*DEFAULT_FEATURES, "connection"]
+@pytest.mark.parametrize(
+    ("panel", "extra"),
+    [
+        (False, ["connection", "imaging", "video"]),
+        (True, None),
+        (True, ["http", "imaging", "video"]),
+    ],
+    ids=["backend", "panel", "panel-http-media"],
+)
+def test_generated_component_passes_its_check(
+    template: Path, tmp_path: Path, panel: bool, extra: list[str] | None
+) -> None:
+    # Three shapes, each run through its own `mise run check` + hassfest: a backend that connects
+    # to a service (its own config flow, client, coordinator and sensor) with the imaging and
+    # video media features; a bare panel; and a panel that also serves media over HTTP with
+    # imaging and video (the frontend + http + media combination).
+    features = None if extra is None else [*DEFAULT_FEATURES, *extra]
     out = generate(template, tmp_path / "ha-demo-thing", panel=panel, features=features)
-    if not panel:
+    if extra and "connection" in extra:
         comp = out / "custom_components" / "demo_thing"
         assert all((comp / f).is_file() for f in ("api.py", "coordinator.py", "sensor.py"))
         assert (comp / "_kit" / "connection.py").is_file()
@@ -583,7 +628,8 @@ def test_release_versions_follow_home_assistant(version: str, ok: bool) -> None:
             release.check_version(version, "2026.12.0")
 
 
-def test_release_plans_the_tag_and_refuses_what_is_not_ready(tmp_path: Path) -> None:
+def test_release_plans_the_tag_from_the_remote(tmp_path: Path) -> None:
+    """release.yaml tags on merge: the tag is still to create until the remote has it."""
     remote, repo = tmp_path / "remote.git", tmp_path / "kit"
     git(tmp_path, "init", "-q", "--bare", "-b", "main", str(remote))
     git(tmp_path, "init", "-q", "-b", "main", str(repo))
@@ -594,17 +640,16 @@ def test_release_plans_the_tag_and_refuses_what_is_not_ready(tmp_path: Path) -> 
     git(repo, "commit", "-q", "-m", "kit")
     git(repo, "remote", "add", "origin", str(remote))
 
-    assert release.plan("origin", repo) == (f"v{ha}", True)  # a new tag
-    git(repo, "tag", "-a", f"v{ha}", "-m", "x")
-    assert release.plan("origin", repo) == (f"v{ha}", False)  # tagged here: push it only
+    assert release.plan("origin", repo) == (f"v{ha}", True)  # the remote has no tag yet
+    assert not release.on_remote("origin", f"v{ha}", repo)
+    git(repo, "tag", "-a", f"v{ha}", "-m", "x")  # a tag only here is not a release
+    assert release.plan("origin", repo) == (f"v{ha}", True)
+    git(repo, "push", "-q", "origin", f"v{ha}")  # the remote is the source of truth
+    assert release.plan("origin", repo) == (f"v{ha}", False)
+    assert release.on_remote("origin", f"v{ha}", repo)
 
-    (repo / "notes.txt").write_text("not committed")
-    with pytest.raises(release.ReleaseError, match="commit or stash"):
-        release.plan("origin", repo)
-    (repo / "notes.txt").unlink()
-
-    git(repo, "push", "-q", "origin", "main", f"v{ha}")
-    with pytest.raises(release.ReleaseError, match="already released"):
+    (repo / "CHANGELOG.md").write_text("# Changelog\n\n## 1.0.0\n")  # not copier.yml's ha_version
+    with pytest.raises(release.ReleaseError, match="not for Home Assistant"):
         release.plan("origin", repo)
 
 
@@ -882,6 +927,7 @@ def _write_json(path: Path, data: object) -> None:
     [
         ([], []),
         (["http.py"], ["http"]),
+        (["video.py"], ["ffmpeg"]),
         (["frontend.py", "cards.py"], ["frontend", "http"]),
         (["frontend.py", "panel.py"], ["frontend", "http", "panel_custom", "websocket_api"]),
     ],

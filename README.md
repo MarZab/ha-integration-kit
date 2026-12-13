@@ -43,7 +43,7 @@ and keeps it current. A fix made in the kit reaches every integration with `kit:
   `websocket_api`, `ServiceValidationError` with translations, Home Assistant's own `ha-*`
   elements in the panel. Nothing to learn that core doesn't use.
 - **Recent Home Assistant.** A kit release is the Home Assistant release it is built for
-  (`v2026.12.0`); tests and the dev Home Assistant run on it, and CI can try the next one too. No shims
+  (`v2026.12.2`); tests and the dev Home Assistant run on it, and CI can try the next one too. No shims
   for old versions.
 - **Your code stays yours.** The kit owns its own folders (`_kit/`, `tools/kit/`, `tests/kit/`);
   everything else belongs to the integration, and `kit.toml` lists the features it uses.

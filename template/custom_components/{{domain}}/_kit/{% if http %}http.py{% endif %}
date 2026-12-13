@@ -71,17 +71,23 @@ from . import Need  # access= (the grants feature)
 _CHUNK: Final = 1024 * 1024
 
 
-def _grants() -> Any:
-    """access.py, there with the grants feature (an access= without it fails here)."""
-    return importlib.import_module(".access", __package__)
+# access.py is present only with the grants feature. Resolve it once, now, at import time — Home
+# Assistant loads integration modules in its import executor, off the event loop — so the error
+# path never calls import_module in the loop, which Home Assistant flags as a blocking call. Using
+# importlib (not `from . import access`) keeps it invisible to mypy in a component without the
+# grants feature, where there is no access.py to resolve statically.
+try:
+    _access: Any = importlib.import_module(".access", __package__)
+except ImportError:
+    _access = None
 
 
 def _not_allowed() -> type[Exception] | None:
     """access.py's NotAllowed, when the integration has grants."""
-    try:
-        return _grants().NotAllowed  # type: ignore[no-any-return]
-    except ImportError:
+    if _access is None:
         return None
+    not_allowed: type[Exception] = _access.NotAllowed  # from Any; a concrete return, no ignore
+    return not_allowed
 
 
 class NotFound(HomeAssistantError):
@@ -193,11 +199,11 @@ def handler(
                 return view.json_message("this takes no query", 400)
             try:
                 if access is not None:
-                    grants = _grants()
-                    await grants.async_require(
+                    # access= implies the grants feature, so access.py is imported (_access set)
+                    await _access.async_require(
                         request.app[KEY_HASS],
                         access,
-                        grants.who_of_request(request),
+                        _access.who_of_request(request),
                         {**data, **match},
                     )
                 return await func(view, request, data, **match)

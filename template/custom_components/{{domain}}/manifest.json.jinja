@@ -7,6 +7,7 @@
 {%- if frontend %}{% set _ = deps.extend(["frontend", "http"]) %}{% endif %}
 {%- if panel %}{% set _ = deps.extend(["panel_custom", "websocket_api"]) %}{% endif %}
 {%- if http %}{% set _ = deps.append("http") %}{% endif %}
+{%- if video %}{% set _ = deps.append("ffmpeg") %}{% endif %}
   "dependencies": {{ deps | unique | sort | tojson }},
   "documentation": "https://github.com/{{ github_repo }}",
   "integration_type": "{{ integration_type }}",
