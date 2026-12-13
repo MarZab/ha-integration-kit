@@ -7,10 +7,13 @@ feature: imaging
 
 Source: [_kit/imaging.py][] · tests: [tests/kit/test_imaging.py][]
 
-Prepare a picture at the size a page or a device asks for, and keep the prepared ones in a cache
-on disk. You keep the original the user sent; the kit reads its crop and orientation, fits it to
-the size, encodes a JPEG, and remembers the result so the next request is a file read. Pillow
-ships with Home Assistant, so this feature adds no dependency of its own.
+Your integration stores a photo the user uploaded — often a huge one, often an iPhone HEIC no
+browser can show. This feature makes a sized JPEG from it: a thumbnail for a list, a full view
+for a page, a frame for a small display.
+
+You keep the original. The kit reads its orientation, fits it to the size you ask for, and encodes
+a JPEG. It caches the result, so the next request for that size is just a file read. Pillow ships
+with Home Assistant, so this adds no dependency.
 
 !!! when "When to use it"
     **Use it** to serve a thumbnail or a sized view of a picture the integration stores, or to
@@ -21,8 +24,8 @@ ships with Home Assistant, so this feature adds no dependency of its own.
 
 ## Rendering a size
 
-`render()` gives the JPEG bytes; `prepare()` gives the fitted RGB image, for a caller that encodes
-it itself (a display palette, another format).
+`render()` gives you the JPEG bytes. `prepare()` gives you the fitted RGB image instead, for a
+caller that encodes it itself — a display palette, another format.
 
 ```python
 from ._kit.imaging import render
@@ -31,32 +34,37 @@ jpeg = render(path, 480, 480, "contain")        # a 480 px thumbnail, aspect kep
 full = render(path, 2048, 2048, "contain")       # down to 2048 px on the long edge
 ```
 
-It applies the picture's crop when asked (`use_crop`, off by default), its EXIF orientation, fits it
-to the size, and encodes a JPEG — **baseline** by default (the widely decodable default; some small
-displays, such as ESPHome's, decode only baseline), or progressive with `progressive=True`. For a
-palette or another format a caller uses `prepare()` and encodes the image itself.
+`render()` applies the picture's EXIF orientation, fits it to the size, and encodes a JPEG. The
+JPEG is **baseline** by default. Baseline is the widely decodable form; some small displays, such
+as ESPHome's, decode only baseline. Pass `progressive=True` for a progressive JPEG.
 
 | `fit` | What you get |
 |---|---|
 | `"cover"` | exactly `width` × `height`, scaled to cover, the overhang cut evenly |
 | `"contain"` | scaled to fit inside `width` × `height`, aspect kept |
 
-`prepare(path, w, h, fit, *, use_crop=False)` returns the `Image.Image`. `use_crop=True` reads and
-applies a stored crop (an Adobe Camera Raw XMP convention); it is off by default, so a consumer with
-no such crop is left uncropped and an editor can draw a new one on. Writing metadata (lossless
-rotate and crop) is not here; only the read side is, so a render is faithful.
+`prepare(path, w, h, fit, *, use_crop=False)` returns the `Image.Image`, for a palette or another
+format.
 
-A picture larger than `MAX_PIXELS` (50 megapixels) is a `picture_too_large` before it is fully
-decoded — a JPEG is first drafted down at a reduced size, so an oversized one is refused cheaply.
+A stored crop is read only when you ask. `use_crop=True` applies one saved in XMP metadata (an
+Adobe Camera Raw convention). It is off by default, so a consumer with no crop is left uncropped,
+and an editor can draw a new one on. The kit reads this metadata but never writes it: lossless
+rotate and crop belong to an editor built on top, so every render here is faithful to the file.
+
+A picture larger than `MAX_PIXELS` (50 megapixels) raises `picture_too_large` before it is fully
+decoded. A JPEG is first drafted down at a reduced size, so an oversized one is refused cheaply.
 
 ## The variant cache
 
-`VariantCache` keeps the rendered JPEGs: one per `(source, size, fit)`, named by a hash of the
-source's real path, size and mtime, aged out least-recently-used within a byte budget. It lives in
-[_kit/variants.py][] — the shared cache, brought by the `imaging` **or** the
-[`video`](video.md) feature, so both derive onto one cache. Hold one instance (its lock and
-eviction order are shared). `render_variant()` is the one call for the common case — it computes
-the key (folding imaging's `VERSION`) and renders for you, so you never repeat `(path, w, h, fit)`:
+`VariantCache` keeps the rendered JPEGs on disk — one per `(source, size, fit)`, named by a hash
+of the source's real path, size and mtime. When the byte budget is full it drops the least recently
+used. It lives in [_kit/variants.py][].
+
+One cache serves both features: the `imaging` and [`video`](video.md) features bring the same
+`VariantCache`. Hold a single instance, since its lock and eviction order are shared.
+
+`render_variant()` is the call for the common case. It builds the key and renders in one step, so
+you never repeat `(path, w, h, fit)`:
 
 ```python
 from ._kit.imaging import render_variant
@@ -68,9 +76,9 @@ variant = render_variant(cache, path, 480, 480, "contain")   # rendered once, th
 response = web.Response(body=variant.data, content_type="image/jpeg")
 ```
 
-Use `cache.get(...)` with a `make` callable only when the variant is not `render()`'s plain output
-(a different format, a palette). A burst of concurrent requests for one variant makes it once (the
-rest wait and read the result); a missing source is an `ImageError`, as with `render()`.
+Reach for `cache.get(...)` with a `make` callable only when the variant is not `render()`'s plain
+output — a different format, a palette. A burst of concurrent requests for one variant makes it
+once; the rest wait and read the result. A missing source raises `ImageError`, as with `render()`.
 
 | Call | What it does |
 |---|---|
@@ -84,28 +92,28 @@ rest wait and read the result); a missing source is an `ImageError`, as with `re
 | `cache.evict(keep=...)`, `cache.clear()` | trim to the budget, or empty the folder |
 | a budget of `0` | turns the cache off: it always makes, never stores |
 
-Size the budget above the working set: a budget smaller than the pictures in play makes every store
-evict one the next request renders again, so a repeating scan is all misses.
+Size the budget above the working set. A budget smaller than the pictures in play makes every
+store evict one the next request renders again, so a repeating scan is all misses.
 
-The cache **removes only files named like its own** (a 64-hex `.jpg`) and its own leftover temp
-files. Keep it under `.cache/<domain>/` so Home Assistant leaves it out of backups and the kit's
-[removal](utilities.md#when-the-integration-is-deleted) clears it with the integration. It is
-derived data: safe to clear, rebuilt on the next request.
+The cache **removes only files named like its own** — a 64-hex `.jpg` — and its own leftover temp
+files. Keep it under `.cache/<domain>/`. Home Assistant then leaves it out of backups, and the
+kit's [removal](utilities.md#when-the-integration-is-deleted) clears it with the integration. It
+is derived data: safe to clear, rebuilt on the next request.
 
 Each producer folds its own `VERSION` into the key through `version=`. When a new kit changes what
-`render()` produces, imaging's `VERSION` bumps, its old variants stop matching and are aged out, and
-browsers get the new picture at a new key — while another producer's variants (the `video`
-feature's posters and motion frames) are untouched, even in one shared cache.
+`render()` produces, imaging's `VERSION` bumps. Its old variants stop matching and age out, and
+browsers get the new picture at a new key. Another producer's variants — the `video` feature's
+posters and motion frames — stay untouched, even in one shared cache.
 
 ## HEIC and other formats
 
-iPhones save photos as HEIC, which browsers cannot show. This module stays HEIC-free — it does not
+iPhones save photos as HEIC, which browsers cannot show. This module stays HEIC-free: it does not
 import `pillow-heif`, so the kit carries no binary wheel a component may not need. A component that
-takes HEIC opts in:
+takes HEIC opts in with two steps:
 
-1. Add `pillow-heif` to `manifest.json` requirements (and pin the same version in the `test` group
-   of `pyproject.toml`, which a kit test checks). Match Home Assistant's version where it has one.
-2. Call `pillow_heif.register_heif_opener()` once, at setup — import a small module of the
+1. Add `pillow-heif` to `manifest.json` requirements. Pin the same version in the `test` group of
+   `pyproject.toml` — a kit test checks this — and match Home Assistant's version where it has one.
+2. Call `pillow_heif.register_heif_opener()` once, at setup. Import a small module of the
    integration's that does it, so it runs before the first render.
 
 ```python
@@ -114,16 +122,16 @@ import pillow_heif
 pillow_heif.register_heif_opener()  # after this, Pillow — and so render() — opens HEIC
 ```
 
-After that a HEIC is just another format to `render()`: read its size and EXIF time on upload,
-store the original, and render a JPEG for the full view (browsers cannot show HEIC) and the
-thumbnail on demand. Without the opener a HEIC file is a `picture_unreadable`, like any other
-format Pillow cannot read.
+After that a HEIC is just another format to `render()`. On upload, read its size and EXIF time and
+store the original. Render the JPEG for the full view (browsers cannot show HEIC) and the thumbnail
+on demand. Without the opener a HEIC is a `picture_unreadable`, like any other format Pillow cannot
+read.
 
 ## Errors
 
 `render()` and `prepare()` raise `ImageError(key, **placeholders)`. It carries a translation `key`,
 not a message — the integration owns the text. Map it to a translated Home Assistant error in the
-runtime (the layer that already catches the integration's own errors):
+runtime, the layer that already catches the integration's own errors:
 
 | `key` | When | Placeholders |
 |---|---|---|
@@ -132,12 +140,12 @@ runtime (the layer that already catches the integration's own errors):
 | `picture_invalid_fit` | a `fit` that is not `cover` or `contain` | `fit`, `allowed` |
 | `picture_invalid_size` | a width or height that is not positive | `width`, `height` |
 
-Give each key an `exceptions` entry in `translations/en.json` (and the other languages).
+Give each key an `exceptions` entry in `translations/en.json`, and in the other languages.
 
-Two edges to know when you rely on the errors: a JPEG is decoded reduced *before* the `MAX_PIXELS`
-check, so an oversized JPEG that scales down renders rather than raising `picture_too_large` (only
-the pixels actually decoded are bounded); and a crop's straightening angle (XMP `crs:CropAngle`) is
-read but not applied.
+Two edges are worth knowing. A JPEG is decoded reduced *before* the `MAX_PIXELS` check, so an
+oversized JPEG that scales down renders rather than raising `picture_too_large` — only the pixels
+actually decoded are bounded. And a crop's straightening angle (XMP `crs:CropAngle`) is read but
+not applied.
 
 ## Trying it
 
