@@ -311,6 +311,19 @@ def test_tokens_and_access_together_are_refused() -> None:
         kit.handler(tokens=lambda request: set(), access=need)
 
 
+def test_the_access_check_never_imports_at_request_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    """access.py is resolved once at import time, not per request: Home Assistant loads modules off
+    the event loop but flags an import_module call in the loop as a blocking call, and the error
+    path (status_of -> _not_allowed) runs on every 4xx. import_module must not be called now."""
+    kit = _kit()
+
+    def boom(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError("import_module called at request time (should be resolved at import)")
+
+    monkeypatch.setattr(importlib, "import_module", boom)
+    kit._not_allowed()  # the error path; must read the module resolved at import, not import now
+
+
 def _integration_views() -> list[type[HomeAssistantView]]:
     """The view classes of the integration's own modules (not the kit's)."""
     package = importlib.import_module(f"custom_components.{component_domain()}")
