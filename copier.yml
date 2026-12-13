@@ -96,7 +96,7 @@ ha_version:
   help: >-
     Home Assistant the tests run on (pytest-homeassistant of the same version pins it; the dev
     HA runs it too). A release at or after min_ha_version.
-  default: "2026.12.0"
+  default: "2026.12.2"
 
 starter:
   type: bool
@@ -176,7 +176,7 @@ frontend_version:
   help: >-
     home-assistant-frontend that ha_version's frontend integration requires (the panel's and the
     cards' tests load it); keep the default. `mise run kit:ha -- <version>` sets both, a kit test checks them.
-  default: "20261125.4"
+  default: "20261125.5"
 
 _skip_if_exists:
   - "kit.toml"
