@@ -615,6 +615,45 @@ def test_the_kit_version_is_the_home_assistant_it_is_for() -> None:
     )
 
 
+def test_feature_uses_covers_every_copier_feature() -> None:
+    """kit.py's FEATURE_USES, which `mise run kit:update` checks kit.toml against, must list every
+    feature copier.yml offers (plus panel, its own question). A feature the kit ships but that is
+    missing here (imaging, video once were) makes kit:update reject a component that uses it."""
+    kit_py = (ROOT / "template/tools/kit/scripts/kit.py").read_text()
+    block = re.search(r"FEATURE_USES = \{(.*?)\n\}", kit_py, re.S)
+    assert block is not None
+    known = set(re.findall(r'"(\w+)":', block.group(1)))
+    choices = set(yaml.safe_load((ROOT / "copier.yml").read_text())["features"]["choices"])
+    missing = sorted(choices - known)
+    assert not missing, f"FEATURE_USES is missing copier features: {missing}"
+    extra = sorted(known - choices - {"panel"})
+    assert not extra, f"FEATURE_USES has keys not in copier.yml features: {extra}"
+
+
+def test_kit_update_passes_an_unknown_feature_to_copier(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A kit.toml feature the installed kit.py does not know (one newer than the component's kit)
+    is a warning passed through, not a hard error: otherwise a component could never adopt a
+    feature newer than its own kit.py, which validates before copier brings the new one."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "kit_under_test", ROOT / "template/tools/kit/scripts/kit.py"
+    )
+    assert spec is not None
+    assert spec.loader is not None
+    kit_mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(kit_mod)
+
+    (tmp_path / "kit.toml").write_text('features = ["actions", "a_future_feature"]\n')
+    (tmp_path / ".copier-answers.yml").write_text("features:\n- actions\npanel: false\n")
+    monkeypatch.chdir(tmp_path)
+    wanted, _now = kit_mod.features_wanted()  # must not raise
+    assert "a_future_feature" in wanted
+    assert "a_future_feature" in capsys.readouterr().err
+
+
 @pytest.mark.parametrize(
     ("version", "ok"),
     [("2026.12.0", True), ("2026.12.0.3", True), ("2026.12.1", False), ("0.1.0", False)],

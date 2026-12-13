@@ -1,11 +1,12 @@
 name: release
 
-# The kit is released through a pull request. A release PR adds the `## <version>` section to
-# CHANGELOG.md; ci.yaml runs on it like any PR. When it merges to main this workflow runs CI
-# again on the merge commit and, if that version has no tag yet, tags it v<version> and pushes
-# the tag. The PR's CI is the gate: a release is never tagged before its tests pass. Components
-# pick up the newest tag with `mise run kit:update` (there is no GitHub release to build: the
-# kit is a template, not an integration).
+# The kit is released through a pull request. ci.yaml runs on the PR and is the gate: a release
+# is never tagged before its tests pass. main is protected — required status checks and "require
+# branches to be up to date before merging" — so the merge commit is exactly what the PR's CI
+# tested; this workflow does not re-run CI, it only tags. On each push to main it tags v<version>
+# when CHANGELOG.md's newest version has no tag yet (otherwise it is a no-op) and pushes the tag.
+# Components pick up the newest tag with `mise run kit:update` (there is no GitHub release to
+# build: the kit is a template, not an integration).
 on:
   push:
     branches: [main]
@@ -14,11 +15,7 @@ permissions:
   contents: read
 
 jobs:
-  ci:
-    uses: ./.github/workflows/ci.yaml # zizmor: ignore[self-repository] GitHub documents ./ for a workflow in the same repository
-
   tag:
-    needs: ci
     runs-on: ubuntu-latest
     permissions:
       contents: write # create and push the release tag

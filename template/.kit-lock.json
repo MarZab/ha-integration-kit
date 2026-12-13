@@ -156,7 +156,7 @@
     "tools/kit/scripts/devenv.py": "e9260bfef33c0f07",
     "tools/kit/scripts/devha.py": "9a097e44f5a2fe2f",
     "tools/kit/scripts/ha_upgrade.py": "c0a0ac3e134fdde5",
-    "tools/kit/scripts/kit.py": "0f3fa1605acf803e",
+    "tools/kit/scripts/kit.py": "4415abc4a693aea2",
     "tools/kit/scripts/kit_status.py": "ed785ce00615b813",
     "tools/kit/scripts/kitlock.py": "552ffdc9f6113e2b",
     "tools/kit/scripts/panel_check.py": "22c18b168384098c",
