@@ -653,6 +653,30 @@ def test_release_plans_the_tag_from_the_remote(tmp_path: Path) -> None:
         release.plan("origin", repo)
 
 
+def test_release_tags_without_a_configured_git_identity(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """release.yaml's tag job runs on a fresh checkout with no git identity; the annotated tag
+    is still created (and pushed), because release.py supplies the tagger inline."""
+    remote, repo = tmp_path / "remote.git", tmp_path / "kit"
+    git(tmp_path, "init", "-q", "--bare", "-b", "main", str(remote))
+    git(tmp_path, "init", "-q", "-b", "main", str(repo))
+    git(repo, "commit", "-q", "--allow-empty", "-m", "seed")  # a HEAD to tag
+    git(repo, "remote", "add", "origin", str(remote))
+
+    # Strip every identity, as a fresh CI runner has, and forbid auto-detection, so tagging fails
+    # unless release.py passes one: without the fix this raises "Committer identity unknown".
+    for var in ("GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL"):
+        monkeypatch.delenv(var, raising=False)
+    config = tmp_path / "gitconfig"
+    config.write_text("[user]\n\tuseConfigOnly = true\n")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(config))
+    monkeypatch.setenv("GIT_CONFIG_SYSTEM", str(tmp_path / "nonexistent"))
+
+    release.tag_and_push("v9.9.9", "ha-integration-kit 9.9.9", "origin", repo)
+    assert release.on_remote("origin", "v9.9.9", repo)
+
+
 def test_kit_status_shows_the_version_and_edited_template_files(
     template: Path, tmp_path: Path
 ) -> None:

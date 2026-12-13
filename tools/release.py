@@ -32,6 +32,16 @@ ROOT = Path(__file__).resolve().parents[1]
 # (like the weekly drift workflow, .github/workflows/drift.yaml) fails when they differ from it.
 DRIFT_CHECKS = ("tools/ha_theme.py", "tools/ha_elements.py")
 
+# A fresh CI checkout (actions/checkout) configures no git identity, and an annotated tag needs a
+# tagger: release.yaml's tag job would fail with "Committer identity unknown". The tag is created
+# with this identity passed inline, so release.py tags in any CI without a git config step.
+TAGGER = (
+    "-c",
+    "user.name=github-actions[bot]",
+    "-c",
+    "user.email=41898282+github-actions[bot]@users.noreply.github.com",
+)
+
 
 class ReleaseError(Exception):
     """Why the release cannot go ahead."""
@@ -94,6 +104,13 @@ def gates(cwd: Path = ROOT) -> None:
             raise ReleaseError(f"{tool} --check: the generated files differ; run {tool}")
 
 
+def tag_and_push(tag: str, message: str, remote: str = "origin", cwd: Path = ROOT) -> None:
+    """Create the annotated tag with a CI-safe identity (a fresh checkout configures none) and
+    push it to `remote`."""
+    git(*TAGGER, "tag", "--annotate", tag, "--message", message, cwd=cwd)
+    git("push", remote, tag, cwd=cwd)
+
+
 def tag_release(remote: str = "origin", cwd: Path = ROOT) -> str | None:
     """Tag the pending version on HEAD and push the tag, when `remote` does not have it yet.
     Returns the tag created, or None when it is already released. Runs the gates first."""
@@ -101,8 +118,7 @@ def tag_release(remote: str = "origin", cwd: Path = ROOT) -> str | None:
     if not create:
         return None
     gates(cwd)
-    git("tag", "--annotate", tag, "--message", f"ha-integration-kit {tag[1:]}", cwd=cwd)
-    git("push", remote, tag, cwd=cwd)
+    tag_and_push(tag, f"ha-integration-kit {tag[1:]}", remote, cwd)
     return tag
 
 
