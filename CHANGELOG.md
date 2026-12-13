@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026.12.2.1
+
+### Fixed
+
+- **`mise run kit:update` rejected the `imaging` and `video` features.** `kit.py`'s feature table
+  (`FEATURE_USES`, which the update checks `kit.toml` against) was missing `imaging` and `video`,
+  so a component using either could not update ("unknown features in kit.toml: ['imaging',
+  'video']"). Both are listed now, and a test keeps `FEATURE_USES` in step with `copier.yml`'s
+  feature choices.
+
+### Changed
+
+- **`mise run kit:update` no longer hard-fails on a feature newer than the installed kit.** A
+  `kit.toml` feature the component's current `kit.py` does not know is now a warning and is passed
+  to copier, which checks it against the template being updated to (a real typo still fails there).
+  A component can adopt a feature newer than its own kit in one step, instead of being blocked by
+  its older `kit.py` before the update that would bring the newer one.
+
 ## 2026.12.2
 
 Built for Home Assistant 2026.12.2 (frontend 20261125.5), the release the tests and the dev

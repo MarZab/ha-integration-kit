@@ -3,7 +3,6 @@ name: ci
 on:
   pull_request:
   workflow_dispatch:
-  workflow_call: # release.yaml runs this on main after a merge, before it tags
 
 permissions:
   contents: read
