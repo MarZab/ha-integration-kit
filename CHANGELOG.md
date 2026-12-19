@@ -35,7 +35,9 @@
   `hacs`, `codeql` (Python, TypeScript and the workflows), `dependabot` (security updates
   only), `dependency_review`, `scorecard` (not by default: it grades review habits a
   one-person repository cannot meet). It needs a repository on github.com: with another
-  host's URL it is off by default, and asking for it is refused.
+  host's URL it is off by default, and asking for it is refused. `dependency_review` needs
+  the repository's dependency graph (a GitHub setting): without it the check fails with
+  "Forbidden".
 - **A `windows` step** (off by default) runs setup, the task list, lint and `kit:status` on
   Windows, for a component whose contributors work there. Never the tests: Home Assistant's
   test dependencies do not all build on Windows.

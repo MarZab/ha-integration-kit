@@ -129,11 +129,15 @@ while it runs.
 | Step | What it does |
 |---|---|
 | `hacs` | `hacs.json`, and HACS's validation (check `hacs`) |
-| `codeql` | code scanning of Python, TypeScript (with a frontend) and the workflows |
+| `codeql` | code scanning of Python, TypeScript (with a frontend) and the workflows. A private repository needs GitHub Code Security for it |
 | `dependabot` | security updates only; the kit pins versions |
-| `dependency_review` | a pull request that adds a vulnerable dependency fails |
+| `dependency_review` | a pull request that adds a vulnerable dependency fails. Needs the repository's dependency graph: without it the check fails with "Forbidden" |
 | `scorecard` | OpenSSF Scorecard. Off by default: it grades review habits a one-person repository cannot meet |
 | `windows` | setup, the task list, lint and `kit:status` on Windows (check `windows`), for a component whose contributors work there. Off by default. Not the tests: Home Assistant's test dependencies do not all build on Windows |
+
+The dependency graph is a repository setting on GitHub: Settings > Advanced Security >
+Dependency graph. It is on for most public repositories; a private one, or one where it was
+turned off, needs it enabled, or `dependency_review` taken out of `steps`.
 
 For `dependabot`, turn on Dependabot alerts and security updates under **Settings > Security**.
 zizmor audits every workflow in `mise run lint`.
