@@ -607,10 +607,39 @@ def test_a_repository_elsewhere(template: Path, tmp_path: Path) -> None:
     assert kitlock.setting_problems(out, "demo_thing") == []  # no hacs.json wanted
 
 
+def test_release_tag_publishes_nothing(template: Path, tmp_path: Path) -> None:
+    """release = "tag" with GitHub CI: the release task tags, no workflow publishes."""
+    out = generate(template, tmp_path / "ha-demo-thing", release="tag")
+    names = sorted(p.name for p in (out / ".github/workflows").iterdir())
+    assert "ci.yaml" in names
+    assert "release.yaml" not in names
+    assert (out / "tools/kit/release").is_file()
+    env = os.environ | {"DOMAIN": "demo_thing"}
+    plan = _release(out, env, "0.1.0", "--dry-run").stdout
+    assert "directly (release: tag)" in plan
+    assert "the tag is the release" in plan
+    _kit_files_match(out)
+
+
 def test_repository_settings_pr_needs_github_ci(template: Path, tmp_path: Path) -> None:
     for mode in ("github", "github-pr"):
         with pytest.raises(ValueError, match=f"{mode} needs GitHub CI"):
             generate(template, tmp_path / mode, ci_github=False, release=mode)
+
+
+def test_release_none_releases_nothing(template: Path, tmp_path: Path) -> None:
+    """release = "none": no release workflow, no release task and none of the release scripts;
+    a "tag" release has the task without the scripts only a GitHub release runs."""
+    out = generate(template, tmp_path / "ha-demo-thing", release="none")
+    assert not (out / "tools/kit/release").exists()
+    names = sorted(p.name for p in (out / ".github/workflows").iterdir())
+    assert "release.yaml" not in names
+    assert "release-on-merge.yaml" not in names
+    assert not list((out / "tools/kit/scripts").glob("release*"))
+    tagged = generate(template, tmp_path / "ha-tagged", release="tag")
+    scripts = sorted(p.name for p in (tagged / "tools/kit/scripts").glob("release*"))
+    assert scripts == ["release.py", "release_assets.py"]
+    _kit_files_match(out)
 
 
 @pytest.mark.full
@@ -777,6 +806,137 @@ def _release(out: Path, env: dict[str, str], *args: str) -> subprocess.Completed
         text=True,
         env=env,
     )
+
+
+def test_release_opens_a_release_branch_with_the_stamps(template: Path, tmp_path: Path) -> None:
+    """With release = "github-pr", `mise run release patch` pushes the branch release-X.Y.Z with the
+    version (manifest.json, the stamps) and CHANGELOG.md, for a pull request: no tag, nothing
+    pushed to main."""
+    out, env = _release_repo(template, tmp_path, release="github-pr")
+    assert (out / ".github/workflows/release-on-merge.yaml").is_file()
+    with (out / "pyproject.toml").open("a") as file:
+        file.write(RELEASE_EXTRAS)
+    (out / "worker").mkdir()
+    (out / "worker" / "version.ts").write_text('export const VERSION = "0.0.0";\n')
+    git(out, "add", "-A")
+    git(out, "commit", "-qm", "extras")
+    git(out, "push", "-q", "origin", "main")
+    main_before = git(out, "rev-parse", "main")
+
+    def release(*args: str) -> subprocess.CompletedProcess[str]:
+        return _release(out, env, *args)
+
+    shown = release()
+    assert "worker/version.ts says 0.0.0, not 0.1.0" in shown.stdout
+    assert "mise run release 0.1.0" in shown.stdout  # no `--` needed
+    # the CHANGELOG section is the release's text: required
+    refused = release("patch", "--dry-run")
+    assert refused.returncode == 1
+    assert "CHANGELOG.md has no '## 0.1.1' section" in refused.stderr
+    # written but not committed: it goes into the release commit
+    changelog = out / "CHANGELOG.md"
+    changelog.write_text(
+        changelog.read_text().replace("## 0.1.0", "## 0.1.1\n\nA fix.\n\n## 0.1.0")
+    )
+    plan = release("patch", "--dry-run")
+    assert plan.returncode == 0, plan.stderr
+    assert "branch release-0.1.1 off main" in plan.stdout
+    assert "worker/version.ts: the version written as 0.1.1" in plan.stdout
+    assert "through a pull request (release: github-pr)" in plan.stdout
+    done = release("patch", "--yes")
+    assert done.returncode == 0, done.stderr
+    assert git(out, "rev-parse", "--abbrev-ref", "HEAD").strip() == "release-0.1.1"
+    assert not git(out, "status", "--porcelain").strip()
+    assert set(git(out, "show", "--name-only", "--format=", "HEAD").split()) == {
+        "CHANGELOG.md",
+        "custom_components/demo_thing/manifest.json",
+        "worker/version.ts",
+    }
+    assert git(out, "log", "-1", "--format=%s").strip() == "Release v0.1.1"
+    assert 'VERSION = "0.1.1"' in (out / "worker" / "version.ts").read_text()
+    origin = tmp_path / "origin.git"
+    assert git(origin, "rev-parse", "release-0.1.1") == git(out, "rev-parse", "HEAD")
+    assert git(origin, "rev-parse", "main") == main_before  # main is the pull request's
+    assert not git(origin, "tag", "--list").strip()  # tagged only after the merge
+    assert not git(out, "tag", "--list").strip()
+
+    # the branch is open: a second release of the version is refused
+    git(out, "switch", "-q", "main")
+    git(out, "branch", "-q", "-D", "release-0.1.1")
+    again = release("0.1.1", "--dry-run")
+    assert again.returncode == 1
+    assert "origin already has branch release-0.1.1" in again.stderr
+
+    def assets(what: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, "tools/kit/scripts/release_assets.py", what],
+            cwd=out,
+            capture_output=True,
+            text=True,
+        )
+
+    assert assets("build").stdout.strip() == "release:assets"
+    missing = assets("files")
+    assert missing.returncode == 1
+    assert "dist/*.zip: no such file" in missing.stderr
+    (out / "dist").mkdir()
+    (out / "dist" / "setup.zip").write_bytes(b"zip")
+    assert assets("files").stdout.split() == ["dist/setup.zip"]
+
+    # a stamp that does not match once stops the release before anything changes
+    (out / "worker" / "version.ts").write_text("nothing\n")
+    git(out, "commit", "-qam", "broken stamp")
+    refused = release("patch", "--yes")
+    assert refused.returncode == 1
+    assert "matches 0 times" in refused.stderr
+    assert '"version": "0.1.0"' in (out / "custom_components/demo_thing/manifest.json").read_text()
+    assert git(out, "rev-parse", "--abbrev-ref", "HEAD").strip() == "main"
+
+
+def test_release_tag_after_the_merge(template: Path, tmp_path: Path) -> None:
+    """kit.py release:tag (release.py --tag; CI, after the merge, no git identity) tags
+    manifest.json's version here (the workflow pushes it), once, only when the push brought the
+    release task's commit and CHANGELOG.md has the section, and tells the workflow what it did."""
+    out, env = _release_repo(template, tmp_path)
+    ci = {k: v for k, v in env.items() if not k.startswith("GIT_")}
+    ci |= {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", "HOME": str(tmp_path)}
+    output = tmp_path / "github_output"
+    ci["GITHUB_OUTPUT"] = str(output)
+    git(out, "push", "-q", "origin", "main")
+    origin = tmp_path / "origin.git"
+    manifest = out / "custom_components/demo_thing/manifest.json"
+
+    def tag_run(said: str, written: str) -> None:
+        output.unlink(missing_ok=True)
+        result = _release(out, ci, "--tag")
+        assert result.returncode == 0, result.stderr
+        assert said in result.stdout, result.stdout
+        assert output.read_text() == written
+
+    # a new component's first push: the starter's 0.1.0 has its section, but nobody released it
+    tag_run("no commit 'Release v0.1.0' since the last release", "tag=v0.1.0\ncreated=false\n")
+    assert git(out, "tag", "--list") == ""
+
+    git(out, "commit", "-q", "--allow-empty", "-m", "Release v0.1.0")
+    tag_run("tagged v0.1.0", "tag=v0.1.0\ncreated=true\nmessage=Demo Thing 0.1.0\n")
+    assert git(out, "rev-parse", "v0.1.0^{commit}") == git(out, "rev-parse", "HEAD")
+    assert "github-actions[bot]" in git(out, "for-each-ref", "--format=%(taggername)", "refs/tags")
+    assert git(origin, "tag", "--list") == ""  # the workflow's last step pushes it
+    tag_run("v0.1.0 already exists", "tag=v0.1.0\ncreated=false\n")
+
+    # a version set by hand: not without its CHANGELOG section, and not with it either
+    manifest.write_text(manifest.read_text().replace('"0.1.0"', '"0.1.5"'))
+    git(out, "commit", "-qam", "version by hand")
+    tag_run("no '## 0.1.5' section", "tag=v0.1.5\ncreated=false\n")
+    changelog = out / "CHANGELOG.md"
+    changelog.write_text(changelog.read_text().replace("## 0.1.0", "## 0.1.5\n\nx\n\n## 0.1.0"))
+    git(out, "commit", "-qam", "Release v0.1.0")  # an older release's subject does not count
+    tag_run("no commit 'Release v0.1.5' since the last release", "tag=v0.1.5\ncreated=false\n")
+
+    # a squash merge names the release commit with the pull request's number
+    git(out, "commit", "-q", "--allow-empty", "-m", "Release v0.1.5 (#12)")
+    tag_run("tagged v0.1.5", "tag=v0.1.5\ncreated=true\nmessage=Demo Thing 0.1.5\n")
+    assert git(out, "tag", "--list").split() == ["v0.1.0", "v0.1.5"]
 
 
 def test_copier_version_is_the_same_everywhere() -> None:
@@ -1014,6 +1174,28 @@ def test_install_fills_config_flow_forms_from_defaults_and_answers() -> None:
     assert devha.step_input(schema, {}) is None  # token: no default, no answer
     assert devha.step_input(schema, {"token": "x"}) == {"folders": ["local"], "token": "x"}
     assert devha.step_input(schema[:2], {"folders": ["a"]}) == {"folders": ["a"]}
+
+
+def test_the_release_workflow_takes_a_tag_from_a_caller() -> None:
+    """A tag pushed with GITHUB_TOKEN starts no workflow, so a component's workflow that tags in
+    Actions calls release.yaml with the tag; a pushed tag still releases on its own."""
+    workflow = yaml.safe_load(RELEASE_YAML.read_text())
+    on = workflow[True]  # YAML 1.1 reads the key `on` as True
+    assert on["push"] == {"tags": ["v*"]}
+    assert on["workflow_call"]["inputs"]["tag"] == {
+        "description": "The tag to release (vX.Y.Z), already pushed",
+        "required": True,
+        "type": "string",
+    }
+    assert workflow["env"]["TAG"] == "${{ inputs.tag || github.ref_name }}"
+    steps = workflow["jobs"]["build"]["steps"]
+    (checkout,) = [s for s in steps if s.get("uses", "").startswith("actions/checkout@")]
+    assert checkout["with"]["ref"] == "refs/tags/${{ env.TAG }}"
+    # when called, github.ref_name is the caller's branch: nothing reads it but TAG
+    text = RELEASE_YAML.read_text()
+    assert "GITHUB_REF_NAME" not in text
+    code = "\n".join(line.split("#")[0] for line in text.splitlines())
+    assert code.count("github.ref_name") == 1
 
 
 @pytest.mark.parametrize(
@@ -1410,6 +1592,58 @@ def test_release_only_from_the_default_branch_up_to_date(template: Path, tmp_pat
     assert release().returncode == 0
     (out / "notes.txt").write_text("y")  # only CHANGELOG.md may be uncommitted
     assert "uncommitted changes" in release().stderr
+
+
+def test_release_directly(template: Path, tmp_path: Path) -> None:
+    """With release = "github", the release commit (with the uncommitted CHANGELOG.md section)
+    and its tag go to main at once; a refused push undoes both and keeps the CHANGELOG.md
+    edit."""
+    out, env = _release_repo(template, tmp_path)
+    assert not (out / ".github/workflows/release-on-merge.yaml").exists()
+    git(out, "push", "-q", "origin", "main")
+    origin = tmp_path / "origin.git"
+    changelog = out / "CHANGELOG.md"
+    notes = changelog.read_text().replace("## 0.1.0", "## 0.1.1\n\nA fix.\n\n## 0.1.0")
+    changelog.write_text(notes)
+    plan = _release(out, env, "patch", "--dry-run")
+    assert plan.returncode == 0, plan.stderr
+    assert "directly (release: github)" in plan.stdout
+    assert "push main and v0.1.1 to origin" in plan.stdout
+
+    hook = origin / "hooks" / "pre-receive"
+    hook.write_text("#!/bin/sh\necho refused >&2\nexit 1\n")
+    hook.chmod(0o755)
+    head = git(out, "rev-parse", "HEAD").strip()
+    failed = _release(out, env, "patch", "--yes")
+    assert failed.returncode == 1
+    assert "nothing changed" in failed.stderr
+    assert git(out, "rev-parse", "HEAD").strip() == head
+    assert not git(out, "tag", "--list").strip()
+    assert changelog.read_text() == notes  # the notes are kept
+    status = git(out, "status", "--porcelain").splitlines()
+    assert [line.strip() for line in status] == ["M CHANGELOG.md"]  # the version is not
+
+    hook.unlink()
+    done = _release(out, env, "patch", "--yes")
+    assert done.returncode == 0, done.stderr
+    assert git(origin, "rev-parse", "main") == git(out, "rev-parse", "HEAD")
+    assert git(origin, "rev-parse", "v0.1.1^{commit}") == git(out, "rev-parse", "HEAD")
+    assert set(git(out, "show", "--name-only", "--format=", "HEAD").split()) == {
+        "CHANGELOG.md",
+        "custom_components/demo_thing/manifest.json",
+    }
+
+
+def test_release_branch_tags_and_pushes(template: Path, tmp_path: Path) -> None:
+    """--branch: the release commit and the tag pushed at once from the fix's branch."""
+    out, env = _release_repo(template, tmp_path)
+    git(out, "push", "-q", "origin", "main")
+    git(out, "checkout", "-q", "-b", "fix-0.1")
+    done = _release(out, env, "0.1.0", "--branch", "--yes")
+    assert done.returncode == 0, done.stderr
+    origin = tmp_path / "origin.git"
+    assert git(origin, "rev-parse", "v0.1.0^{commit}") == git(out, "rev-parse", "HEAD")
+    assert git(origin, "rev-parse", "fix-0.1") == git(out, "rev-parse", "HEAD")
 
 
 def test_npm_in_ci_uses_the_lock_as_committed(

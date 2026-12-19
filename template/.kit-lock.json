@@ -1,6 +1,5 @@
 {
   "files": {
-    ".github/workflows/release.yaml": "7a304aefed894b17",
     "custom_components/{domain}/_kit/__init__.py": "e85057fddd1a57b0",
     "custom_components/{domain}/_kit/access.py": "7a0085c40fced75a",
     "custom_components/{domain}/_kit/backup.py": "5b59ac4791a59834",
@@ -150,7 +149,7 @@
     "tools/kit/kit/status": "3722c841238c7ca9",
     "tools/kit/kit/update": "c5343c8d0fd56a78",
     "tools/kit/lint": "b6243f8b59a4b159",
-    "tools/kit/release": "07cef4aae065a644",
+    "tools/kit/release": "6cef0c3e45f1acf9",
     "tools/kit/scripts/card_check.py": "c6f370157307fb2c",
     "tools/kit/scripts/ci_settings.py": "d719da5e0d4b7a01",
     "tools/kit/scripts/dev_install.py": "07d541526015c142",
@@ -162,7 +161,7 @@
     "tools/kit/scripts/kit_status.py": "ed785ce00615b813",
     "tools/kit/scripts/kitlock.py": "552ffdc9f6113e2b",
     "tools/kit/scripts/panel_check.py": "22c18b168384098c",
-    "tools/kit/scripts/release.py": "6bf17cdb48d67b15",
+    "tools/kit/scripts/release.py": "796dc46b3821cca7",
     "tools/kit/scripts/release_assets.py": "7976372f5b404b60",
     "tools/kit/scripts/release_channel.sh": "d22baa47c43a3859",
     "tools/kit/scripts/release_notes.py": "010d01e290da36db",
@@ -325,6 +324,11 @@
       "tsconfig.json",
       "vite.config.ts"
     ],
+    "github_release": [
+      "tools/kit/scripts/release_channel.sh",
+      "tools/kit/scripts/release_notes.py",
+      "tools/kit/scripts/release_zip.py"
+    ],
     "grants": [
       "custom_components/{domain}/_kit/access.py",
       "tests/kit/fixtures/stores/AccessStore/v1.1.json",
@@ -343,6 +347,11 @@
       "tests/kit/test_panel.py",
       "tools/kit/dev/panel",
       "tools/kit/scripts/panel_check.py"
+    ],
+    "releases": [
+      "tools/kit/release",
+      "tools/kit/scripts/release.py",
+      "tools/kit/scripts/release_assets.py"
     ],
     "variants": [
       "custom_components/{domain}/_kit/variants.py",

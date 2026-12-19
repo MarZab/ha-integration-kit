@@ -42,6 +42,32 @@
 - Fixed: `weekly.yaml` ran `setup` without `--locked` and printed no dev Home Assistant log,
   unlike `ci.yaml`.
 
+### Releases
+
+- **`release = "tag" | "github" | "github-pr" | "none"` in `kit.toml`.** `github` is the old
+  release; `github-pr` releases through a pull request; `tag` only tags; `none` has no
+  `release` task. The GitHub ones need `[ci.github]`. The release scripts are generated only
+  with a mode that uses them.
+- **`mise run release patch`** (no `--` needed) commits the version (`manifest.json` and the
+  stamps) with `CHANGELOG.md`, whose `## X.Y.Z` section is now required (an uncommitted edit
+  goes into the release commit).
+  - `github-pr` pushes the commit on a new branch `release-X.Y.Z` and prints the link for the
+    pull request. On the merge `release-on-merge.yaml` tags it and calls `release.yaml`.
+  - `github` and `tag` push the commit and the tag at once; a refused push keeps the
+    `CHANGELOG.md` edit.
+  - `--branch` releases a fix directly from another branch. Without a terminal the task prints
+    the plan and says it needs `--yes`.
+  - The task follows what `kit:update` last wrote (`.copier-answers.yml`), not `kit.toml`, so a
+    changed setting takes effect with its files.
+- **`release.yaml` can be called with a tag** (`on: workflow_call`, input `tag`): a tag pushed
+  with Actions' `GITHUB_TOKEN` starts no workflow, so a tag made in a workflow was never
+  released until now. A pushed tag still releases on its own.
+- Fixed: a new component's first push published 0.1.0 with `github-pr`, and so did a version
+  changed by hand with a CHANGELOG section. `release-on-merge.yaml` tags only when the push
+  brought the release task's commit, `Release vX.Y.Z` (a squash merge's ` (#12)` allowed).
+- Fixed: the tag job's token was available to every tool it installed. The tag job can only
+  read; a push job that runs nothing but git makes the tag and pushes it.
+
 ## 2026.12.2.1
 
 ### Fixed
