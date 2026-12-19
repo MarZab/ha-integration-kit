@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026.12.2.3
+
+- `jdx/mise-action` 5.6.0 in every workflow (was 5.5.0).
+
 ## 2026.12.2.2
 
 ### Settings
