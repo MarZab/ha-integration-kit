@@ -140,6 +140,12 @@
 - Fixed: a required `ha-input` showed two asterisks in a panel. The theme filled in Web
   Awesome's own required marker, which Home Assistant leaves unset.
 
+### The dev Home Assistant
+
+- `DEV_PROJECT` names the dev Home Assistant's Compose project, for a second checkout of one
+  component.
+- Fixed: `dev:panel` could screenshot Home Assistant's loading screen. It waits for it to go.
+
 ## 2026.12.2.1
 
 ### Fixed
