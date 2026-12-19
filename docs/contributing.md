@@ -75,13 +75,14 @@ from the template's, and a test fails when they differ. Change a workflow in `te
 
 | Workflow | Runs |
 |---|---|
-| `ci.yaml` | every `ci:*` task in `tools/tasks/ci/`, each a job: `ci:lint`, `ci:test`, `ci:test-full`, `ci:drift`; and the kit's own Windows job |
+| `ci.yaml` | every `ci:*` task in `tools/tasks/ci/`, each a job: `ci:lint`, `ci:test`, `ci:test-full`, `ci:drift` |
 | `weekly.yaml` | every `weekly:*` task in `tools/tasks/weekly/`: `weekly:drift` |
 | `codeql.yaml` | code scanning of Python, TypeScript and the workflows |
 | `dependency-review.yaml` | fails a pull request that adds a vulnerable dependency |
 
 `release.yaml`, `docs.yaml` and `dependabot.yml` are the kit's own. The required checks on
-`main` are the job names: `ci:lint`, `ci:test`, `ci:test-full`, `ci:drift` and `windows`.
+`main` are the job names: `ci:lint`, `ci:test`, `ci:test-full` and `ci:drift`. The kit runs no Windows job; a component
+can turn one on (the `windows` step), and `uv run pytest -m tooling` runs the same tasks here.
 
 ## Docs
 

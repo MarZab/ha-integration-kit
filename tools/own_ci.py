@@ -2,7 +2,7 @@
 component gets (template/), so a fix there cannot skip the kit. Run by `mise run lock`;
 `--check` (a test) fails when they differ.
 
-    ci.yaml                 the template's, without the HACS job, with the kit's Windows job
+    ci.yaml                 the template's, without the HACS and Windows jobs
     weekly.yaml             the template's
     codeql.yaml             the template's, rendered with a frontend (Python, TypeScript, actions)
     dependency-review.yaml  the template's
@@ -35,25 +35,6 @@ OWN_CI_COMMENT = """
 # pull request's run is the gate of a release (release.yaml only tags)."""
 SHALLOW = "        with:\n          persist-credentials: false\n"
 
-WINDOWS = """
-  # The kit's own, not in the template: the kit works on Windows (its tasks are Python files with
-  # a shebang that mise reads there): a generated component's setup, task list, lint, release
-  # and kit:status. Components run no Windows job: Home Assistant's test dependencies do not all
-  # build there.
-  windows:
-    runs-on: windows-latest
-    defaults:
-      run:
-        shell: pwsh
-    steps:
-      - uses: {checkout}
-        with:
-          persist-credentials: false
-      - uses: {mise}
-      - run: uv sync --locked
-      - run: uv run pytest -m tooling -s
-"""
-
 
 def _own(text: str) -> str:
     assert text.startswith(HEADER), "a template workflow starts with the kit's header"
@@ -80,10 +61,7 @@ def ci() -> str:
     steps = text.index("      - run: mise run setup")
     start = text.rindex(SHALLOW, 0, steps)
     text = text[:start] + SHALLOW + "          fetch-depth: 0\n" + text[start + len(SHALLOW) :]
-    windows = WINDOWS.format(
-        checkout=_uses(text, "actions/checkout"), mise=_uses(text, "jdx/mise-action")
-    )
-    return _own(text) + windows
+    return _own(text)
 
 
 def codeql() -> str:

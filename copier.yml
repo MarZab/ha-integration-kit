@@ -128,12 +128,12 @@ ci_github_steps:
   multiselect: true
   when: "{{ ci_github }}"
   help: >-
-    GitHub's own CI features, each on its own (the default: all but scorecard). hacs: hacs.json
+    GitHub's own CI features, each on its own (the default: all but scorecard and windows). hacs: hacs.json
     and HACS's validation; codeql: code scanning; dependabot: security updates of dependencies
     (no version updates: the kit pins them); dependency_review: a pull request adding a
     vulnerable dependency fails; scorecard: OpenSSF Scorecard (it also grades review habits a
-    one-person repository cannot meet).
-  choices: [hacs, codeql, dependabot, dependency_review, scorecard]
+    one-person repository cannot meet); windows: the tasks (not the tests) on Windows.
+  choices: [hacs, codeql, dependabot, dependency_review, scorecard, windows]
   default: [hacs, codeql, dependabot, dependency_review]
 
 release:

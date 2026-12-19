@@ -36,6 +36,9 @@
   only), `dependency_review`, `scorecard` (not by default: it grades review habits a
   one-person repository cannot meet). It needs a repository on github.com: with another
   host's URL it is off by default, and asking for it is refused.
+- **A `windows` step** (off by default) runs setup, the task list, lint and `kit:status` on
+  Windows, for a component whose contributors work there. Never the tests: Home Assistant's
+  test dependencies do not all build on Windows.
 - A newer push to a pull request stops its older CI run; other runs always finish.
 - Fixed: `ci:oldest-ha` always failed without a `hacs.json`. It reads `min_ha_version` from
   `.copier-answers.yml` then.
@@ -197,8 +200,8 @@
 - **The kit runs the CI its components get.** Its `ci.yaml`, `weekly.yaml`, `codeql.yaml` and
   `dependency-review.yaml` are written from the template's (`tools/own_ci.py`, in
   `mise run lock`); its checks are `ci:*` and `weekly:*` tasks (`ci:lint`, `ci:test`,
-  `ci:test-full`, `ci:drift`, `weekly:drift`), which are the new required checks on `main`,
-  with `windows`. `drift.yaml` is gone.
+  `ci:test-full`, `ci:drift`, `weekly:drift`), which are the new required checks on `main`.
+  `drift.yaml` is gone, and so is the kit's Windows job (a component can turn one on).
 - The kit releases through a pull request; its tag is pushed by a job that runs nothing but
   git.
 - Fixed: `mise run lint` linted the newest tag, not the template as it is. It renders `HEAD`

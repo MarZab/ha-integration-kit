@@ -44,6 +44,7 @@ def main() -> int:
                         "dependabot",
                         "dependency_review",
                         "scorecard",
+                        "windows",
                     ],
                 },
                 defaults=True,

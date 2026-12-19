@@ -16,7 +16,7 @@ What changes on the way, and only that:
 - import paths: the kit's layout, `.js` endings;
 - element names in strings (`"ha-svg-icon"`, `localName === "ha-icon-button"`, the selectors
   given to @query) become the integration's own names where the kit carries that element; in
-  templates and css the kit's Web Awesome build renames them (agenda-ha-button), as it does
+  templates and css the kit's Web Awesome build renames them (pantry-ha-button), as it does
   Web Awesome's. Other ha-* elements stay Home Assistant's own (LEFT_TO_HOME_ASSISTANT).
 
 Every import must be resolved through the tables below: an element the kit carries

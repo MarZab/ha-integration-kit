@@ -461,7 +461,7 @@ def ci_settings(out: Path) -> list[str]:
 
 
 DEFAULT_STEPS = ["hacs", "codeql", "dependabot", "dependency_review"]
-ALL_STEPS = [*DEFAULT_STEPS, "scorecard"]
+ALL_STEPS = [*DEFAULT_STEPS, "scorecard", "windows"]
 
 
 def test_repository_settings_default(template: Path, tmp_path: Path) -> None:
@@ -1045,7 +1045,7 @@ def test_the_kit_own_ci_is_the_template(tmp_path: Path) -> None:
         "weekly.yaml",
     ]
     ci = yaml.safe_load((own / "ci.yaml").read_text())
-    assert sorted(ci["jobs"]) == ["run", "settings", "windows"]
+    assert sorted(ci["jobs"]) == ["run", "settings"]
     assert "template/tools/kit/scripts/ci_settings.py" in ci["jobs"]["settings"]["steps"][-1]["run"]
     codeql = yaml.safe_load((own / "codeql.yaml").read_text())
     assert codeql["jobs"]["analyze"]["strategy"]["matrix"]["language"] == [
@@ -1514,15 +1514,26 @@ def test_components_check_out_text_files_with_lf(template: Path, tmp_path: Path)
     assert "*.png binary" in attributes
 
 
-def test_windows_is_checked_by_the_kit_not_the_components() -> None:
-    """Components run no Windows job (Home Assistant's test dependencies do not all build there);
-    the kit's own CI runs a generated component's tasks on Windows (the tooling tests)."""
+def test_windows_is_a_step_a_component_turns_on() -> None:
+    """A component's Windows job runs only with the `windows` step (off by default) and runs the
+    tasks, never the tests (Home Assistant's test dependencies do not all build there); the kit
+    itself has no Windows job."""
     component = yaml.safe_load((WORKFLOWS / "ci.yaml").read_text())
-    assert not any("windows" in str(job.get("runs-on", "")) for job in component["jobs"].values())
+    on_windows = {
+        name: job
+        for name, job in component["jobs"].items()
+        if "windows" in str(job.get("runs-on", ""))
+    }
+    assert list(on_windows) == ["windows"]
+    assert "'windows'" in on_windows["windows"]["if"]
+    runs = [step.get("run", "") for step in on_windows["windows"]["steps"]]
+    assert "mise run lint" in runs
+    assert not any("test" in run or "check" in run for run in runs)
+    copier = yaml.safe_load((ROOT / "copier.yml").read_text())["ci_github_steps"]
+    assert "windows" in copier["choices"]
+    assert "windows" not in copier["default"]
     kit = yaml.safe_load((ROOT / ".github/workflows/ci.yaml").read_text())
-    assert kit["jobs"]["windows"]["runs-on"] == "windows-latest"
-    runs = [step.get("run", "") for step in kit["jobs"]["windows"]["steps"]]
-    assert "uv run pytest -m tooling -s" in runs
+    assert "windows" not in kit["jobs"]
 
 
 def _write_json(path: Path, data: object) -> None:

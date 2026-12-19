@@ -15,7 +15,7 @@ Everything comes from what copier.yml's frontend_version pins, downloaded once i
 Each example becomes a small Lit element made from the panel code shown next to it, and they
 are built (npm and Vite, in .cache/) with the kit's Web Awesome build
 (template/tools/kit/scripts/webawesome.ts) as the integration "docs": <wa-button> is
-<docs-wa-button> on the page, as <agenda-wa-button> is in agenda.
+<docs-wa-button> on the page, as <pantry-wa-button> is in pantry.
 
 Writes docs/assets/wa/ (docs.js, icons, fonts, theme.css) and docs/frontend/elements.md,
 layout.md, text.md and icons.md, all generated (.gitignore).
