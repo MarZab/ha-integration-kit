@@ -119,7 +119,7 @@
     "tests/kit/test_frontend.py": "ea79e242cf1211c6",
     "tests/kit/test_http.py": "d9d1267d0ee67e35",
     "tests/kit/test_imaging.py": "cddcc4f348097df0",
-    "tests/kit/test_kit.py": "ba8a24d0413b6ab8",
+    "tests/kit/test_kit.py": "47022895ea279321",
     "tests/kit/test_llm.py": "b7baddd4a3b4d708",
     "tests/kit/test_options.py": "bb8e5b2578d0b049",
     "tests/kit/test_panel.py": "0084de09adc35545",

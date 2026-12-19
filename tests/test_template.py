@@ -117,6 +117,32 @@ STARTER_SWITCHES = (
 )
 
 
+def test_every_pair_of_features_generates_clean_code(template: Path, tmp_path: Path) -> None:
+    """The starter's code passes ruff check and format with none, each one, each pair and all
+    of the answers its files depend on: an import only one combination needs, or one in the
+    wrong place, fails here."""
+    import itertools
+
+    chosen = [(), STARTER_SWITCHES]
+    chosen += [(one,) for one in STARTER_SWITCHES]
+    chosen += itertools.combinations(STARTER_SWITCHES, 2)
+    out = tmp_path / "pairs"
+    for switches in chosen:
+        dst = out / ("-".join(switches) or "none")
+        data = ANSWERS | {
+            "panel": "panel" in switches,
+            "features": [name for name in switches if name != "panel"],
+        }
+        run_copy(str(template), dst, data=data, defaults=True, quiet=True)
+    for command in (["check"], ["format", "--check"]):
+        result = subprocess.run(
+            [sys.executable, "-m", "ruff", *command, "--no-cache", str(out)],
+            capture_output=True,
+            text=True,
+        )
+        assert result.returncode == 0, result.stdout + result.stderr
+
+
 def test_agent_instructions_are_generated_from_the_docs() -> None:
     """template/tools/kit/AGENTS.md is what tools/docs.py writes from docs/ (mise run docs)."""
     import webawesome_docs
@@ -1608,6 +1634,34 @@ LACKING = {
 }
 
 
+@pytest.mark.parametrize("has", ["", "dev", "release", "frontend", "github"])
+def test_a_component_names_nothing_it_lacks(template: Path, tmp_path: Path, has: str) -> None:
+    """With none or one of the dev feature, releases, a frontend and GitHub CI, the component's
+    own files (not the kit's, and not kit.toml, whose comments list every setting) name none of
+    the others."""
+    out = generate(
+        template,
+        tmp_path / "out",
+        features=["dev"] if has == "dev" else [],
+        release="tag" if has == "release" else "none",
+        panel=has == "frontend",
+        ci_github=has == "github",
+    )
+    lacking = re.compile("|".join(text for name, text in LACKING.items() if name != has))
+    skipped = {"kit.toml", ".gitignore", ".kit-lock.json", ".copier-answers.yml", "LICENSE"}
+    found = []
+    for path in sorted(p for p in out.rglob("*") if p.is_file()):
+        rel = path.relative_to(out)
+        if {".git", ".github", "kit", "_kit"} & set(rel.parts) or rel.as_posix() in skipped:
+            continue  # .github/ is the kit's too: its steps ask mise whether a task exists
+        if path.suffix in (".png", ".ico", ".json") and path.name != "manifest.json":
+            continue
+        for number, line in enumerate(path.read_text().splitlines(), 1):
+            if lacking.search(line):
+                found.append(f"{rel}:{number}: {line.strip()}")
+    assert not found, "\n".join(found)
+
+
 def test_a_misspelt_feature_is_refused_in_one_line(template: Path, tmp_path: Path) -> None:
     """A feature this kit.py does not know goes to copier (a newer kit may have it); copier's
     refusal of a misspelt one is one line, and the tree is as it was."""
@@ -1652,6 +1706,25 @@ def test_an_update_says_when_the_kit_checkout_is_not_there(template: Path, tmp_p
     assert "the kit is not at ./ha-integration-kit" in result.stderr
     assert "Traceback" not in result.stderr
     assert git(out, "status", "--porcelain") == ""
+
+
+def test_a_new_component_with_a_database_opens_and_backs_it_up(
+    template: Path, tmp_path: Path
+) -> None:
+    """The database feature has starter code like the others: the store, the backup platform,
+    the file kept on removal; none of it when an existing integration adopts the kit."""
+    out = generate(template, tmp_path / "new", features=["database"])
+    component = out / "custom_components" / "demo_thing"
+    init = (component / "__init__.py").read_text()
+    assert "await store.async_open()" in init
+    assert "kept=[database_path(hass, entry)]" in init
+    assert "hold_writes_during_backup" in (component / "backup.py").read_text()
+    assert "database_info" in (component / "diagnostics.py").read_text()
+    assert "database_too_new" in (component / "translations" / "en.json").read_text()
+    assert (out / "tests" / "test_database.py").is_file()
+    adopted = generate(template, tmp_path / "adopted", features=["database"], starter=False)
+    assert not (adopted / "custom_components" / "demo_thing" / "backup.py").exists()
+    assert not (adopted / "tests" / "test_database.py").exists()
 
 
 def test_the_oldest_home_assistant_without_hacs_json(

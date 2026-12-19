@@ -1,0 +1,79 @@
+{%- set cls = domain | replace('_', ' ') | title | replace(' ', '') -%}
+from __future__ import annotations
+
+import sqlite3
+
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
+import pytest
+from pytest_homeassistant.common import MockConfigEntry
+
+from custom_components.{{ domain }}._kit.database import DatabaseClosed
+from custom_components.{{ domain }}.database import (
+    SCHEMA_VERSION,
+    {{ cls }}Store,
+    database_path,
+)
+
+
+def _store(entry: MockConfigEntry) -> {{ cls }}Store:
+    store = entry.runtime_data{% if connection %}.store{% endif %}
+
+    assert isinstance(store, {{ cls }}Store)
+    return store
+
+
+async def test_the_database_opens_with_the_entry_and_closes_with_it(
+    hass: HomeAssistant, setup_entry: MockConfigEntry
+) -> None:
+    store = _store(setup_entry)
+    await store.async_add("1", "first", dt_util.utcnow())
+    assert await store.async_count() == 1
+
+    assert await hass.config_entries.async_unload(setup_entry.entry_id)
+    with pytest.raises(DatabaseClosed):
+        await store.async_count()
+
+    assert await hass.config_entries.async_setup(setup_entry.entry_id)  # the note is kept
+    assert await _store(setup_entry).async_count() == 1
+
+
+async def test_a_database_of_a_newer_release_is_not_opened(
+    hass: HomeAssistant, config_entry: MockConfigEntry
+) -> None:
+    path = database_path(hass, config_entry)
+    path.parent.mkdir(parents=True)
+    conn = sqlite3.connect(path)
+    conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION + 1}")
+    conn.close()
+
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert config_entry.state is ConfigEntryState.SETUP_ERROR
+    assert config_entry.reason is not None
+    assert path.name in config_entry.reason
+
+
+async def test_a_damaged_database_stops_the_entry_and_stays_as_it_is(
+    hass: HomeAssistant, config_entry: MockConfigEntry
+) -> None:
+    path = database_path(hass, config_entry)
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b"not a database, " * 100)
+
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert config_entry.state is ConfigEntryState.SETUP_ERROR
+    assert config_entry.reason is not None
+    assert path.name in config_entry.reason
+    assert path.read_bytes() == b"not a database, " * 100
+
+
+async def test_deleting_the_integration_keeps_the_database(
+    hass: HomeAssistant, setup_entry: MockConfigEntry
+) -> None:
+    path = database_path(hass, setup_entry)
+    await hass.config_entries.async_remove(setup_entry.entry_id)
+    await hass.async_block_till_done()
+    assert path.is_file()

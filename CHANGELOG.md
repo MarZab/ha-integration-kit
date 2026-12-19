@@ -146,6 +146,26 @@
   component.
 - Fixed: `dev:panel` could screenshot Home Assistant's loading screen. It waits for it to go.
 
+### Starter
+
+- Fixed: the starter's options did nothing. With `connection` the one option, how often it
+  polls, sets the coordinator's interval; without it a new component has no options flow.
+- Fixed: the starter's typed config entry was defined in `__init__.py`, an import cycle for any
+  module `__init__.py` imports. It is in `coordinator.py`, or in `const.py` without one.
+- Fixed: the starter failed lint with `connection` and a panel or cards (import order). A kit
+  test lints it for every pair of the answers it depends on.
+- Fixed: a new component named things it does not have. Its `README.md`, `AGENTS.md`,
+  `tools/README.md`, `mise.toml`, `pyproject.toml` and `CHANGELOG.md` follow `dev`, the release
+  mode, the `hacs` step and the frontend.
+- Tests ignore Home Assistant's own `NotAppKeyWarning`. In an existing component, add that
+  line to `filterwarnings` in `pyproject.toml` by hand.
+- **The `database` feature has starter code**: `database.py` (one example table, the store,
+  the file's path), `backup.py` (writes wait while a backup copies the file), the open and
+  close in `__init__.py` with a translated error for a damaged database or one of a newer release, the file
+  kept when the integration is deleted, its size and schema version in diagnostics, and
+  tests. With `connection` the coordinator holds the store. As with every feature, one added
+  later brings only its kit files.
+
 ## 2026.12.2.1
 
 ### Fixed

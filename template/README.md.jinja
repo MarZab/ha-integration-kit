@@ -4,7 +4,11 @@
 
 ## Installation
 
-Add `https://github.com/{{ github_repo }}` as a custom repository (Integration) in Home Assistant's Marketplace (HACS), install **{{ name }}**, restart, then add it under Settings > Devices & services.
+{% if hacs -%}
+Add `{{ repository }}` as a custom repository (Integration) in Home Assistant's Marketplace (HACS), install **{{ name }}**, restart, then add it under Settings > Devices & services.
+{%- else -%}
+Copy `custom_components/{{ domain }}/` into Home Assistant's `config/custom_components/`, restart, then add it under Settings > Devices & services.
+{%- endif %}
 
 ## Development
 
@@ -12,10 +16,14 @@ Made from [ha-integration-kit](https://github.com/MarZab/ha-integration-kit); it
 
 ```bash
 mise install && mise run setup   # Python, uv, dev dependencies
-mise run check                   # lint, types, tests (what CI runs)
+mise run check                   # lint, types, tests{% if ci_github and ci_check %} (what CI runs){% endif %}
 mise run hassfest                # Home Assistant's manifest validation
-mise run dev:up                  # dev Home Assistant on http://localhost:8123 (dev/dev)
+{%- if dev %}
+mise run dev:up                  # dev Home Assistant on http://localhost:{{ dev_port }} (dev/dev)
 mise run dev:install             # load the integration there and add it
-mise run release -- minor        # release (CHANGELOG.md section = release text)
+{%- endif %}
+{%- if releases %}
+mise run release 0.1.0           # the first release; then patch, minor, ... (CHANGELOG section = notes)
+{%- endif %}
 mise run kit:update              # pull the template's changes
 ```

@@ -1,12 +1,11 @@
 # Changelog
 
-All notable changes to {{ name }} are listed here. Versions follow [Semantic Versioning](https://semver.org/); pre-releases use Home Assistant's style (`1.0.0b1`, `1.0.0rc1`). `mise run release` releases a version; its section here becomes the GitHub release text.
-
-{%- if starter %}
+All notable changes to {{ name }} are listed here. Versions follow [Semantic Versioning](https://semver.org/); pre-releases use Home Assistant's style (`1.0.0b1`, `1.0.0rc1`). {% if releases %}`mise run release` releases a version; its section here {{ "becomes the GitHub release text" if github_release else "is its release notes" }}.{% else %}Each version has a section here.{% endif %}
+{% if starter %}
 ## 0.1.0
 
 The first release.
-{%- else %}
+{% else %}
 ## Unreleased
 
 Onto [ha-integration-kit](https://github.com/MarZab/ha-integration-kit): the tooling, CI and

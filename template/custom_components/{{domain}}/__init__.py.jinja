@@ -2,21 +2,26 @@
 """{{ name }}: {{ description }}"""
 
 from __future__ import annotations
+{%- if database %}
 
-from homeassistant.config_entries import ConfigEntry
+import sqlite3
+{%- endif %}
+{{ "" }}
 {%- if connection %}
 from homeassistant.const import CONF_API_TOKEN, CONF_HOST, Platform
 {%- endif %}
 from homeassistant.core import HomeAssistant
-{%- if frontend %}
+{%- if frontend or database %}
 from homeassistant.exceptions import ConfigEntryError
 {%- endif %}
 {%- if panel %}
 from homeassistant.helpers import config_validation as cv
-from homeassistant.helpers.typing import ConfigType
 {%- endif %}
 {%- if connection %}
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+{%- endif %}
+{%- if panel %}
+from homeassistant.helpers.typing import ConfigType
 {%- endif %}
 {{ "" }}
 {%- if panel %}
@@ -24,6 +29,9 @@ from . import websocket
 {%- endif %}
 {%- if cards %}
 from ._kit.cards import async_remove_cards, async_setup_cards
+{%- endif %}
+{%- if connection %}
+from ._kit.coordinator import quota_store_key
 {%- endif %}
 {%- if frontend %}
 from ._kit.frontend import {% if not panel %}Frontend, {% endif %}FrontendMissing
@@ -36,26 +44,27 @@ from ._kit.panel import (
     async_serve_frontend,
 )
 {%- endif %}
-{%- if connection %}
-from ._kit.coordinator import quota_store_key
-{%- endif %}
 from ._kit.remove import async_remove_data
+{%- if database %}
+from ._kit.sqlite import SchemaTooNew
+{%- endif %}
 {%- if connection %}
 from .api import Api
 {%- endif %}
-{%- if panel %}
-from .const import DOMAIN, TITLE
-{%- elif cards or connection %}
-from .const import DOMAIN
+{%- set names = [] %}
+{%- if connection or frontend or database %}{% set _ = names.append("DOMAIN") %}{% endif %}
+{%- if panel %}{% set _ = names.append("TITLE") %}{% endif %}
+{%- if not connection and not database %}{% set _ = names.append(cls ~ "ConfigEntry") %}{% endif %}
+from .const import {{ names | join(", ") }}
+{%- if connection %}
+from .coordinator import {{ cls }}ConfigEntry, {{ cls }}Coordinator
+{%- endif %}
+{%- if database %}
+from .database import {% if not connection %}{{ cls }}ConfigEntry, {% endif %}{{ cls }}Store, database_path
 {%- endif %}
 {%- if connection %}
-from .coordinator import {{ cls }}Coordinator
 
 PLATFORMS = [Platform.SENSOR]
-type {{ cls }}ConfigEntry = ConfigEntry[{{ cls }}Coordinator]
-{%- else %}
-
-type {{ cls }}ConfigEntry = ConfigEntry[None]
 {%- endif %}
 {%- if panel %}
 
@@ -99,9 +108,30 @@ async def async_setup_entry(
             translation_placeholders=err.translation_placeholders,
         ) from err
 {%- endif %}
+{%- if database %}
+    store = {{ cls }}Store(hass, database_path(hass, entry))
+    try:
+        await store.async_open()
+    except SchemaTooNew as err:  # written by a newer release: never opened, never changed
+        raise ConfigEntryError(
+            translation_domain=DOMAIN,
+            translation_key="database_too_new",
+            translation_placeholders={"name": store.db.path.name},
+        ) from err
+    except sqlite3.DatabaseError as err:  # damaged, or not a database at all
+        raise ConfigEntryError(
+            translation_domain=DOMAIN,
+            translation_key="database_unreadable",
+            translation_placeholders={"name": store.db.path.name, "error": str(err)},
+        ) from err
+    entry.async_on_unload(store.async_close)
+{%- if not connection %}
+    entry.runtime_data = store
+{%- endif %}
+{%- endif %}
 {%- if connection %}
     api = Api(async_get_clientsession(hass), entry.data[CONF_HOST], entry.data[CONF_API_TOKEN])
-    coordinator = {{ cls }}Coordinator(hass, entry, api)
+    coordinator = {{ cls }}Coordinator(hass, entry, api{% if database %}, store{% endif %})
     # Not ready (Home Assistant retries the setup) or a refused token (it asks for a new one)
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
@@ -133,11 +163,21 @@ async def async_remove_entry(
 ) -> None:
     """The integration was deleted: remove what it leaves behind (_kit/remove.py). Name its own
     stores and folders here, and pass what the person made (a database) as `kept`."""
+
 {%- if panel %}
     async_remove_panel(hass, PANEL)
 {%- endif %}
 {%- if connection %}
-    await async_remove_data(hass, entry, entry_stores=[quota_store_key(DOMAIN, entry.entry_id)])
+{%- if database %}
+    await async_remove_data(
+        hass,
+        entry,
+        entry_stores=[quota_store_key(DOMAIN, entry.entry_id)],
+        kept=[database_path(hass, entry)],
+    )
 {%- else %}
-    await async_remove_data(hass, entry)
+    await async_remove_data(hass, entry, entry_stores=[quota_store_key(DOMAIN, entry.entry_id)])
+{%- endif %}
+{%- else %}
+    await async_remove_data(hass, entry{% if database %}, kept=[database_path(hass, entry)]{% endif %})
 {%- endif %}

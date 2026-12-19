@@ -10,26 +10,50 @@ from typing import Any
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceEntry
 
-from . import {{ cls }}ConfigEntry
 from ._kit.diagnostics import device_diagnostics, entry_diagnostics
+{%- if database %}
+from ._kit.sqlite import database_info
+{%- endif %}
+{%- if connection %}
+from .coordinator import {{ cls }}ConfigEntry
+{%- elif not database %}
+from .const import {{ cls }}ConfigEntry
+{%- endif %}
+{%- if database %}
+from .database import {% if not connection %}{{ cls }}ConfigEntry, {% endif %}database_path
+{%- endif %}
 
 # Keys of the entry's data and options (and of `data` below) that are secrets or personal, on top
 # of the kit's REDACT (password, token, api_key, username, host, ...).
 TO_REDACT: set[str] = set()
 
 
+{% if database -%}
+def _data(
+    entry: {{ cls }}ConfigEntry,
+    database: dict[str, object],
+) -> dict[str, Any] | None:
+    """What the integration knows about its own state: counts, versions, the last update, and
+    the database's file, size and schema version."""
+{%- else -%}
 def _data(entry: {{ cls }}ConfigEntry) -> dict[str, Any] | None:
-    """What the integration knows about its own state: counts, versions, the last update
-    (e.g. the database's size and version: `_kit.sqlite.database_info`)."""
+    """What the integration knows about its own state: counts, versions, the last update."""
+{%- endif %}
 {%- if connection %}
     coordinator = getattr(entry, "runtime_data", None)
     if coordinator is None:
-        return None
+        return {% if database %}{"database": database}{% else %}None{% endif %}
+{#- #}
     return {
         "last_update_success": coordinator.last_update_success,
         "failures": coordinator.failures,
         "quota_left": coordinator.quota_left,
+{%- if database %}
+        "database": database,
+{%- endif %}
     }
+{%- elif database %}
+    return {"database": database}
 {%- else %}
     return None
 {%- endif %}
@@ -38,7 +62,13 @@ def _data(entry: {{ cls }}ConfigEntry) -> dict[str, Any] | None:
 async def async_get_config_entry_diagnostics(
     hass: HomeAssistant, entry: {{ cls }}ConfigEntry
 ) -> dict[str, Any]:
+{%- if database %}
+    # database_info reads the file: in the executor
+    database = await hass.async_add_executor_job(database_info, database_path(hass, entry))
+    return entry_diagnostics(hass, entry, to_redact=TO_REDACT, data=_data(entry, database))
+{%- else %}
     return entry_diagnostics(hass, entry, to_redact=TO_REDACT, data=_data(entry))
+{%- endif %}
 
 
 async def async_get_device_diagnostics(
