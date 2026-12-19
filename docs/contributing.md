@@ -63,8 +63,8 @@ are written by `mise run docs` and are not in git.
 | `tools/ha_elements.py` | Home Assistant's elements, `frontend/src/kit/ha/` |
 
 Their `--check` fails when the files differ from what Home Assistant's source gives
-(`mise run drift`). It runs in the release, on every pull request (`ci:drift`) and weekly
-(`weekly:drift`).
+(`mise run drift`). It runs in the release and weekly (`weekly:drift`), not on pull requests:
+it changes when Home Assistant does, not when a pull request does.
 
 ## The kit's own CI
 
@@ -75,13 +75,13 @@ from the template's, and a test fails when they differ. Change a workflow in `te
 
 | Workflow | Runs |
 |---|---|
-| `ci.yaml` | every `ci:*` task in `tools/tasks/ci/`, each a job: `ci:lint`, `ci:test`, `ci:test-full`, `ci:drift` |
+| `ci.yaml` | every `ci:*` task in `tools/tasks/ci/`, each a job: `ci:lint`, `ci:test`, `ci:test-full` |
 | `weekly.yaml` | every `weekly:*` task in `tools/tasks/weekly/`: `weekly:drift` |
-| `codeql.yaml` | code scanning of Python, TypeScript and the workflows |
+| `codeql.yaml` | code scanning of Python, TypeScript and the workflows, on pushes to `main` and weekly |
 | `dependency-review.yaml` | fails a pull request that adds a vulnerable dependency |
 
 `release.yaml`, `docs.yaml` and `dependabot.yml` are the kit's own. The required checks on
-`main` are the job names: `ci:lint`, `ci:test`, `ci:test-full` and `ci:drift`. The kit runs no Windows job; a component
+`main` are the job names: `ci:lint`, `ci:test` and `ci:test-full`. The kit runs no Windows job; a component
 can turn one on (the `windows` step), and `uv run pytest -m tooling` runs the same tasks here.
 
 ## Docs

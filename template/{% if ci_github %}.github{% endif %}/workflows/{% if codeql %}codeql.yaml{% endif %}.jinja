@@ -2,12 +2,15 @@
 name: codeql
 
 # GitHub code scanning ([ci.github] steps has "codeql" in kit.toml): {{ "Python, TypeScript" if frontend else "Python" }}
-# and the workflows themselves (actions), on pushes to main, pull requests and weekly. Findings
-# are under Security > Code scanning.
+# and the workflows themselves (actions), on pushes to main{{ ", pull requests" if codeql_pr else "" }} and weekly
+# ([ci.github] pull_request in kit.toml has "codeql": on pull requests too). Findings are under
+# Security > Code scanning.
 on:
   push:
     branches: [main]
+{%- if codeql_pr %}
   pull_request:
+{%- endif %}
   schedule:
     - cron: "23 4 * * 1"
 

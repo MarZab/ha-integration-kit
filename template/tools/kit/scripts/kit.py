@@ -452,9 +452,10 @@ FEATURE_USES = {
 
 # kit.toml's repository settings, as copier.yml's questions: `repository`, `release`, [ci] with
 # the kit's `checks` and `weekly` (ci_checks, ci_weekly), and one block per CI service
-# ([ci.github] with its `steps`: ci_github, ci_github_steps). Passed to copier on an update, so
+# ([ci.github] with its `steps` and `pull_request`: ci_github, ci_github_steps,
+# ci_github_pull_request). Passed to copier on an update, so
 # changing one in kit.toml changes the files it chooses.
-CI_GITHUB = ("steps",)
+CI_GITHUB = ("steps", "pull_request")
 SETTINGS = (
     "repository",
     "release",
@@ -479,6 +480,7 @@ CHOICES: dict[str, tuple[str, ...]] = {
         "scorecard",
         "windows",
     ),
+    "ci.github.pull_request": ("hacs", "codeql"),
 }
 
 
@@ -495,13 +497,14 @@ def check_kit_toml(toml: dict[str, Any]) -> None:
     if unknown:
         raise TaskError(
             f"kit.toml: unknown {', '.join(unknown)} (it holds features, repository, release, "
-            "[ci] checks and weekly, [ci.github] steps)"
+            "[ci] checks and weekly, [ci.github] steps and pull_request)"
         )
     given = {
         "release": [toml["release"]] if "release" in toml else [],
         "ci.checks": ci.get("checks", []),
         "ci.weekly": ci.get("weekly", []),
         "ci.github.steps": github.get("steps", []),
+        "ci.github.pull_request": github.get("pull_request", []),
     }
     for key, values in given.items():
         bad = [v for v in values if v not in CHOICES[key]]

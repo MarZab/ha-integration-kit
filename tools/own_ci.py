@@ -66,7 +66,11 @@ def ci() -> str:
 
 def codeql() -> str:
     source = (TEMPLATE / "{% if codeql %}codeql.yaml{% endif %}.jinja").read_text(encoding="utf-8")
-    return _own(Environment(keep_trailing_newline=True).from_string(source).render(frontend=True))
+    return _own(
+        Environment(keep_trailing_newline=True)
+        .from_string(source)
+        .render(frontend=True, codeql_pr=False)
+    )
 
 
 def workflows() -> dict[str, str]:

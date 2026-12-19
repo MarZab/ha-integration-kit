@@ -136,6 +136,18 @@ ci_github_steps:
   choices: [hacs, codeql, dependabot, dependency_review, scorecard, windows]
   default: [hacs, codeql, dependabot, dependency_review]
 
+ci_github_pull_request:
+  type: str
+  multiselect: true
+  when: "{{ ci_github }}"
+  help: >-
+    The steps that also run on pull requests ([ci.github] pull_request in kit.toml). By default
+    HACS's validation and CodeQL run on pushes to main (CodeQL weekly too), not on every pull
+    request: name them here to have a pull request wait for them. The ci:* tasks and the
+    dependency review always run on pull requests.
+  choices: [hacs, codeql]
+  default: []
+
 release:
   type: str
   help: >-
@@ -163,6 +175,7 @@ github_release: {type: bool, default: "{{ ci_github and release.startswith('gith
 release_pr: {type: bool, default: "{{ ci_github and release == 'github-pr' }}", when: false}
 hacs: {type: bool, default: "{{ ci_github and 'hacs' in ci_github_steps }}", when: false}
 codeql: {type: bool, default: "{{ ci_github and 'codeql' in ci_github_steps }}", when: false}
+codeql_pr: {type: bool, default: "{{ codeql and 'codeql' in ci_github_pull_request }}", when: false}
 dependabot: {type: bool, default: "{{ ci_github and 'dependabot' in ci_github_steps }}", when: false}
 dependency_review: {type: bool, default: "{{ ci_github and 'dependency_review' in ci_github_steps }}", when: false}
 scorecard: {type: bool, default: "{{ ci_github and 'scorecard' in ci_github_steps }}", when: false}

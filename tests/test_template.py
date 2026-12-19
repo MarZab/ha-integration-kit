@@ -485,7 +485,10 @@ def test_repository_settings_default(template: Path, tmp_path: Path) -> None:
     kit_toml = tomllib.loads((out / "kit.toml").read_text())
     assert kit_toml["repository"] == "https://github.com/example/ha-demo-thing"
     assert kit_toml["release"] == "github"
-    assert kit_toml["ci"]["github"] == {"steps": DEFAULT_STEPS}
+    assert kit_toml["ci"]["github"] == {"steps": DEFAULT_STEPS, "pull_request": []}
+    # a pull request waits for neither CodeQL nor HACS's validation unless pull_request says so
+    codeql = yaml.safe_load((out / ".github/workflows/codeql.yaml").read_text())
+    assert set(codeql[True]) == {"push", "schedule"}  # YAML 1.1 reads the key `on` as True
     assert kit_toml["ci"]["checks"] == ["check", "oldest-ha", "hassfest"]
     assert kit_toml["ci"]["weekly"] == ["stable", "beta"]
     # CI runs every ci:* and weekly:* task: the kit's, as [ci] lists them
@@ -1053,7 +1056,7 @@ def test_the_kit_own_ci_is_the_template(tmp_path: Path) -> None:
         "javascript-typescript",
         "actions",
     ]
-    for folder, names in (("ci", ["drift", "lint", "test", "test-full"]), ("weekly", ["drift"])):
+    for folder, names in (("ci", ["lint", "test", "test-full"]), ("weekly", ["drift"])):
         tasks = sorted((ROOT / "tools" / "tasks" / folder).iterdir())
         assert [t.name for t in tasks] == names
         assert all(os.access(t, os.X_OK) for t in tasks)
@@ -1203,6 +1206,7 @@ def test_release_tags_without_a_configured_git_identity(
         ('release = "nope"', "kit.toml: release cannot be 'nope': one of none, tag"),
         ('checks = ["check", "smoke"]', "kit.toml: checks cannot be 'smoke': one of check"),
         ('steps = ["hacs", "sonar"]', "kit.toml: steps cannot be 'sonar'"),
+        ('pull_request = ["dependabot"]', "kit.toml: pull_request cannot be 'dependabot'"),
     ],
 )
 def test_kit_toml_with_an_unknown_key_or_value_is_refused_in_one_line(
@@ -2059,4 +2063,22 @@ def test_ci_settings_reads_the_answers() -> None:
         "steps": ["hacs", "codeql"],
     }
     assert ci.settings("ci_github_steps: []\n", [])["steps"] == []
+    # on a pull request HACS's validation is a step only when pull_request names it
+    assert ci.settings(text, names, "push")["steps"] == ["hacs", "codeql"]
+    assert ci.settings(text, names, "pull_request")["steps"] == ["codeql"]
+    wanted = text + "ci_github_pull_request:\n- hacs\n"
+    assert ci.settings(wanted, names, "pull_request")["steps"] == ["hacs", "codeql"]
     assert ci.settings("_commit: v2026.12.2.1\n", [])["steps"] == ["hacs"]
+
+
+def test_pull_request_steps_are_a_setting(template: Path, tmp_path: Path) -> None:
+    """[ci.github] pull_request puts CodeQL and HACS's validation back on pull requests."""
+    out = generate(template, tmp_path / "ha-demo-thing", ci_github_pull_request=["hacs", "codeql"])
+    kit_toml = tomllib.loads((out / "kit.toml").read_text())
+    assert kit_toml["ci"]["github"]["pull_request"] == ["hacs", "codeql"]
+    codeql = yaml.safe_load((out / ".github/workflows/codeql.yaml").read_text())
+    assert set(codeql[True]) == {"push", "pull_request", "schedule"}
+    lock = kit_lock._kitlock().Lock.load(out, "demo_thing")
+    kitlock = kit_lock._kitlock()
+    assert kitlock.edited(out, lock, kitlock.features(out)) == []  # the lock knows this one too
+    _kit_files_match(out)

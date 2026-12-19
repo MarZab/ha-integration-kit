@@ -18,6 +18,7 @@ under "needs" for it.
 from __future__ import annotations
 
 import importlib.util
+import itertools
 import json
 from pathlib import Path
 import re
@@ -106,15 +107,16 @@ ANY = "*"  # a kit file written for the component's features: there, with whatev
 
 
 def renderings(path: Path) -> str:
-    """The digests of a .jinja workflow as a component gets it, with and without a frontend
-    (the only answer they use; an unknown one fails here), joined by "|"."""
+    """The digests of a .jinja workflow as a component gets it, for every value of the answers
+    they use (a frontend; CodeQL on pull requests; an unknown one fails here), joined by "|"."""
     env = Environment(keep_trailing_newline=True, undefined=StrictUndefined)
     source = env.from_string(path.read_text(encoding="utf-8"))
     digests = []
     with tempfile.TemporaryDirectory() as tmp:
-        for frontend in (False, True):
+        for frontend, codeql_pr in itertools.product((False, True), repeat=2):
             out = Path(tmp) / "rendered"
-            out.write_text(source.render(frontend=frontend), encoding="utf-8")
+            rendered = source.render(frontend=frontend, codeql_pr=codeql_pr)
+            out.write_text(rendered, encoding="utf-8")
             digests.append(digest(out))
     return "|".join(dict.fromkeys(digests))
 

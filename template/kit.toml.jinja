@@ -27,7 +27,8 @@ release = "{{ release }}"
 # [ci.github]: GitHub Actions; steps: GitHub's own features, each on its own: "hacs" (hacs.json
 #   and its validation), "codeql", "dependabot" (security updates only), "dependency_review",
 #   "scorecard" (OpenSSF Scorecard), "windows" (the tasks, not the tests, on Windows). New
-#   components start with all but "scorecard" and "windows".
+#   components start with all but "scorecard" and "windows". pull_request: the steps a pull
+#   request waits for too, of "hacs" and "codeql" (they run on pushes to main either way).
 [ci]
 checks = {{ ci_checks | tojson }}
 weekly = {{ ci_weekly | tojson }}
@@ -35,6 +36,7 @@ weekly = {{ ci_weekly | tojson }}
 {% if ci_github -%}
 [ci.github]
 steps = {{ ci_github_steps | tojson }}
+pull_request = {{ ci_github_pull_request | tojson }}
 {% else -%}
 # [ci.github]
 # steps = ["hacs", "codeql", "dependabot", "dependency_review"]

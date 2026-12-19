@@ -685,9 +685,10 @@ More: https://marzab.github.io/ha-integration-kit/testing/
 ## Releases and CI
 
 - Repository settings are in `kit.toml`: `repository` (links only), `release`, `[ci]` with
-  `checks` and `weekly`, and `[ci.github]` with `steps`. Change one, then run `mise run kit:update`.
+  `checks` and `weekly`, and `[ci.github]` with `steps` and `pull_request`. Change one, then run `mise run kit:update`.
 - `steps`: `hacs`, `codeql`, `dependabot` (security updates only), `dependency_review`,
-  `scorecard`, `windows` (the last two off by default).
+  `scorecard`, `windows` (the last two off by default). `hacs` and `codeql` run on pushes to
+  `main`, and on pull requests only when `pull_request` names them.
 - `mise run release <target>` is the only way the version changes. It starts on the default
   branch, up to date with origin, and needs the `## X.Y.Z` section in `CHANGELOG.md`.
 - `release`:

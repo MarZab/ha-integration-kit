@@ -3,7 +3,8 @@ name: ci
 
 # Every ci:* task (the kit's, kit.toml's [ci] checks, and the component's in tools/tasks/ci/),
 # each a job of its own named as the task, HACS's validation and the tasks on Windows
-# ([ci.github] steps: hacs, windows).
+# ([ci.github] steps: hacs, windows). HACS's validation runs on a pull request only when
+# [ci.github] pull_request names it.
 # The first job lists them (tools/kit/scripts/ci_settings.py); a job with nothing to run is
 # skipped, which counts as passed where a check is required.
 # Run it by hand (Actions, Run workflow) to check against new hassfest or HACS rules without a push.

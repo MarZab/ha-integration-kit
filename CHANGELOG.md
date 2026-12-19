@@ -23,6 +23,9 @@
 - **`[ci.github]` turns CI on GitHub on**, with `steps` each on its own: `hacs`, `codeql`
   (also the workflows), `dependabot`, `dependency_review`, and, off by default, `scorecard`
   and `windows` (the tasks on Windows, never the tests). No block: no `.github/`.
+- **A pull request runs the `ci:*` tasks and the dependency review only.** HACS's validation
+  and CodeQL run on pushes to `main`; `pull_request = ["hacs", "codeql"]` in `[ci.github]`
+  puts them back on pull requests.
 
 ### Releases
 
@@ -81,7 +84,8 @@
 ### The kit itself
 
 - **The kit runs the CI its components get.** Its required checks on `main` are `ci:lint`,
-  `ci:test`, `ci:test-full` and `ci:drift`.
+  `ci:test` and `ci:test-full`; the generated frontend files are checked weekly and in the
+  release.
 
 ## 2026.12.2.1
 
