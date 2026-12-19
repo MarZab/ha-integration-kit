@@ -99,6 +99,33 @@
   when `.copier-answers.yml` names a kit folder that is not there (a relative path), instead
   of copier's traceback.
 
+### Backend
+
+- **Grants.** Fixed: Home Assistant logged a blocking call at every start of an integration
+  with a grant on an action or an Assist tool (`_kit` imported the grants module by a relative
+  name; a kit test now fails on a relative `import_module`). A refusal was logged as an ERROR
+  and answered 500 over REST: `NotAllowed` is a `ServiceValidationError` (400), and a refused
+  WebSocket command, also one refused by the handler's own `access.require()`, is answered
+  with its code and translation, without the log line. `async_setup_access` refuses a kind the
+  editor's commands could not name. The grant tests of commands, actions and tools are
+  separate, each skipped without its feature (a component with `grants` but without `actions`
+  failed them).
+- **WebSocket.** Fixed: a subscription's first snapshot arrived before its result, where the
+  frontend drops it. What a handler sends while it sets up is sent after the result, in order.
+- **Database.** Fixed: `flag("x").added(n)` failed every upgrade (`flag()` has `DEFAULT 0`
+  now). A database upgrade that kept failing made a copy of the database on every retry of the
+  setup: the retries use the first copy while the database holds the same.
+- **Stores.** Fixed: a store's upgrade copies stayed after the integration was deleted.
+  `async_remove_data` removes the copies of the stores it removes.
+- **Video.** Fixed: `poster`, `transcode` and `motion` raised imaging's `ImageError` for a
+  missing source and a `ValueError` for a `maxrate` such as `"1M"`. Both are `VideoError` now.
+- **Polling.** A coordinator with a quota that is refreshed without
+  `async_config_entry_first_refresh` loads its count first. `tests/kit/test_connection.py`
+  skips adding a second account when the component takes one entry.
+- **Options.** Fixed: a `tests/conftest.py` that gives the entry options (`entry_options`)
+  failed four kit tests in `tests/kit/test_options.py`; they start without options now. The
+  example in `_kit/options.py` annotates `STEPS` (ruff refused it as written).
+
 ## 2026.12.2.1
 
 ### Fixed
