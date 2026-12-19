@@ -696,7 +696,8 @@ More: https://marzab.github.io/ha-integration-kit/testing/
     and calls `release.yaml`;
   - `none` has no release task.
   - `github` and `github-pr` need `[ci.github]`.
-- `release.yaml` runs CI on the tag, builds `<domain>.zip` only with a frontend, and publishes
+- `release.yaml` runs CI on a tag pushed by hand (not after a merged release pull request, whose
+  checks are the gate), builds `<domain>.zip` only with a frontend, and publishes
   in a job of its own.
 - `--branch` releases a fix from another branch; it is not made the latest.
 - Extras and stamps go in `[tool.kit.release]` in `pyproject.toml`.

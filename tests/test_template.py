@@ -1348,6 +1348,13 @@ def test_the_release_workflow_takes_a_tag_from_a_caller() -> None:
     steps = workflow["jobs"]["build"]["steps"]
     (checkout,) = [s for s in steps if s.get("uses", "").startswith("actions/checkout@")]
     assert checkout["with"]["ref"] == "refs/tags/${{ env.TAG }}"
+    # called with a tag, CI is not run again (the pull request's checks were the gate), and the
+    # jobs after the skipped one still run
+    jobs = workflow["jobs"]
+    assert jobs["ci"]["if"] == "${{ !inputs.tag }}"
+    assert "needs.ci.result == 'skipped'" in jobs["build"]["if"]
+    assert "!cancelled()" in jobs["build"]["if"]
+    assert jobs["publish"]["if"] == "${{ !cancelled() && needs.build.result == 'success' }}"
     # when called, github.ref_name is the caller's branch: nothing reads it but TAG
     text = RELEASE_YAML.read_text()
     assert "GITHUB_REF_NAME" not in text

@@ -31,7 +31,9 @@
   publishes. `tag` only tags; `none` has no `release` task.
 - **`CHANGELOG.md` needs its `## X.Y.Z` section** before a release; it goes into the release
   commit.
-- **`release.yaml` can be called with a tag**, so a tag made in a workflow is released.
+- **`release.yaml` can be called with a tag**, so a tag made in a workflow is released. After
+  a merged release pull request it does not run CI a third time: the pull request's checks
+  are the gate, so protect `main`.
 - Fixed: a new component's first push could publish 0.1.0 with `github-pr`. Only the release
   task's commit is tagged, by a job that runs nothing but git.
 

@@ -47,7 +47,7 @@ stamp = [                  # the version written into these, in the release comm
 |---|---|---|
 | `tag` | tags; pushes the branch and the tag | nothing: the tag is the release |
 | `github` | the same | a GitHub release, after CI on the tag |
-| `github-pr` | pushes `release-X.Y.Z` and prints its pull request link; [the merge](#through-a-pull-request) tags | a GitHub release, after CI on the tag |
+| `github-pr` | pushes `release-X.Y.Z` and prints its pull request link; [the merge](#through-a-pull-request) tags | a GitHub release, after the pull request's checks |
 | `none` | no `release` task | — |
 
 `github` and `github-pr` need `[ci.github]`. With `tag` and `github`, a refused push undoes the
@@ -82,12 +82,14 @@ no workflow.
 
 !!! warning "Protect `main`"
     Require a pull request, the [CI checks](#ci), and the branch up to date before merging.
+    The merge publishes without running CI again, so these checks are the only gate.
 
 ### The release workflow
 
 `release.yaml` does three things:
 
-1. runs CI on the tag;
+1. runs CI on a tag pushed by hand (`github`, `--branch`). After a merged release pull request
+   it does not: that pull request's checks were the gate, and `ci.yaml` runs on `main` besides;
 2. with a frontend, builds `<domain>.zip` with read access only (HACS installs it:
    `zip_release`);
 3. publishes the GitHub release, with the `CHANGELOG.md` section as its text, in a job of its
@@ -174,7 +176,8 @@ When a release changes saved data:
     and calls `release.yaml`;
   - `none` has no release task.
   - `github` and `github-pr` need `[ci.github]`.
-- `release.yaml` runs CI on the tag, builds `<domain>.zip` only with a frontend, and publishes
+- `release.yaml` runs CI on a tag pushed by hand (not after a merged release pull request, whose
+  checks are the gate), builds `<domain>.zip` only with a frontend, and publishes
   in a job of its own.
 - `--branch` releases a fix from another branch; it is not made the latest.
 - Extras and stamps go in `[tool.kit.release]` in `pyproject.toml`.
