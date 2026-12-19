@@ -4,213 +4,82 @@
 
 ### Settings
 
-- **Repository settings in `kit.toml`**, passed back to copier by `mise run kit:update`:
-  `repository` (the URL, for `manifest.json`'s links only; was `github_repo`), `release`
-  (see Releases), `[ci]` and `[ci.github]` (see CI).
+- **Repository settings are in `kit.toml`**, and `mise run kit:update` passes them to copier:
+  `repository` (was `github_repo`), `release`, `[ci]` and `[ci.github]`.
 - **Moving a component to this release**: drop `next_ha` from `features` in `kit.toml` and in
-  `.copier-answers.yml` (the old `kit.py` keeps every feature, and `next_ha` is no longer one),
-  and add the settings. Its installed `kit.py` does not know them yet, so the first update
-  passes them with `-d` too. A hand-written `release-on-merge.yaml` goes first: the kit writes
-  its own. Delete `next-home-assistant.yaml` after the update (`weekly.yaml` replaces it).
-  Required checks change names: `check`, `minimum` and `hassfest` become `ci:check`,
-  `ci:oldest-ha` and `ci:hassfest`.
-- **copier asks for the owner** (`codeowner`, a GitHub user name) before the repository, with
-  no default: it was the kit author's name, which ended up in other people's `manifest.json`,
-  links and `LICENSE`. The repository's default URL follows it.
-- **A `license` question**: MIT (the default), Apache 2.0, or none (no `LICENSE` file). It is
-  written once; existing components keep their file.
-- **A new component starts with the `dev` feature alone** (and the panel when chosen), not with
-  six features its starter code never used. Add the others in `kit.toml`.
-- Fixed: `hacs.json` asked for a release zip that nothing published, with a frontend and
-  `release = "tag"` or `"none"`. The zip keys are written only with a GitHub release.
+  `.copier-answers.yml`, and add the settings. The installed `kit.py` does not know them yet,
+  so the first update passes them with `-d` too. Remove a hand-written
+  `release-on-merge.yaml` first, and `next-home-assistant.yaml` afterwards. Required checks
+  change names: `check`, `minimum` and `hassfest` become `ci:check`, `ci:oldest-ha` and
+  `ci:hassfest`.
+- **copier asks for the owner** (no default) and for a **license** (MIT, Apache 2.0 or none).
+- **A new component starts with the `dev` feature alone**; add the others in `kit.toml`.
 
 ### CI
 
-- **CI checks are tasks.** `[ci]` in `kit.toml` has `checks` and `weekly`: the kit's
-  `ci:check`, `ci:oldest-ha`, `ci:hassfest`, `weekly:stable` and `weekly:beta` (all by default).
-  CI runs every `ci:*` task and weekly every `weekly:*` task, each a job named as the task; a
-  component adds its own in `tools/tasks/ci/` or `tools/tasks/weekly/` (such as e2e, which was
-  a fixed job). `weekly.yaml` replaces `next-home-assistant.yaml` and the `next_ha` feature.
-- **`[ci.github]`: CI on GitHub**; no block: no `.github/`. Its `steps`, each on its own:
-  `hacs`, `codeql` (Python, TypeScript and the workflows), `dependabot` (security updates
-  only), `dependency_review`, `scorecard` (not by default: it grades review habits a
-  one-person repository cannot meet). It needs a repository on github.com: with another
-  host's URL it is off by default, and asking for it is refused. `dependency_review` needs
-  the repository's dependency graph (a GitHub setting): without it the check fails with
-  "Forbidden".
-- **A `windows` step** (off by default) runs setup, the task list, lint and `kit:status` on
-  Windows, for a component whose contributors work there. Never the tests: Home Assistant's
-  test dependencies do not all build on Windows.
-- A newer push to a pull request stops its older CI run; other runs always finish.
-- Fixed: `ci:oldest-ha` always failed without a `hacs.json`. It reads `min_ha_version` from
-  `.copier-answers.yml` then.
-- Fixed: `weekly.yaml` ran `setup` without `--locked` and printed no dev Home Assistant log,
-  unlike `ci.yaml`.
+- **CI checks are tasks.** Every `ci:*` task is a job of `ci.yaml` and every `weekly:*` task a
+  job of `weekly.yaml` (which replaces `next-home-assistant.yaml`). `[ci]` chooses the kit's;
+  a component adds its own in `tools/tasks/ci/` or `tools/tasks/weekly/`.
+- **`[ci.github]` turns CI on GitHub on**, with `steps` each on its own: `hacs`, `codeql`
+  (also the workflows), `dependabot`, `dependency_review`, and, off by default, `scorecard`
+  and `windows` (the tasks on Windows, never the tests). No block: no `.github/`.
 
 ### Releases
 
-- **`release = "tag" | "github" | "github-pr" | "none"` in `kit.toml`.** `github` is the old
-  release; `github-pr` releases through a pull request; `tag` only tags; `none` has no
-  `release` task. The GitHub ones need `[ci.github]`. The release scripts are generated only
-  with a mode that uses them.
-- **`mise run release patch`** (no `--` needed) commits the version (`manifest.json` and the
-  stamps) with `CHANGELOG.md`, whose `## X.Y.Z` section is now required (an uncommitted edit
-  goes into the release commit).
-  - `github-pr` pushes the commit on a new branch `release-X.Y.Z` and prints the link for the
-    pull request. On the merge `release-on-merge.yaml` tags it and calls `release.yaml`.
-  - `github` and `tag` push the commit and the tag at once; a refused push keeps the
-    `CHANGELOG.md` edit.
-  - `--branch` releases a fix directly from another branch. Without a terminal the task prints
-    the plan and says it needs `--yes`.
-  - The task follows what `kit:update` last wrote (`.copier-answers.yml`), not `kit.toml`, so a
-    changed setting takes effect with its files.
-- **`release.yaml` can be called with a tag** (`on: workflow_call`, input `tag`): a tag pushed
-  with Actions' `GITHUB_TOKEN` starts no workflow, so a tag made in a workflow was never
-  released until now. A pushed tag still releases on its own.
-- `mise run release` connects to origin twice, once for all its checks and once for the push
-  (it was up to five times), so a key or password is asked for twice at most.
-- Fixed: a new component's first push published 0.1.0 with `github-pr`, and so did a version
-  changed by hand with a CHANGELOG section. `release-on-merge.yaml` tags only when the push
-  brought the release task's commit, `Release vX.Y.Z` (a squash merge's ` (#12)` allowed).
-- Fixed: the tag job's token was available to every tool it installed. The tag job can only
-  read; a push job that runs nothing but git makes the tag and pushes it.
+- **`release = "tag" | "github" | "github-pr" | "none"`.** `github-pr` releases through a pull
+  request: `mise run release patch` pushes a branch `release-X.Y.Z`, and the merge tags it and
+  publishes. `tag` only tags; `none` has no `release` task.
+- **`CHANGELOG.md` needs its `## X.Y.Z` section** before a release; it goes into the release
+  commit.
+- **`release.yaml` can be called with a tag**, so a tag made in a workflow is released.
+- Fixed: a new component's first push could publish 0.1.0 with `github-pr`. Only the release
+  task's commit is tagged, by a job that runs nothing but git.
 
 ### Updating
 
-- **`kit:update` removes files only in the kit's folders** (`tools/kit/`, `tests/kit/`,
-  `_kit/`). A kit file elsewhere that the settings no longer choose, such as a workflow, stays
-  with a warning. A feature taken out of `kit.toml` is never removed by an update.
-- **An edited kit file is a warning** (`KitEditedWarning`), not a failure: a component can try
-  a kit change before the kit releases it. A missing kit file still fails; `mise run
-  kit:status` lists the edited ones and exits 0.
-- **The lock lists the workflows the kit renders** (`codeql.yaml`, `dependabot.yml`, with a
-  digest for each rendering), so an edit to one warns too.
-- Fixed: adding a feature later broke the component's check. The update wrote the starter's
-  example code, which nothing in an existing `__init__.py` sets up. It leaves those files out
-  and says so (`.kit-lock.json` lists the starter files), and every later update keeps the
-  component's starter code as committed. A starter file the component deleted stays deleted.
-  Without a terminal the update no longer stops at a question the new feature brings.
-- Fixed: a failed update left `.copier-answers.yml` on the new version with half its files.
-  The update puts the clean tree back, whether copier failed or a step after it.
-- Fixed: the update told a component to delete the files of a feature `kit.toml` lists, which
-  then failed the kit test. It notes the unused feature and says the files stay.
-- Fixed: a misspelt key, feature or value in `kit.toml` was ignored or a page of traceback.
-  `kit:update` refuses it in one line, before anything changes.
-- Fixed: `kit:ha` failed on a component past the newest release. It stays on the kit commit
-  the component has.
-- Fixed: WebSocket commands without a panel had no `websocket_api` dependency. The update
-  adds it and the kit test asks for it.
-- The update's and copier's messages name `uv.lock` and `package-lock.json` to commit. hassfest
-  no longer prints git's detached-HEAD advice.
-- **Starting from a checkout of the kit** is on the Start page. `kit:update` says in one line
-  when `.copier-answers.yml` names a kit folder that is not there (a relative path), instead
-  of copier's traceback.
+- **An update keeps the component's starter code** and brings a feature added later as kit
+  files only. Before, adding a feature broke the component's check.
+- **A failed update leaves the tree as it was.**
+- **An edited kit file is a warning**, not a failure; a missing one still fails.
+- **`kit.toml` is checked**: an unknown key, feature or value is refused in one line.
+- An update removes files only in the kit's folders, and never removes a feature.
 
 ### Backend
 
-- **Grants.** Fixed: Home Assistant logged a blocking call at every start of an integration
-  with a grant on an action or an Assist tool (`_kit` imported the grants module by a relative
-  name; a kit test now fails on a relative `import_module`). A refusal was logged as an ERROR
-  and answered 500 over REST: `NotAllowed` is a `ServiceValidationError` (400), and a refused
-  WebSocket command, also one refused by the handler's own `access.require()`, is answered
-  with its code and translation, without the log line. `async_setup_access` refuses a kind the
-  editor's commands could not name. The grant tests of commands, actions and tools are
-  separate, each skipped without its feature (a component with `grants` but without `actions`
-  failed them).
-- **WebSocket.** Fixed: a subscription's first snapshot arrived before its result, where the
-  frontend drops it. What a handler sends while it sets up is sent after the result, in order.
-- **Database.** Fixed: `flag("x").added(n)` failed every upgrade (`flag()` has `DEFAULT 0`
-  now). A database upgrade that kept failing made a copy of the database on every retry of the
-  setup: the retries use the first copy while the database holds the same.
-- **Stores.** Fixed: a store's upgrade copies stayed after the integration was deleted.
-  `async_remove_data` removes the copies of the stores it removes.
-- **Video.** Fixed: `poster`, `transcode` and `motion` raised imaging's `ImageError` for a
-  missing source and a `ValueError` for a `maxrate` such as `"1M"`. Both are `VideoError` now.
-- **Polling.** A coordinator with a quota that is refreshed without
-  `async_config_entry_first_refresh` loads its count first. `tests/kit/test_connection.py`
-  skips adding a second account when the component takes one entry.
-- **Options.** Fixed: a `tests/conftest.py` that gives the entry options (`entry_options`)
-  failed four kit tests in `tests/kit/test_options.py`; they start without options now. The
-  example in `_kit/options.py` annotates `STEPS` (ruff refused it as written).
+- Fixed: Home Assistant logged a blocking call at every start of an integration with grants
+  on an action or an Assist tool.
+- Fixed: a refusal was logged as an ERROR and answered 500 over REST. `NotAllowed` is a
+  `ServiceValidationError` (400) now.
+- Fixed: a subscription's first data arrived before its result, where the frontend drops it.
+- Fixed: `flag("x").added(n)` failed every database upgrade.
+- The video functions raise `VideoError` only.
 
 ### Frontend
 
-- **`subscribe()` on `KitPanel` and `KitCard`**: live updates from a `@subscription` command.
-  It stops when the element leaves the page, starts again when it is back, and keeps one
-  subscription per message (whatever the order of its keys), so the default `reconnected()`
-  no longer doubles it. A refusal shows as the element's error and goes once the subscription
-  works. `fakeHass()` has `subscribed` and `push(type, data)` for tests.
-- **The cards module is a third of its size on every Home Assistant page** (about 27 KB, was
-  84 KB): `KitCard` loads the theme variables with the first card, not with the module. A
-  card's first frame may be drawn before them.
-- `KitCard.getStubConfig` may be `async`.
-- Fixed: a required `ha-input` showed two asterisks in a panel. The theme filled in Web
-  Awesome's own required marker, which Home Assistant leaves unset.
-
-### The dev Home Assistant
-
-- `DEV_PROJECT` names the dev Home Assistant's Compose project, for a second checkout of one
-  component.
-- Fixed: `dev:panel` could screenshot Home Assistant's loading screen. It waits for it to go.
+- **`subscribe()` on `KitPanel` and `KitCard`**: live updates that follow the element on and
+  off the page, one subscription per message.
+- **The cards module is a third of its size** (about 27 KB): the theme loads with the first
+  card.
 
 ### Starter
 
-- Fixed: the starter's options did nothing. With `connection` the one option, how often it
-  polls, sets the coordinator's interval; without it a new component has no options flow.
-- Fixed: the starter's typed config entry was defined in `__init__.py`, an import cycle for any
-  module `__init__.py` imports. It is in `coordinator.py`, or in `const.py` without one.
-- Fixed: the starter failed lint with `connection` and a panel or cards (import order). A kit
-  test lints it for every pair of the answers it depends on.
-- Fixed: a new component named things it does not have. Its `README.md`, `AGENTS.md`,
-  `tools/README.md`, `mise.toml`, `pyproject.toml` and `CHANGELOG.md` follow `dev`, the release
-  mode, the `hacs` step and the frontend.
-- Tests ignore Home Assistant's own `NotAppKeyWarning`. In an existing component, add that
-  line to `filterwarnings` in `pyproject.toml` by hand.
-- **The `database` feature has starter code**: `database.py` (one example table, the store,
-  the file's path), `backup.py` (writes wait while a backup copies the file), the open and
-  close in `__init__.py` with a translated error for a damaged database or one of a newer release, the file
-  kept when the integration is deleted, its size and schema version in diagnostics, and
-  tests. With `connection` the coordinator holds the store. As with every feature, one added
-  later brings only its kit files.
+- **The `database` feature has starter code**: the store, the backup platform, open and close
+  with translated errors, the file kept when the integration is deleted.
+- Fixed: the starter's option did nothing; it sets how often the coordinator polls.
+- A new component names only the tasks and tools it has.
 
-### The kit's tests in a component
+### Docs and tests
 
-- **About half as many tests run in a component** (217 instead of 401 with every feature, 74
-  instead of 84 in the frontend), with more of the kit's code covered. The check of the
-  kit's files is one test, not one per file (183 of them): it still fails on a missing file
-  and warns once for each edited one. Gone are tests of Home Assistant's own elements and
-  permissions, tests that repeated another test's path, and repeated parameter values.
-- Tests that could not fail are fixed (the poster's hero frame, the motion frame count, the
-  secrets of the component's forms, the theme's light values, the dialog's events), and
-  behaviour without a test has one: ffmpeg failing or timing out, the motion window and its
-  300 frames, the limit of remembered signed URLs, secrets in subentries, a card module's new
-  version, the cache folder as an entry folder, an overridden options `schema()`, an async
-  `getStubConfig`, a card's `preview`, the theme loading with the first card, an overridden
-  `reconnected()` and `render()`.
-
-### Docs and agent instructions
-
-- **`tools/kit/AGENTS.md` holds only the features the component has** (18 KB for a new
-  component, was 53 KB) and only what the code does not say by itself: traps, decisions and
-  where things are. It points to the kit's source for the rest. `.kit-lock.json` lists it with
-  `*`: the kit's file, whatever it holds.
-- Releases and CI is rewritten and shorter. How an update follows `kit.toml`, and adopting an
-  existing integration, are on Start. Home Assistant versions (`kit:ha`) are on Testing. The
-  imaging and video pages follow the writing guideline. The roadmap left the docs.
-- Fixed: statements that contradicted the code, on most pages.
+- **`tools/kit/AGENTS.md` holds only the features the component has** (18 KB, was 53 KB), and
+  only what the code does not say: traps, decisions and where things are.
+- **About half as many kit tests run in a component** (217 instead of 401 with every
+  feature), with more of the kit's code covered.
+- Releases and CI is rewritten; updating and adopting an existing integration are on Start.
 
 ### The kit itself
 
-- **The kit runs the CI its components get.** Its `ci.yaml`, `weekly.yaml`, `codeql.yaml` and
-  `dependency-review.yaml` are written from the template's (`tools/own_ci.py`, in
-  `mise run lock`); its checks are `ci:*` and `weekly:*` tasks (`ci:lint`, `ci:test`,
-  `ci:test-full`, `ci:drift`, `weekly:drift`), which are the new required checks on `main`.
-  `drift.yaml` is gone, and so is the kit's Windows job (a component can turn one on).
-- The kit releases through a pull request; its tag is pushed by a job that runs nothing but
-  git.
-- Fixed: `mise run lint` linted the newest tag, not the template as it is. It renders `HEAD`
-  (with uncommitted changes) now, with every workflow the settings can write.
-- A kit test updates a component made from the newest release to the kit as it is.
+- **The kit runs the CI its components get.** Its required checks on `main` are `ci:lint`,
+  `ci:test`, `ci:test-full` and `ci:drift`.
 
 ## 2026.12.2.1
 
