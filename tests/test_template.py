@@ -490,6 +490,11 @@ def test_repository_settings_default(template: Path, tmp_path: Path) -> None:
     # a pull request waits for neither CodeQL nor HACS's validation unless pull_request says so
     codeql = yaml.safe_load((out / ".github/workflows/codeql.yaml").read_text())
     assert set(codeql[True]) == {"push", "schedule"}  # YAML 1.1 reads the key `on` as True
+    review = yaml.safe_load((out / ".github/workflows/dependency-review.yaml").read_text())
+    assert set(review[True]) == {"push"}
+    refs = review["jobs"]["review"]["steps"][0]["with"]  # a push names what to compare
+    assert refs["base-ref"] == "${{ github.event.pull_request.base.sha || github.event.before }}"
+    assert refs["head-ref"] == "${{ github.event.pull_request.head.sha || github.sha }}"
     assert kit_toml["ci"]["checks"] == ["check", "oldest-ha", "hassfest"]
     assert kit_toml["ci"]["weekly"] == ["stable", "beta"]
     # CI runs every ci:* and weekly:* task: the kit's, as [ci] lists them
@@ -2074,9 +2079,15 @@ def test_ci_settings_reads_the_answers() -> None:
 
 def test_pull_request_steps_are_a_setting(template: Path, tmp_path: Path) -> None:
     """[ci.github] pull_request puts CodeQL and HACS's validation back on pull requests."""
-    out = generate(template, tmp_path / "ha-demo-thing", ci_github_pull_request=["hacs", "codeql"])
+    out = generate(
+        template,
+        tmp_path / "ha-demo-thing",
+        ci_github_pull_request=["hacs", "codeql", "dependency_review"],
+    )
     kit_toml = tomllib.loads((out / "kit.toml").read_text())
-    assert kit_toml["ci"]["github"]["pull_request"] == ["hacs", "codeql"]
+    assert kit_toml["ci"]["github"]["pull_request"] == ["hacs", "codeql", "dependency_review"]
+    review = yaml.safe_load((out / ".github/workflows/dependency-review.yaml").read_text())
+    assert set(review[True]) == {"push", "pull_request"}
     codeql = yaml.safe_load((out / ".github/workflows/codeql.yaml").read_text())
     assert set(codeql[True]) == {"push", "pull_request", "schedule"}
     lock = kit_lock._kitlock().Lock.load(out, "demo_thing")

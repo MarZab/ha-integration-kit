@@ -20,7 +20,7 @@ weekly = ["stable", "beta"]                          # the kit's weekly:* tasks
 
 [ci.github]                                           # no block: no CI, no .github/
 steps = ["hacs", "codeql", "dependabot", "dependency_review"]
-pull_request = []                                     # of "hacs", "codeql": on pull requests too
+pull_request = []           # of "hacs", "codeql", "dependency_review": on pull requests too
 ```
 
 Change one, then run `mise run kit:update` ([Updating](start.md#updating)): tasks and
@@ -134,7 +134,7 @@ while it runs.
 | `hacs` | `hacs.json`, and HACS's validation (check `hacs`) |
 | `codeql` | code scanning of Python, TypeScript (with a frontend) and the workflows. A private repository needs GitHub Code Security for it |
 | `dependabot` | security updates only; the kit pins versions |
-| `dependency_review` | a pull request that adds a vulnerable dependency fails. Needs the repository's dependency graph: without it the check fails with "Forbidden" |
+| `dependency_review` | a push to `main` that adds a vulnerable dependency fails. Needs the repository's dependency graph: without it the check fails with "Forbidden" |
 | `scorecard` | OpenSSF Scorecard. Off by default: it grades review habits a one-person repository cannot meet |
 | `windows` | setup, the task list, lint and `kit:status` on Windows (check `windows`), for a component whose contributors work there. Off by default. Not the tests: Home Assistant's test dependencies do not all build on Windows |
 
@@ -142,10 +142,11 @@ The dependency graph is a repository setting on GitHub: Settings > Advanced Secu
 Dependency graph. It is on for most public repositories; a private one, or one where it was
 turned off, needs it enabled, or `dependency_review` taken out of `steps`.
 
-A pull request runs every `ci:*` task and the dependency review. HACS's validation and CodeQL
-run on pushes to `main` (CodeQL weekly too, HACS's validation before a release from a tag
-pushed by hand), so a pull request does not wait for them: they rarely fail because of one.
-`pull_request = ["hacs", "codeql"]` puts either back on pull requests.
+A pull request runs every `ci:*` task and nothing else. HACS's validation, CodeQL and the
+dependency review run on pushes to `main` (CodeQL weekly too, HACS's validation before a
+release from a tag pushed by hand), so a pull request does not wait for them: they rarely fail
+because of one. `pull_request = ["hacs", "codeql", "dependency_review"]` puts any of them back
+on pull requests.
 
 For `dependabot`, turn on Dependabot alerts and security updates under **Settings > Security**.
 zizmor audits every workflow in `mise run lint`.
@@ -173,8 +174,9 @@ When a release changes saved data:
 - Repository settings are in `kit.toml`: `repository` (links only), `release`, `[ci]` with
   `checks` and `weekly`, and `[ci.github]` with `steps` and `pull_request`. Change one, then run `mise run kit:update`.
 - `steps`: `hacs`, `codeql`, `dependabot` (security updates only), `dependency_review`,
-  `scorecard`, `windows` (the last two off by default). `hacs` and `codeql` run on pushes to
-  `main`, and on pull requests only when `pull_request` names them.
+  `scorecard`, `windows` (the last two off by default). `hacs`, `codeql` and
+  `dependency_review` run on pushes to `main`, and on pull requests only when `pull_request`
+  names them.
 - `mise run release <target>` is the only way the version changes. It starts on the default
   branch, up to date with origin, and needs the `## X.Y.Z` section in `CHANGELOG.md`.
 - `release`:

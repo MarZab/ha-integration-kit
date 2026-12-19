@@ -480,7 +480,7 @@ CHOICES: dict[str, tuple[str, ...]] = {
         "scorecard",
         "windows",
     ),
-    "ci.github.pull_request": ("hacs", "codeql"),
+    "ci.github.pull_request": ("hacs", "codeql", "dependency_review"),
 }
 
 

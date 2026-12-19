@@ -108,14 +108,17 @@ ANY = "*"  # a kit file written for the component's features: there, with whatev
 
 def renderings(path: Path) -> str:
     """The digests of a .jinja workflow as a component gets it, for every value of the answers
-    they use (a frontend; CodeQL on pull requests; an unknown one fails here), joined by "|"."""
+    they use (a frontend; CodeQL and the dependency review on pull requests; an unknown one
+    fails here), joined by "|"."""
     env = Environment(keep_trailing_newline=True, undefined=StrictUndefined)
     source = env.from_string(path.read_text(encoding="utf-8"))
     digests = []
     with tempfile.TemporaryDirectory() as tmp:
-        for frontend, codeql_pr in itertools.product((False, True), repeat=2):
+        for frontend, codeql_pr, review_pr in itertools.product((False, True), repeat=3):
             out = Path(tmp) / "rendered"
-            rendered = source.render(frontend=frontend, codeql_pr=codeql_pr)
+            rendered = source.render(
+                frontend=frontend, codeql_pr=codeql_pr, dependency_review_pr=review_pr
+            )
             out.write_text(rendered, encoding="utf-8")
             digests.append(digest(out))
     return "|".join(dict.fromkeys(digests))

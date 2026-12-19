@@ -23,9 +23,9 @@
 - **`[ci.github]` turns CI on GitHub on**, with `steps` each on its own: `hacs`, `codeql`
   (also the workflows), `dependabot`, `dependency_review`, and, off by default, `scorecard`
   and `windows` (the tasks on Windows, never the tests). No block: no `.github/`.
-- **A pull request runs the `ci:*` tasks and the dependency review only.** HACS's validation
-  and CodeQL run on pushes to `main`; `pull_request = ["hacs", "codeql"]` in `[ci.github]`
-  puts them back on pull requests.
+- **A pull request runs the `ci:*` tasks only.** HACS's validation, CodeQL and the dependency
+  review run on pushes to `main`; `pull_request = ["hacs", "codeql", "dependency_review"]` in
+  `[ci.github]` puts any of them back on pull requests.
 
 ### Releases
 

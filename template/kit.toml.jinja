@@ -28,7 +28,7 @@ release = "{{ release }}"
 #   and its validation), "codeql", "dependabot" (security updates only), "dependency_review",
 #   "scorecard" (OpenSSF Scorecard), "windows" (the tasks, not the tests, on Windows). New
 #   components start with all but "scorecard" and "windows". pull_request: the steps a pull
-#   request waits for too, of "hacs" and "codeql" (they run on pushes to main either way).
+#   request waits for too, of "hacs", "codeql" and "dependency_review" (they run on pushes to main either way).
 [ci]
 checks = {{ ci_checks | tojson }}
 weekly = {{ ci_weekly | tojson }}

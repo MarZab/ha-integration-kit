@@ -78,7 +78,7 @@ from the template's, and a test fails when they differ. Change a workflow in `te
 | `ci.yaml` | every `ci:*` task in `tools/tasks/ci/`, each a job: `ci:lint`, `ci:test`, `ci:test-full` |
 | `weekly.yaml` | every `weekly:*` task in `tools/tasks/weekly/`: `weekly:drift` |
 | `codeql.yaml` | code scanning of Python, TypeScript and the workflows, on pushes to `main` and weekly |
-| `dependency-review.yaml` | fails a pull request that adds a vulnerable dependency |
+| `dependency-review.yaml` | fails a push to `main` that adds a vulnerable dependency |
 
 `release.yaml`, `docs.yaml` and `dependabot.yml` are the kit's own. The required checks on
 `main` are the job names: `ci:lint`, `ci:test` and `ci:test-full`. The kit runs no Windows job; a component

@@ -74,12 +74,15 @@ def codeql() -> str:
 
 
 def workflows() -> dict[str, str]:
-    review = "{% if dependency_review %}dependency-review.yaml{% endif %}"
+    review = (
+        TEMPLATE / "{% if dependency_review %}dependency-review.yaml{% endif %}.jinja"
+    ).read_text(encoding="utf-8")
+    env = Environment(keep_trailing_newline=True)
     return {
         "ci.yaml": ci(),
         "weekly.yaml": _own((TEMPLATE / "weekly.yaml").read_text(encoding="utf-8")),
         "codeql.yaml": codeql(),
-        "dependency-review.yaml": _own((TEMPLATE / review).read_text(encoding="utf-8")),
+        "dependency-review.yaml": _own(env.from_string(review).render(dependency_review_pr=False)),
     }
 
 
