@@ -126,6 +126,20 @@
   failed four kit tests in `tests/kit/test_options.py`; they start without options now. The
   example in `_kit/options.py` annotates `STEPS` (ruff refused it as written).
 
+### Frontend
+
+- **`subscribe()` on `KitPanel` and `KitCard`**: live updates from a `@subscription` command.
+  It stops when the element leaves the page, starts again when it is back, and keeps one
+  subscription per message (whatever the order of its keys), so the default `reconnected()`
+  no longer doubles it. A refusal shows as the element's error and goes once the subscription
+  works. `fakeHass()` has `subscribed` and `push(type, data)` for tests.
+- **The cards module is a third of its size on every Home Assistant page** (about 27 KB, was
+  84 KB): `KitCard` loads the theme variables with the first card, not with the module. A
+  card's first frame may be drawn before them.
+- `KitCard.getStubConfig` may be `async`.
+- Fixed: a required `ha-input` showed two asterisks in a panel. The theme filled in Web
+  Awesome's own required marker, which Home Assistant leaves unset.
+
 ## 2026.12.2.1
 
 ### Fixed

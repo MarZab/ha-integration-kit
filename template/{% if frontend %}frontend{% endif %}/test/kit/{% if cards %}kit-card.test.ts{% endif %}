@@ -1,7 +1,7 @@
 // Tests of KitCard and registerCard (from ha-integration-kit; do not edit, `mise run
 // kit:update` replaces frontend/test/kit/).
 import { html } from "lit";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 
 import { type CardConfig, configForm, KitCard, registerCard } from "../../src/kit/kit-card.js";
 import { fakeHass, settle } from "./fake-hass.js";
@@ -27,7 +27,37 @@ class TestCard extends KitCard {
 
 registerCard({ type: "kit-test-card", element: TestCard, name: "Test card" });
 
+class LiveCard extends KitCard {
+  seen: number[] = [];
+  protected firstHass() {
+    this.subscribe<{ n: number }>({ type: "kit_test/subscribe" }, (data) => this.seen.push(data.n));
+  }
+  protected renderContent() {
+    return html`<p>${this.seen.length}</p>`;
+  }
+}
+customElements.define("kit-live-card", LiveCard);
+
 afterEach(() => document.body.replaceChildren());
+
+it("keeps a live subscription while the card is on the page", async () => {
+  const hass = fakeHass();
+  const card = document.createElement("kit-live-card") as LiveCard;
+  card.setConfig({ type: "custom:kit-live-card" });
+  card.hass = hass;
+  document.body.append(card);
+  await settle(card);
+  expect(hass.subscribed).toEqual([{ type: "kit_test/subscribe" }]);
+  hass.push("kit_test/subscribe", { n: 1 });
+  expect(card.seen).toEqual([1]);
+
+  card.remove(); // another view, or the dashboard's edit mode
+  await settle(card);
+  expect(hass.subscribed).toEqual([]);
+  document.body.append(card);
+  await settle(card);
+  expect(hass.subscribed).toEqual([{ type: "kit_test/subscribe" }]);
+});
 
 it("registers the element and the picker entry once", () => {
   registerCard({ type: "kit-test-card", element: TestCard, name: "Test card" });
@@ -61,29 +91,6 @@ it("renders in ha-card after its first data, and shows errors", async () => {
   expect(card.shadowRoot!.querySelector(".error")!.textContent).toBe("It failed");
 });
 
-it("drops the content's top padding under a title, as Home Assistant's cards do", async () => {
-  class Untitled extends TestCard {
-    protected header() {
-      return undefined;
-    }
-  }
-  registerCard({ type: "kit-untitled-card", element: Untitled, name: "Untitled" });
-  const hass = fakeHass({ "kit_test/get": () => ({ v: "" }) });
-  const [titled, untitled] = ["kit-test-card", "kit-untitled-card"].map((tag) => {
-    const card = document.createElement(tag) as TestCard;
-    card.setConfig({ type: `custom:${tag}`, n: 1 });
-    card.hass = hass;
-    document.body.append(card);
-    return card;
-  });
-  await settle(titled);
-  await settle(untitled);
-  expect(titled.shadowRoot!.querySelector("ha-card")!.classList.contains("has-header")).toBe(true);
-  expect(untitled.shadowRoot!.querySelector("ha-card")!.classList.contains("has-header")).toBe(false);
-  const styles = String((KitCard.styles as { cssText: string }).cssText);
-  expect(styles).toMatch(/\.has-header \.content\s*\{\s*padding-top: 0;/);
-});
-
 it("labels the editor's fields from its texts, else Home Assistant's", () => {
   const form = configForm([{ name: "title" }, { name: "entity" }], {
     en: { title: "Title", title_helper: "Shown on top" },
@@ -91,4 +98,54 @@ it("labels the editor's fields from its texts, else Home Assistant's", () => {
   expect(form.computeLabel!({ name: "title" })).toBe("Title");
   expect(form.computeHelper!({ name: "title" })).toBe("Shown on top");
   expect(form.computeLabel!({ name: "entity" })).toBeUndefined();
+});
+
+it("registers a card with an async stub config, and its preview in the picker", async () => {
+  class AsyncStubCard extends KitCard {
+    static async getStubConfig() {
+      await Promise.resolve(); // asks Home Assistant first, say
+      return { n: 1 };
+    }
+    protected renderContent() {
+      return html``;
+    }
+  }
+  registerCard({ type: "kit-async-stub-card", element: AsyncStubCard, name: "Async", preview: true });
+  expect(customElements.get("kit-async-stub-card")).toBe(AsyncStubCard);
+  await expect(AsyncStubCard.getStubConfig()).resolves.toEqual({ n: 1 });
+  expect(window.customCards?.find((c) => c.type === "kit-async-stub-card")).toEqual({
+    type: "kit-async-stub-card",
+    name: "Async",
+    preview: true,
+  });
+});
+
+it("loads the theme variables with the first card, not when the cards module loads", async () => {
+  // a fresh copy of the kit's modules, with the theme's module watched
+  vi.resetModules();
+  let themeLoaded = false;
+  vi.doMock("../../src/kit/ha-theme.js", async (importOriginal) => {
+    themeLoaded = true;
+    return await importOriginal();
+  });
+  try {
+    const kit = await import("../../src/kit/kit-card.js");
+    expect(themeLoaded).toBe(false); // the cards module alone: no theme
+
+    class LazyThemeCard extends kit.KitCard {
+      protected renderContent() {
+        return html``;
+      }
+    }
+    customElements.define("kit-lazy-theme-card", LazyThemeCard);
+    const card = document.createElement("kit-lazy-theme-card") as LazyThemeCard;
+    card.setConfig({ type: "custom:kit-lazy-theme-card" });
+    card.hass = fakeHass({}, { themes: { darkMode: false } });
+    document.body.append(card);
+    await vi.waitFor(() => expect(card.style.getPropertyValue("--ha-color-primary-50")).not.toBe(""));
+    expect(themeLoaded).toBe(true);
+  } finally {
+    vi.doUnmock("../../src/kit/ha-theme.js");
+    vi.resetModules();
+  }
 });

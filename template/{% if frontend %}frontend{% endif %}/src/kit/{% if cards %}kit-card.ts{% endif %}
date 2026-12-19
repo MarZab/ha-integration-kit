@@ -14,8 +14,8 @@
 // Assistant's error card), sets hass on every state change, and asks getCardSize() (masonry
 // view) and getGridOptions() (sections view: 12 columns, rows of 56px). KitCard draws Home
 // Assistant's own <ha-card> (always there on a dashboard: every card uses it) around
-// renderContent(), shows errors, calls firstHass() once, and sets the theme variables the page
-// lacks (ThemeController).
+// renderContent(), shows errors, calls firstHass() once, keeps subscribe()'s live updates while
+// it is on the page, and sets the theme variables the page lacks (ThemeController).
 //
 // The card's tag is permanent once released: dashboards store it as `custom:<tag>`. Name it
 // <domain>-<name>-card (the build does not rename it), and its editor <tag>-editor.
@@ -33,7 +33,7 @@ import {
 import { language, type Loc, loc } from "./dates.js";
 import { errorText } from "./errors.js";
 import { type Texts, translator } from "./i18n.js";
-import { ThemeController } from "./theme-controller.js";
+import { Subscriptions } from "./subscriptions.js";
 import type { HomeAssistant, WsMessage } from "./types.js";
 
 /** A card's configuration as the dashboard stores it (type: "custom:<tag>"). */
@@ -117,17 +117,24 @@ export abstract class KitCard<C extends CardConfig = CardConfig> extends LitElem
   /** Throws an Error (with a message for the user) when the configuration is not valid. */
   static assertConfig(_config: CardConfig): void {}
 
-  /** The configuration a new card gets from the card picker (without type). */
-  static getStubConfig(_hass?: HomeAssistant): Record<string, unknown> {
+  /** The configuration a new card gets from the card picker (without type). Home Assistant
+   * awaits it, so a card that has to ask for it (the first of its things) may be async. */
+  static getStubConfig(
+    _hass?: HomeAssistant,
+  ): Record<string, unknown> | Promise<Record<string, unknown>> {
     return {};
   }
 
   private _started = false;
-  private readonly _kitTheme = new ThemeController(this, () => this.hass?.themes);
-
   constructor() {
     super();
     this.error = "";
+    // The theme variables the page lacks (ThemeController), loaded when the first card is
+    // made: the cards module itself is loaded on every Home Assistant page, and the variables
+    // are most of its size. A dashboard has nearly all of them already, so nothing jumps.
+    void import("./theme-controller.js").then(
+      ({ ThemeController }) => new ThemeController(this, () => this.hass?.themes),
+    );
   }
 
   static styles: CSSResultGroup = css`
@@ -187,6 +194,31 @@ export abstract class KitCard<C extends CardConfig = CardConfig> extends LitElem
 
   /** Once, when hass is first set: load what the card shows. Errors are shown. */
   protected firstHass(): void | Promise<void> {}
+
+  private readonly _subscriptions = new Subscriptions(this);
+
+  /** Live updates: subscribe to `msg` (a @subscription command); `onData` gets each event's
+   * data. It stops when the card leaves the page (another view, edit mode) and starts again
+   * when it is back; an error (a refusal) is shown. Asking again for the same message keeps
+   * the one subscription. */
+  protected subscribe<T>(msg: WsMessage, onData: (data: T) => void): void {
+    this._subscriptions.add(msg, onData);
+  }
+
+  /** Stop a subscribe() before the card leaves the page. */
+  protected unsubscribe(msg: WsMessage): void {
+    this._subscriptions.remove(msg);
+  }
+
+  connectedCallback(): void {
+    super.connectedCallback();
+    this._subscriptions.connected();
+  }
+
+  disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this._subscriptions.disconnected();
+  }
 
   protected willUpdate(changed: PropertyValues<this>): void {
     super.willUpdate(changed);
