@@ -1,7 +1,7 @@
 # Tools
 
 `tools/kit/` is the kit's: `mise run kit:update` rewrites it, and `tests/kit/test_kit.py`
-fails when a file there was edited here. Everything else in `tools/` is this component's own and
+warns when a file there was edited here, and fails when one is missing. Everything else in `tools/` is this component's own and
 kit updates leave it alone.
 
 ## This component's tasks
@@ -16,22 +16,26 @@ on Windows), and make them executable (`chmod +x`):
 
 ```python
 #!/usr/bin/env -S uv run --no-project --quiet python
-# MISE description="End-to-end checks in the dev Home Assistant"
+# MISE description="{{ 'End-to-end checks in the dev Home Assistant' if dev else 'Check the translations' }}"
 """What the task does, in more words than its description (at most 60 characters)."""
 ```
 
-`# MISE depends=["dev:install"]` runs other tasks first. Arguments after `--` reach the script
+`# MISE depends=["{{ 'dev:install' if dev else 'lint' }}"]` runs other tasks first. Arguments after `--` reach the script
 (`sys.argv[1:]`); tasks run from the repository root. The kit's helpers are in
 `tools/kit/scripts/` (`sys.path.insert(0, "tools/kit/scripts")`):
 
+{% if dev -%}
 - `devenv.py`: `prepare()` (the dev Home Assistant's settings: `HA_VERSION`, the compose files,
   `DEV_COMPOSE_EXTRA` adding overlays for one run, a first configuration), `compose("up", "-d")`,
   `playwright(script, *args)` (a script with Playwright, the version `dev:panel` uses), `url()`;
 - `devha.py`: `from devha import DevHA`, the dev Home Assistant's client: login as dev/dev,
   REST, WebSocket, config, options and subentry flows, uploads; `DevHA(user="user")` logs in as
   the non-admin user/user;
-- `kit.py`: `run(*command)` (fails on an error, finds `npm.cmd` and the like on Windows),
-  `npm_ready()`.
+{% endif -%}
+- `kit.py`: `run(*command)` (fails on an error, finds `.cmd` commands on Windows)
+  {%- if frontend %},
+  `npm_ready()`{% endif %}.
+{%- if dev %}
 
 ```python
 import sys
@@ -43,7 +47,9 @@ from devha import DevHA
 devenv.prepare()
 devenv.compose("up", "-d")
 ha = DevHA()
+ha.login()  # REST calls send no token before it
 ```
+{%- endif %}
 
 A task that needs packages of its own says so in its shebang
 (`#!/usr/bin/env -S uv run --no-project --quiet --with <package> python`), or runs in the test
@@ -53,7 +59,8 @@ Keep no `.toml` files in `tools/kit/` or `tools/tasks/`: newer mise reads every 
 task folder as task definitions.
 
 Checks of the component's own (a second test suite, a linter) are tasks named `check:<name>`;
-`mise run check` and CI run them after the kit's.
+`mise run check`{% if ci_github and ci_check %} and CI run{% else %} runs{% endif %} them after the kit's.
+{%- if dev %}
 
 ## The dev Home Assistant
 
@@ -71,3 +78,4 @@ Read from here when present (see `tools/kit/scripts/devenv.py`):
 `mise.toml` may set `DEV_TZ` (its time zone, default UTC) and `DEV_HA_VERSION` (another Home
 Assistant than the tests run on). The dev Home Assistant's own files (its config, screenshots)
 are in `.dev/`, not in git.
+{%- endif %}

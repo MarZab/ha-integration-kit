@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="CI: ruff, the rendered component, zizmor (mise run lint)"
+set -euo pipefail
+exec mise run lint

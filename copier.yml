@@ -24,6 +24,9 @@ _exclude:
   - "{% if not starter %}custom_components/*/*api.py*{% endif %}"
   - "{% if not starter %}custom_components/*/*coordinator.py*{% endif %}"
   - "{% if not starter %}custom_components/*/*sensor.py*{% endif %}"
+  - "{% if not starter %}custom_components/*/*database.py*{% endif %}"
+  - "{% if not starter %}custom_components/*/*backup.py*{% endif %}"
+  - "{% if not starter %}tests/*test_database.py*{% endif %}"
   - "{% if not starter %}tests/__init__.py{% endif %}"
   - "{% if not starter %}tests/conftest.py*{% endif %}"
   - "{% if not starter %}tests/test_*{% endif %}"
@@ -34,8 +37,9 @@ _exclude:
   - "{% if not starter %}*frontend*/test/*cards*{% endif %}"
   - "{% if not starter %}tests/*test_cards.py*{% endif %}"
   - "{% if not starter %}/README.md*{% endif %}"
-  - "{% if not starter %}/LICENSE*{% endif %}"
+  - "{% if not starter or license == 'none' %}/LICENSE*{% endif %}"
   - "{% if not starter %}/hacs.json*{% endif %}"
+  - "{% if not hacs %}/hacs.json*{% endif %}"
   - ".ruff_cache"
   - ".mypy_cache"
   - ".pytest_cache"
@@ -64,15 +68,118 @@ description:
   help: One sentence about the integration
   default: "{{ name }} for Home Assistant"
 
-github_repo:
-  type: str
-  help: GitHub repository (owner/name)
-  default: "MarZab/ha-{{ domain | replace('_', '-') }}"
-
 codeowner:
   type: str
-  help: GitHub user named in manifest.json codeowners
-  default: "{{ github_repo.split('/')[0] }}"
+  help: >-
+    The owner's GitHub user name: manifest.json's codeowners, the repository's default URL and
+    the license's copyright line
+  validator: >-
+    {% if not (codeowner | regex_search('^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$')) %}a GitHub user name: letters, digits and hyphens{% endif %}
+
+repository:
+  type: str
+  help: >-
+    The repository's URL: manifest.json's documentation link, and its issue tracker for a
+    GitHub repository. It turns nothing on (CI is its own setting, below).
+  default: "https://github.com/{{ codeowner }}/ha-{{ domain | replace('_', '-') }}"
+
+license:
+  type: str
+  help: The license of the integration's code (the LICENSE file, written once)
+  choices:
+    MIT: MIT
+    Apache 2.0: Apache-2.0
+    "None: no LICENSE file (add your own)": none
+  default: MIT
+
+ci_checks:
+  type: str
+  multiselect: true
+  help: >-
+    The kit's checks, each a ci:* task CI runs as a job of its own ([ci] checks in kit.toml; add
+    your own in tools/tasks/ci/). check: mise run check (lint, types, tests); oldest-ha: the
+    tests on the oldest Home Assistant supported; hassfest: Home Assistant's validation.
+  choices: [check, oldest-ha, hassfest]
+  default: [check, oldest-ha, hassfest]
+
+ci_weekly:
+  type: str
+  multiselect: true
+  help: >-
+    The kit's weekly checks, each a weekly:* task ([ci] weekly; add your own in
+    tools/tasks/weekly/): the tests on the newest Home Assistant stable release and beta.
+  choices: [stable, beta]
+  default: [stable, beta]
+
+ci_github:
+  type: bool
+  help: >-
+    CI on GitHub Actions ([ci.github] in kit.toml)? .github/workflows/ci.yaml (every ci:* task,
+    each a job) and weekly.yaml (every weekly:* task), zizmor on the workflows, GitHub releases,
+    and the GitHub steps below. No: no .github/; the checks are `mise run --jobs 1 "ci:*"` on
+    your machine. Needs a repository on GitHub.
+  default: "{{ repository.startswith('https://github.com/') }}"
+  validator: >-
+    {% if ci_github and not repository.startswith('https://github.com/') %}GitHub CI needs a
+    repository on github.com, not {{ repository }}{% endif %}
+
+ci_github_steps:
+  type: str
+  multiselect: true
+  when: "{{ ci_github }}"
+  help: >-
+    GitHub's own CI features, each on its own (the default: all but scorecard and windows). hacs: hacs.json
+    and HACS's validation; codeql: code scanning; dependabot: security updates of dependencies
+    (no version updates: the kit pins them); dependency_review: a pull request adding a
+    vulnerable dependency fails; scorecard: OpenSSF Scorecard (it also grades review habits a
+    one-person repository cannot meet); windows: the tasks (not the tests) on Windows.
+  choices: [hacs, codeql, dependabot, dependency_review, scorecard, windows]
+  default: [hacs, codeql, dependabot, dependency_review]
+
+ci_github_pull_request:
+  type: str
+  multiselect: true
+  when: "{{ ci_github }}"
+  help: >-
+    The steps that also run on pull requests ([ci.github] pull_request in kit.toml). By default
+    HACS's validation, CodeQL and the dependency review run on pushes to main (CodeQL weekly
+    too), not on every pull request: name them here to have a pull request wait for them. The
+    ci:* tasks always run on pull requests.
+  choices: [hacs, codeql, dependency_review]
+  default: []
+
+release:
+  type: str
+  help: >-
+    How a version is released (mise run release). tag: the release commit and its tag vX.Y.Z
+    pushed to the default branch; the tag is the release. github: the same, and release.yaml
+    publishes a GitHub release from the tag (what HACS installs; with a frontend it attaches the
+    built <domain>.zip). github-pr: through a pull request: its merge tags and publishes
+    (release-on-merge.yaml). none: not released (no release task). github and github-pr need
+    GitHub CI.
+  default: "{{ 'github' if ci_github else 'tag' }}"
+  choices: [none, tag, github, github-pr]
+  validator: >-
+    {% if release.startswith('github') and not ci_github %}{{ release }} needs GitHub CI
+    (ci_github){% endif %}
+
+# The files these choose: computed switches, not asked or saved.
+ci_check: {type: bool, default: "{{ 'check' in ci_checks }}", when: false}
+ci_oldest_ha: {type: bool, default: "{{ 'oldest-ha' in ci_checks }}", when: false}
+ci_hassfest: {type: bool, default: "{{ 'hassfest' in ci_checks }}", when: false}
+weekly_stable: {type: bool, default: "{{ 'stable' in ci_weekly }}", when: false}
+weekly_beta: {type: bool, default: "{{ 'beta' in ci_weekly }}", when: false}
+on_github: {type: bool, default: "{{ repository.startswith('https://github.com/') }}", when: false}
+releases: {type: bool, default: "{{ release != 'none' }}", when: false}
+github_release: {type: bool, default: "{{ ci_github and release.startswith('github') }}", when: false}
+release_pr: {type: bool, default: "{{ ci_github and release == 'github-pr' }}", when: false}
+hacs: {type: bool, default: "{{ ci_github and 'hacs' in ci_github_steps }}", when: false}
+codeql: {type: bool, default: "{{ ci_github and 'codeql' in ci_github_steps }}", when: false}
+dependency_review_pr: {type: bool, default: "{{ ci_github and 'dependency_review' in ci_github_steps and 'dependency_review' in ci_github_pull_request }}", when: false}
+codeql_pr: {type: bool, default: "{{ codeql and 'codeql' in ci_github_pull_request }}", when: false}
+dependabot: {type: bool, default: "{{ ci_github and 'dependabot' in ci_github_steps }}", when: false}
+dependency_review: {type: bool, default: "{{ ci_github and 'dependency_review' in ci_github_steps }}", when: false}
+scorecard: {type: bool, default: "{{ ci_github and 'scorecard' in ci_github_steps }}", when: false}
 
 integration_type:
   type: str
@@ -133,10 +240,10 @@ features:
     video: read video metadata and Live Photo still-image-time (stdlib ISO-BMFF/QuickTime
     parsing), and derive posters, transcodes and motion frames with Home Assistant's ffmpeg (adds
     the ffmpeg dependency); shares the imaging variant cache;
-    dev: the Docker dev Home Assistant (install, dev:*, devha); next_ha: the weekly tests on the
-    next Home Assistant.
-  choices: [websocket, actions, database, grants, assist, entities, http, cards, connection, imaging, video, dev, next_ha]
-  default: [websocket, actions, database, grants, assist, entities, dev, next_ha]
+    dev: the Docker dev Home Assistant (install, dev:*, devha).
+  choices: [websocket, actions, database, grants, assist, entities, http, cards, connection, imaging, video, dev]
+  # only what the starter's own code uses; the rest comes when the component needs it
+  default: [dev]
 
 # One switch per feature for the file names ({% if database %}...): computed, not asked or saved.
 # The panel's starter command is a WebSocket command: the panel brings websocket.
@@ -148,7 +255,6 @@ assist: {type: bool, default: "{{ 'assist' in features }}", when: false}
 entities: {type: bool, default: "{{ 'entities' in features }}", when: false}
 connection: {type: bool, default: "{{ 'connection' in features }}", when: false}
 dev: {type: bool, default: "{{ 'dev' in features }}", when: false}
-next_ha: {type: bool, default: "{{ 'next_ha' in features }}", when: false}
 http: {type: bool, default: "{{ 'http' in features }}", when: false}
 imaging: {type: bool, default: "{{ 'imaging' in features }}", when: false}
 video: {type: bool, default: "{{ 'video' in features }}", when: false}
@@ -193,6 +299,8 @@ _skip_if_exists:
   - "custom_components/{{ domain }}/api.py"
   - "custom_components/{{ domain }}/coordinator.py"
   - "custom_components/{{ domain }}/sensor.py"
+  - "custom_components/{{ domain }}/database.py"
+  - "custom_components/{{ domain }}/backup.py"
   - "custom_components/{{ domain }}/brand/icon.png"
   - "custom_components/{{ domain }}/brand/icon@2x.png"
   - "tests/__init__.py"
@@ -209,6 +317,7 @@ _skip_if_exists:
   - "frontend/src/cards/status-card.ts"
   - "frontend/test/cards/status-card.test.ts"
   - "tests/test_cards.py"
+  - "tests/test_database.py"
   # anchored at the root: unanchored, "AGENTS.md" would also keep tools/kit/AGENTS.md from updates
   - /tools/README.md
   - /ruff.toml
@@ -223,7 +332,8 @@ _message_after_copy: |
   Created {{ name }} ({{ domain }}). Next, in {{ _copier_conf.dst_path }}:
     git init -b main && mise trust && mise install
     mise run setup        # dependencies, writes uv.lock
-    mise run check        # lint, types, tests
+    mise run check        # lint, types, tests{% if frontend %}; writes package-lock.json{% endif %}
+
     git add -A && git commit -m "From ha-integration-kit"
   {%- if dev %}
     mise run dev:up       # Home Assistant on http://localhost:{{ dev_port }}
@@ -233,3 +343,4 @@ _message_after_copy: |
 _message_after_update: |
   Template updated. Review the diff (and any conflict markers), then:
     mise run setup && mise run check
+  Commit the result with uv.lock{% if frontend %} and package-lock.json{% endif %}: a new feature may change them.

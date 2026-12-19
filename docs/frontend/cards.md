@@ -40,9 +40,14 @@ card shows:
 | `assertConfig(config)` | refusing a configuration the card cannot use |
 | `getStubConfig(hass)` | the configuration of a card just added from the card picker |
 
-An error from `callWS()` shows inside the card, so a failed load never leaves it empty.
+An error from `callWS()` in `firstHass()` shows inside the card, so a failed load never leaves
+it empty. In a click handler, catch it and call `this.showError(err)`.
 
-`assertConfig` and `getStubConfig` are static:
+`this.subscribe(msg, onData)` gives a card live updates, as in a
+[panel](panel.md#live-updates). It stops while the card is off the page, such as on another view.
+
+`assertConfig` and `getStubConfig` are static. `getStubConfig` may be `async`, such as to ask
+the integration for the first of its things:
 
 ```ts
 --8<-- "examples/pantry/frontend/src/cards/shelf-card.ts:config"
@@ -127,22 +132,20 @@ expect(hass.calls).toEqual([{ type: "pantry/jars", shelf: "jams" }]);
 ```
 
 <!-- agents -->
-- Each card is a `KitCard` (`frontend/src/kit/kit-card.ts`) in
-  `frontend/src/cards/<name>-card.ts`. `frontend/src/<domain>-cards.ts` only registers the
-  cards, with `registerCard()`.
-- `KitCard`'s parts: static `grid`, `cardSize`, `assertConfig`, `getStubConfig`; the methods
-  `renderContent()`, `header()`, `firstHass()` and `callWS()`.
-- A card's tag is `<domain>-<name>-card`. It does not change after a release: dashboards store
-  `custom:<tag>`.
-- The editor comes from `getConfigForm()` with `configForm(schema, TEXTS)`. A custom editor is
-  loaded with `import()` in `getConfigElement()`.
-- A new component's `__init__.py` loads the cards on every page: `async_setup_cards` in
-  `async_setup_entry`, `async_remove_cards` in `async_unload_entry` (`_kit/cards.py`). There are
-  no Lovelace resources: nobody adds one, and an update reaches the browsers at once.
-- `async_setup_cards` takes the panel's `Panel`, or `Frontend(domain=DOMAIN)` for cards without a
-  panel.
-- A dashboard cast to a Chromecast shows the cards as missing: the Cast receiver does not load
-  them.
-- Grid columns are multiples of 3. Colours come from Home Assistant's theme variables.
-- `mise run dev:card` shows the cards after a change.
+- Each card is a `KitCard` in `frontend/src/cards/<name>-card.ts`; `frontend/src/<domain>-cards.ts`
+  only registers the cards, with `registerCard()`.
+- `KitCard` has `firstHass()`, `callWS()`, `showError()` and `subscribe()` as `KitPanel` does; live
+  updates use `this.subscribe()`, not `hass.connection.subscribeMessage`.
+- Home Assistant loads the cards module on every page: keep what `<domain>-cards.ts` imports small
+  and load a large part with `import()` when a card needs it.
+- A card's tag is `<domain>-<name>-card` and the build does not rename it. It never changes after
+  a release: dashboards store `custom:<tag>`.
+- The editor comes from `getConfigForm()` with `configForm(schema, TEXTS)`. A custom editor
+  (`<tag>-editor`) is loaded with `import()` in `static async getConfigElement()`.
+- `__init__.py` calls `async_setup_cards` in `async_setup_entry` and `async_remove_cards` in
+  `async_unload_entry`, with the `Panel` or `Frontend(domain=DOMAIN)`. No Lovelace resources.
+- A dashboard cast to a Chromecast shows the cards as missing: the Cast receiver does not load them.
+- Grid columns are multiples of 3 (a sections view has 12).
+- `mise run dev:card` puts each card, with its `getStubConfig()`, on the dashboard `/dev-cards`;
+  it fails when a card is not defined, shows Home Assistant's error card or logs an error.
 <!-- /agents -->

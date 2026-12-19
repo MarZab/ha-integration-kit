@@ -1,9 +1,17 @@
 # The GitHub Actions the template's workflows use, and the ones components get (template/):
 # grouped into one pull request a month, a week after their release. Pins are by commit (with the
 # version as a comment), which Dependabot updates. After merging, `mise run lock` (the template's
-# workflows are in .kit-lock.json), then release.
+# workflows are in .kit-lock.json, and the kit's own are written from them), then release.
+# The kit's own Python tools (uv.lock): security updates only, as components get (version
+# updates off: open-pull-requests-limit 0). Turn on Dependabot alerts and security updates in
+# the repository's settings (Security), or nothing runs.
 version: 2
 updates:
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
   - package-ecosystem: github-actions
     directories: ["/", "/template"]
     schedule:

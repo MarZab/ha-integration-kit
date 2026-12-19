@@ -71,17 +71,12 @@ With `mise run dev:up` and `mise run dev:install`, call the action in Developer 
 of the dev Home Assistant.
 
 <!-- agents -->
-- `_kit/services.py`: `@service(name, schema, response=..., admin=..., access=...)` makes an
-  action from an async handler, typed for `mypy --strict`.
-- `async_register(hass, DOMAIN, *actions)` registers them, in `async_setup`.
-- `admin=True` refuses a user who is not an admin. A call without a user still runs, as with
-  Home Assistant's own admin actions.
-- `access=Need(...)` refuses a caller without the grant. A call without a user needs a grant to
-  `AUTOMATIONS`.
-- `loaded_runtime_data(hass, DOMAIN)` returns the loaded entry's `runtime_data`. Without a
-  loaded entry it raises Home Assistant's translated error.
-- In every component, with or without the feature, every action is in `services.yaml` and has a
-  name in `translations/en.json`:
-  `tests/kit/test_actions.py` checks both, and that `services.yaml` lists no action that is not
-  registered.
+- `_kit/services.py`: `@service(name, schema, ...)` makes an action from an async handler;
+  `async_register(hass, DOMAIN, *actions)` registers them in `async_setup`.
+- `admin=True` still runs a call without a user (an automation), as Home Assistant's admin actions
+  do; with `access=Need(...)` such a call needs a grant to `AUTOMATIONS`.
+- `loaded_runtime_data(hass, DOMAIN)` raises a translated error when there is no loaded entry, and
+  also when there are several: an integration with several entries passes `entry_id=`.
+- Every action is in `services.yaml` and named in `translations/en.json`, and `services.yaml` lists
+  only registered actions: `tests/kit/test_actions.py` checks all three, in every component.
 <!-- /agents -->

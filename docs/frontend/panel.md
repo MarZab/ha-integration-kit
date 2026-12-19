@@ -27,7 +27,7 @@ export class PantryPanel extends KitPanel {
   static properties = { shelves: { state: true } };
   declare shelves?: Shelf[];
 
-  protected async firstHass() {                 // once, when Home Assistant sets hass
+  protected async firstHass() {                 // when Home Assistant sets hass, and after a reconnect
     this.shelves = (await this.callWS<{ shelves: Shelf[] }>({ type: "pantry/shelves" })).shelves;
   }
 
@@ -42,9 +42,38 @@ export class PantryPanel extends KitPanel {
 | You write | What it is for |
 |---|---|
 | `renderContent()` | what the panel shows, below the toolbar |
-| `firstHass()` | loading the panel's data, once Home Assistant sets `hass` |
+| `firstHass()` | loading the panel's data: once Home Assistant sets `hass`, and again after a reconnect |
 
-An error from `callWS()` shows on the page, so a failed load never leaves it empty.
+An error from `callWS()` in `firstHass()` shows on the page, so a failed load never leaves it
+empty. Anywhere else, such as a click handler, catch it and show it yourself:
+
+```ts
+private async _add() {
+  try {
+    await this.callWS({ type: "pantry/add", name: this._name });
+  } catch (err) {
+    this.showError(err);   // above the content; showError(null) clears it
+  }
+}
+```
+
+### Live updates
+
+`subscribe()` listens to a [subscription](../backend/websocket.md#live-updates) of the
+integration:
+
+```ts
+protected async firstHass() {
+  this.subscribe<{ shelves: Shelf[] }>({ type: "pantry/subscribe" }, (data) => {
+    this.shelves = data.shelves;
+  });
+}
+```
+
+The subscription runs while the panel is on the page: it stops when the user leaves and starts
+again when they come back. After a dropped connection Home Assistant subscribes again by
+itself, and the panel calls `reconnected()`, which runs `firstHass()` again unless you override
+it. Subscribing twice to the same message keeps one subscription. A refusal shows as an error.
 
 ## The toolbar
 
@@ -117,7 +146,7 @@ names literally, so the build finds them. A name built from strings, such as `"w
 not renamed. Neither is a name right after a `${...}`. The build fails when a plain name is left.
 Events keep their names, such as `@wa-show`. Tests use the plain names.
 
-Every element, layout class and icon, with the code for a panel, is on [Elements](elements.md).
+The elements, layout classes and icons, with code for each, are on [Elements](elements.md).
 
 ### Dialogs and toasts
 
@@ -143,7 +172,7 @@ The build renames element names in `css` blocks, but not in plain strings. A sel
 element is renamed. The build warns about each one:
 
 ```text
-frontend/src/agenda/card.ts:12: wa-input as a CSS selector in a plain string ...
+frontend/src/pantry/shelf.ts:12: wa-input as a CSS selector in a plain string ...
 ```
 
 Select by class instead, or move the rule into a `css` block.
@@ -182,103 +211,30 @@ To test the panel, start from the tests a new component has in `frontend/test/<d
 Smaller helpers, such as dates and texts, are in the [frontend utilities](utilities.md).
 
 <!-- agents -->
-- `_kit/panel.py` holds `Panel`, `async_serve_frontend`, `async_register_panel` and
-  `async_remove_panel`.
-- `unversioned=True` on a `Panel` also serves its files at a fixed URL.
-- A new component's `__init__.py` defines `PANEL = Panel(domain=DOMAIN, element=..., title=...,
-  icon=...)`. In `async_setup_entry` it calls `version = await async_serve_frontend(hass, PANEL)`,
-  then `await async_register_panel(hass, PANEL, version)`.
-- `async_serve_frontend` serves the files under a content hash, so the URL changes with the
-  content and a browser never runs an old build.
-- Registering the panel again with another `require_admin` (`dataclasses.replace(PANEL,
-  require_admin=...)`) changes who sees it at once.
-- Panels are built on `KitPanel` from `frontend/src/kit/`. It draws the toolbar, with the menu
-  button on phones, calls `firstHass()` once and shows errors from `callWS()`.
-- The menu button gets `hass` and `narrow`, as in Home Assistant's own panels.
-- Toolbar parts go in `KitPanel`'s hooks: `renderActions()`, `renderToolbarStart()`, `heading()`,
-  `renderTabs()`. An overridden `render()` is only for a layout of its own.
-- HACS replaces the integration's folder while Home Assistant keeps running. A page opened before
-  an update still runs the old build, which loads its lazy parts (`chunks/`) later.
-- `async_serve_frontend` serves each version from a copy of its own, made in the executor, in
-  Home Assistant's configuration folder under `.cache/<domain>/frontend/<version>/`. Home
-  Assistant's backups leave that folder out.
-- The copies of the last three versions (`KEEP_VERSIONS`) are kept and served, also after a
-  restart. Older copies are removed. Nothing else in that folder is touched.
-- When no copy can be made, such as on a read-only folder or a full disk,
-  `async_serve_frontend` logs a warning and serves the integration's folder.
-- The frontend's files are linked with `module_url()`, not from the integration's folder.
-- Elements are Home Assistant's own where the kit has one: `<ha-button>`, `<ha-icon-button>`,
-  `<ha-switch>`, `<ha-checkbox>`, `<ha-slider>`, `<ha-input>`, `<ha-select>`, `<ha-dropdown>`
-  with `<ha-dropdown-item>`, `<ha-tab-group>` with `<ha-tab-group-tab>`, `<ha-dialog>` with
-  `<ha-dialog-footer>`, `<ha-split-panel>`, `<ha-tooltip>`. Each is imported from
-  `./kit/ha/<name>.js`.
-- Every other element is Web Awesome's (`<wa-select>`), imported from
-  `@home-assistant/webawesome/dist/components/<name>/<name>.js`. Native `<input>` is not used;
-  a native `<button>` takes `buttonStyles`.
-- Web Awesome is at the version Home Assistant's frontend uses (`@home-assistant/webawesome`).
-- The kit's `ha-*` elements are Home Assistant's own source, copied whole from the frontend version
-  the kit pins (`frontend_version` in `copier.yml`). They have the same properties, attributes,
-  events, slots, methods, behaviour and look as in Home Assistant.
-- `ha-button` is Web Awesome's button with Home Assistant's look and a brand colour by default.
-  `ha-dialog` is a Web Awesome dialog with Home Assistant's header, close button and footer.
-- The kit carries an `ha-*` element only when it can be copied whole: its file and the Home
-  Assistant files it needs, each as it is. The copy changes only decorators (into the calls
-  TypeScript makes for them), import paths and element names.
-- Where a copy needs only part of a Home Assistant file, a kit file in
-  `frontend/src/kit/ha/internal/` stands in for it.
-- `internal/context.ts` stands in for `src/data/context`: the two contexts the elements read
-  (translations for "Close", the app's settings), under Home Assistant's keys. On Home
-  Assistant's page its own providers answer them. Elsewhere they give the English text.
-- `internal/types.ts` stands in for `src/types`: the parts of Home Assistant's types the copies
-  use.
-- `internal/sortable.ts` stands in for `src/resources/sortable`: Home Assistant's file, with the
-  type declaration of SortableJS it has elsewhere.
-- What the copied elements are built from is copied too and registered under its Home Assistant
-  name: `ha-svg-icon`, `ha-dialog-header`, `ha-picker-field`, `ha-combo-box-item`,
-  `ha-row-item`, `ha-ripple`, `ha-input-helper-text`.
-- `ha-select`'s field shows Home Assistant's `ha-icon` only for an `icon` it never sets, so
-  `ha-icon` is not copied.
-- The copies use the npm packages Home Assistant's do (`@lit/context`, `@lit-labs/observers`,
-  `memoize-one`, `sortablejs`), in the panel's `package.json`.
-- Home Assistant moves its toast stack (`hass-notification`) into the topmost open modal dialog,
-  because a modal dialog makes the rest of the page inert.
-- Home Assistant knows which dialogs are open from a list inside its own code
-  (`src/common/dom/open-modals.ts`). Nothing outside its bundle can reach that list: there is no
-  event and nothing on `window`.
-- The kit's `ha-dialog` keeps its own list, for the integration's dialogs only. That is why toasts
-  stay behind it.
-- Home Assistant's page has its own copy of these elements under the same names, and a name can
-  be registered only once per page.
-- The build renames every `wa-*` and kit `ha-*` element to the integration's own name, in Web
-  Awesome's files and in the panel's code alike: in agenda's built panel `<ha-button>` is
-  `<agenda-ha-button>` and `<wa-icon>` is `<agenda-wa-icon>`.
-- The build fails when a plain name is left in a tag, a lookup such as `querySelector`, or a
-  registration.
-- Element names are written literally. `"wa-" + name`, or a name right after a `${...}`, is not
-  renamed.
-- Events (`@wa-show`) keep their names. Home Assistant's other `ha-*` elements (`ha-menu-button`)
-  are not renamed. Tests use the plain names.
-- Icons are `import { mdiX } from "@mdi/js"` with `<wa-icon .path=${mdiX}>`, not icon names as
-  strings.
-- The kit's `wa-icon` draws `.path` and Web Awesome's own icons as MDI, with nothing to fetch.
-- Styles are in `css` blocks (`` static styles = [KitPanel.styles, css`...`] ``), where the build
-  renames element names.
-- The build does not rename element names in CSS selectors inside plain strings
-  (`unsafeCSS(TEXT)`, a `<style>`'s text). It warns about each one. Such rules select by class.
-- Colours come from Home Assistant's theme variables (`var(--primary-text-color)`, `cardStyles`).
-- The kit carries the theme variables of the Home Assistant frontend it is built for, in
-  `frontend/src/kit/ha-theme.ts`, generated by `tools/ha_theme.py`.
-- `KitPanel` sets on the panel only the variables the page does not have, so a theme or the
-  current Home Assistant keeps control of everything it sets. It does that with
-  `ThemeController`.
-- Other Lit elements of the integration take the theme variables with
-  `new ThemeController(this, () => this.hass?.themes)`.
-- `ThemeController` looks up what the page lacks once per page, theme and light or dark, not once
-  per element. It sets the variables again when the user switches between light and dark.
-- The frontend tasks run `npm ci` from `package-lock.json`, or `npm install` when the lock is
-  missing or behind `package.json` (a dependency it lacks, or an older file). `npm install`
-  updates `package-lock.json`, which is committed.
-- Built files are not committed. `mise run dev:install` builds them for the dev Home Assistant;
-  a release ships them in `<domain>.zip`.
-- `mise run dev:panel` fails when an element the panel uses is not loaded.
+- `__init__.py` defines `PANEL = Panel(domain=DOMAIN, element=..., title=..., icon=...)`;
+  `async_setup_entry` runs `async_serve_frontend(hass, PANEL)`, then `async_register_panel`.
+- The panel stays registered across a reload: `async_remove_panel` goes in `async_remove_entry`
+  (or where the panel is turned off), not in `async_unload_entry`.
+- `Panel.url_path` changes the panel's URL (default: the domain); `PANEL_PATH` in `mise.toml`
+  then tells `mise run dev:panel` the same path.
+- `Panel.config` reaches the element as `this.panel.config`, next to the `version` the kit adds.
+- `async_register_panel` again with `dataclasses.replace(PANEL, require_admin=...)` changes at
+  once who sees the panel.
+- The panel extends `KitPanel`: it loads its data in `firstHass()` (runs once, its errors are
+  shown) and draws the page in `renderContent()`.
+- Toolbar parts go in `renderToolbarStart()` (the menu button; keep `super`'s), `heading()`,
+  `renderActions()` and `renderTabs()`. Override `render()` only for a layout of its own.
+- After a reconnect `reconnected()` runs `firstHass()` again; override it when `firstHass()` does
+  one-time setup.
+- Calls go through `this.callWS<T>(msg)`. An error outside `firstHass()` (a click handler) is
+  caught and shown with `this.showError(err)`.
+- Live updates use `this.subscribe<T>(msg, onData)` in `firstHass()`, not
+  `hass.connection.subscribeMessage`: it follows the panel on and off the page, one per message.
+- Styles are `` static styles = [KitPanel.styles, css`...`] ``. Dates and texts take `this.loc`
+  and `this.language`.
+- Home Assistant's `ha-*` elements other than the kit's are loaded only where its own pages need
+  them: a panel uses the kit's.
+- `mise run dev:panel` (after `mise run dev:install`) saves light, dark and phone screenshots in
+  `.dev/screenshots/`; it fails when the element does not appear or the page logs an error.
+- `mise run dev:panel` also fails when an `ha-*` element the built panel names is not loaded.
 <!-- /agents -->

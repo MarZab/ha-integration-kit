@@ -124,21 +124,23 @@ by step: `async_configure(flow_id, {"next_step_id": "shelves"})` opens a step, s
 goes back to the menu, and `{"next_step_id": "save"}` saves.
 
 <!-- agents -->
-- `_kit/options.py`: `OptionsFlowMenu` is `OptionsFlowWithReload` with `STEPS: ClassVar[Mapping[str,
-  Any]] = {step id: schema}`; `async_get_options_flow` returns it.
-- One step: Configure shows its form and saves. Several: a menu of the steps and `save`; Save stores
-  every step's changes at once, closing the dialog keeps nothing.
-- Schemas are `probatio` with selectors and `section`, as Home Assistant's own flows.
-- `async_validate(step_id, user_input)` returns errors from `options.error`; `schema(step_id)`
-  builds a form from state.
-- The entry reloads when the options change: no update listener, or Home Assistant refuses to
+- `_kit/options.py`: `OptionsFlowMenu` is `OptionsFlowWithReload` with `STEPS = {step id: schema}`;
+  `async_get_options_flow` returns it.
+- In a subclass write `STEPS: ClassVar[Mapping[str, Any]] = {...}`: without the annotation ruff
+  refuses it (RUF012).
+- Schemas are `probatio.Schema` (`import probatio`), as Home Assistant 2026.12 types its flows: a
+  `voluptuous.Schema` fails mypy in `add_suggested_values_to_schema`.
+- Several steps make a menu ending in Save, which stores all changes at once; closing the dialog
+  keeps nothing. `init` and `save` are not step ids (`TypeError`).
+- The entry reloads when the options change: add no update listener, or Home Assistant refuses to
   save the options.
-- A step that is not one form: its own `async_step_<name>` method, its name in `STEPS`, and
-  `return await self.async_step_init()` at its end.
 - `entry.options` is empty until the user saves once: read each option with its default.
+- Override `schema(step_id)` for a form built from state, `async_validate` for errors from
+  `options.error`.
+- A step that is not one form: its own `async_step_<name>`, its name in `STEPS`, and
+  `return await self.async_step_init()` at its end.
 - Connection settings (host, token) are `async_step_reconfigure` and `async_step_reauth`, not
   options.
-- Every flow step a test shows needs its texts in `translations/en.json` (fields, sections, menu
-  options, errors, aborts, translated selector options); the test fails and names what is
+- Every flow step a test shows needs its texts in `translations/en.json`; the test names what is
   missing.
 <!-- /agents -->

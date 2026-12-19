@@ -4,6 +4,10 @@ template/tools/kit/scripts/kitlock.py, which reads it in a component).
 
 Usage: kit_lock.py [--check]   (--check: exit 1 when the lock is out of date, change nothing)
 
+A .jinja file below .github/ (a workflow written differently with and without a frontend) is
+listed with the digest of each rendering, joined by "|"; another one (tools/kit/AGENTS.md, a
+section per feature) with "*": the file is the kit's, whatever it holds.
+
 Kit files are the plain (non-.jinja) files below KIT_ROOTS, minus the component-owned starters
 copier writes only once (_skip_if_exists in copier.yml); "{domain}" stands for the domain. A
 file or folder named "{% if <answer> %}<name>{% endif %}" exists only with that answer (panel,
@@ -14,12 +18,15 @@ under "needs" for it.
 from __future__ import annotations
 
 import importlib.util
+import itertools
 import json
 from pathlib import Path
 import re
 import sys
+import tempfile
 from types import ModuleType
 
+from jinja2 import Environment, StrictUndefined
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -35,7 +42,7 @@ KIT_ROOTS = (
     "{% if frontend %}vite.config.ts{% endif %}",
     "{% if frontend %}tsconfig.json{% endif %}",
     "tests/kit",
-    ".github",
+    "{% if ci_github %}.github{% endif %}",
 )
 
 
@@ -79,20 +86,61 @@ def kit_files() -> tuple[dict[str, str], dict[str, list[str]]]:
         base = TEMPLATE / root
         for path in sorted([base] if base.is_file() else base.rglob("*")):
             rel = path.relative_to(TEMPLATE).as_posix()
-            if not path.is_file() or path.suffix == ".jinja" or rel in skip:
+            if not path.is_file() or rel in skip or "__pycache__" in path.parts:
                 continue
-            if "__pycache__" in path.parts:
-                continue
+            rendered = path.suffix == ".jinja"
+            rel = rel.removesuffix(".jinja")
             target, answers = conditions(rel.replace("{{domain}}", "{domain}"))
             for answer in answers:
                 needs.setdefault(answer, []).append(target)
-            files[target] = digest(path)
+            if not rendered:
+                files[target] = digest(path)
+            elif rel.startswith(GITHUB):
+                files[target] = renderings(path)
+            else:
+                files[target] = ANY  # tools/kit/AGENTS.md: a section per feature the component has
     return files, {answer: sorted(paths) for answer, paths in sorted(needs.items())}
+
+
+GITHUB = "{% if ci_github %}.github{% endif %}/"
+ANY = "*"  # a kit file written for the component's features: there, with whatever it holds
+
+
+def renderings(path: Path) -> str:
+    """The digests of a .jinja workflow as a component gets it, for every value of the answers
+    they use (a frontend; CodeQL and the dependency review on pull requests; an unknown one
+    fails here), joined by "|"."""
+    env = Environment(keep_trailing_newline=True, undefined=StrictUndefined)
+    source = env.from_string(path.read_text(encoding="utf-8"))
+    digests = []
+    with tempfile.TemporaryDirectory() as tmp:
+        for frontend, codeql_pr, review_pr in itertools.product((False, True), repeat=3):
+            out = Path(tmp) / "rendered"
+            rendered = source.render(
+                frontend=frontend, codeql_pr=codeql_pr, dependency_review_pr=review_pr
+            )
+            out.write_text(rendered, encoding="utf-8")
+            digests.append(digest(out))
+    return "|".join(dict.fromkeys(digests))
+
+
+def starters() -> list[str]:
+    """The component-owned starter files copier writes once (_skip_if_exists), as component
+    paths: "{domain}" and "{domain_dash}" stand for the domain. An update that adds a feature
+    leaves the new feature's starters out (kit.py): they are a new component's first code."""
+    names = {
+        p.lstrip("/")
+        .replace("{{domain}}", "{domain}")
+        .replace("{{ domain_dash }}", "{domain_dash}")
+        for p in skipped()
+    }
+    return sorted(names)
 
 
 def render() -> str:
     files, needs = kit_files()
-    return json.dumps({"files": files, "needs": needs}, indent=2, sort_keys=True) + "\n"
+    lock = {"files": files, "needs": needs, "starters": starters()}
+    return json.dumps(lock, indent=2, sort_keys=True) + "\n"
 
 
 def main(argv: list[str]) -> int:

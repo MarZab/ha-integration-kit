@@ -68,6 +68,9 @@ async def ws_subscribe(hass, connection, msg, send: Send) -> CALLBACK_TYPE:
 Home Assistant calls the returned function when the panel unsubscribes or the browser goes away.
 Nothing is left listening.
 
+The handler may call `send` before it returns, to send what there is now. The kit sends that
+after the result, which is when the panel starts taking events.
+
 A subscription with `access=Need(...)` ends when the user loses the grant. The panel gets the
 refusal, `exceptions.not_allowed`, as an error on the subscription, and no more events.
 
@@ -75,29 +78,22 @@ refusal, `exceptions.not_allowed`, as an error on the subscription, and no more 
 
 `mise run dev:panel` opens the panel in the dev Home Assistant, and the panel calls its commands.
 
-To test a new command, start from `test_info_command` in `tests/test_panel.py`, which a new component with a panel has,
-which a component with a panel has.
+To test a new command, start from `test_info_command` in `tests/test_panel.py`, which a new
+component with a panel has.
 
 <!-- agents -->
-- `_kit/websocket.py`: `@command(schema, admin=..., access=...)` makes a command from an async
-  handler and its probatio schema, which holds `"type"`.
-- `@command` replaces Home Assistant's three decorators per command
-  (`websocket_command`, `async_response`, `require_admin`). Its handlers are typed for
-  `mypy --strict`.
-- An error raised in a handler is sent to the panel by Home Assistant: a `HomeAssistantError`
-  with its translated message.
-- `@subscription(schema, access=...)`: the handler gets `send(data)` and returns how to stop.
-- When the browser went away while a subscription's handler was still setting up, the kit calls
-  the returned stop function at once.
-- With `access=`, a subscription's grant is checked when the panel subscribes and again after
-  every change of the grants or of who they reach (`access.async_listen`). That covers a grant
-  changed, a user made an admin or no longer one, and a person linked to another user.
-- A subscription whose grant no longer passes ends with the refusal (`exceptions.not_allowed`)
-  sent as an error, then stops.
-- `async_register` registers the commands in `async_setup`.
-- With a panel, `websocket_api` is in the manifest's dependencies. With cards only, `frontend`
-  brings it. A component with neither lists `websocket_api` itself.
-- A new component's `websocket.py` (with a panel) has one command, `<domain>/info`, registered from
-  `__init__.py` by `async_register_commands`. `tests/test_panel.py` tests it in
-  `test_info_command`.
+- `_kit/websocket.py`: `@command` and `@subscription` make panel commands from an async handler and
+  its probatio schema (with `"type"`); `async_register` registers them in `async_setup`.
+- Never name a schema field `id`: Home Assistant extends its message schema with the command's, so
+  the field replaces the message's own `id`.
+- `@subscription` takes `admin=` and `access=` like `@command`; type its `send` with `Send` from
+  `_kit/websocket.py`.
+- A subscription's handler returns how to stop; a first snapshot it sends while setting up reaches
+  the panel after the result.
+- With `access=`, a subscription's grant is checked again after every grant or reach change; when
+  it fails, the refusal is sent as an error and the subscription stops.
+- The feature needs `websocket_api` in the manifest's dependencies: `mise run kit:update` adds it,
+  and a kit test fails without it.
+- A new component with a panel has `websocket.py` with `<domain>/info`, registered by
+  `async_register_commands` in `__init__.py` and tested in `tests/test_panel.py`.
 <!-- /agents -->

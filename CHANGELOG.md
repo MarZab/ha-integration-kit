@@ -1,5 +1,92 @@
 # Changelog
 
+## 2026.12.2.2
+
+### Settings
+
+- **Repository settings are in `kit.toml`**, and `mise run kit:update` passes them to copier:
+  `repository` (was `github_repo`), `release`, `[ci]` and `[ci.github]`.
+- **Moving a component to this release**: drop `next_ha` from `features` in `kit.toml` and in
+  `.copier-answers.yml`, and add the settings. The installed `kit.py` does not know them yet,
+  so the first update passes them with `-d` too. Remove a hand-written
+  `release-on-merge.yaml` first, and `next-home-assistant.yaml` afterwards. Required checks
+  change names: `check`, `minimum` and `hassfest` become `ci:check`, `ci:oldest-ha` and
+  `ci:hassfest`.
+- **copier asks for the owner** (no default) and for a **license** (MIT, Apache 2.0 or none).
+- **A new component starts with the `dev` feature alone**; add the others in `kit.toml`.
+
+### CI
+
+- **CI checks are tasks.** Every `ci:*` task is a job of `ci.yaml` and every `weekly:*` task a
+  job of `weekly.yaml` (which replaces `next-home-assistant.yaml`). `[ci]` chooses the kit's;
+  a component adds its own in `tools/tasks/ci/` or `tools/tasks/weekly/`.
+- **`[ci.github]` turns CI on GitHub on**, with `steps` each on its own: `hacs`, `codeql`
+  (also the workflows), `dependabot`, `dependency_review`, and, off by default, `scorecard`
+  and `windows` (the tasks on Windows, never the tests). No block: no `.github/`.
+- **A pull request runs the `ci:*` tasks only.** HACS's validation, CodeQL and the dependency
+  review run on pushes to `main`; `pull_request = ["hacs", "codeql", "dependency_review"]` in
+  `[ci.github]` puts any of them back on pull requests.
+
+### Releases
+
+- **`release = "tag" | "github" | "github-pr" | "none"`.** `github-pr` releases through a pull
+  request: `mise run release patch` pushes a branch `release-X.Y.Z`, and the merge tags it and
+  publishes. `tag` only tags; `none` has no `release` task.
+- **`CHANGELOG.md` needs its `## X.Y.Z` section** before a release; it goes into the release
+  commit.
+- **`release.yaml` can be called with a tag**, so a tag made in a workflow is released. After
+  a merged release pull request it does not run CI a third time: the pull request's checks
+  are the gate, so protect `main`.
+- Fixed: a new component's first push could publish 0.1.0 with `github-pr`. Only the release
+  task's commit is tagged, by a job that runs nothing but git.
+
+### Updating
+
+- **An update keeps the component's starter code** and brings a feature added later as kit
+  files only. Before, adding a feature broke the component's check.
+- **A failed update leaves the tree as it was.**
+- **An edited kit file is a warning**, not a failure; a missing one still fails.
+- **`kit.toml` is checked**: an unknown key, feature or value is refused in one line.
+- An update removes files only in the kit's folders, and never removes a feature.
+
+### Backend
+
+- Fixed: Home Assistant logged a blocking call at every start of an integration with grants
+  on an action or an Assist tool.
+- Fixed: a refusal was logged as an ERROR and answered 500 over REST. `NotAllowed` is a
+  `ServiceValidationError` (400) now.
+- Fixed: a subscription's first data arrived before its result, where the frontend drops it.
+- Fixed: `flag("x").added(n)` failed every database upgrade.
+- The video functions raise `VideoError` only.
+
+### Frontend
+
+- **`subscribe()` on `KitPanel` and `KitCard`**: live updates that follow the element on and
+  off the page, one subscription per message.
+- **The cards module is a third of its size** (about 27 KB): the theme loads with the first
+  card.
+
+### Starter
+
+- **The `database` feature has starter code**: the store, the backup platform, open and close
+  with translated errors, the file kept when the integration is deleted.
+- Fixed: the starter's option did nothing; it sets how often the coordinator polls.
+- A new component names only the tasks and tools it has.
+
+### Docs and tests
+
+- **`tools/kit/AGENTS.md` holds only the features the component has** (18 KB, was 53 KB), and
+  only what the code does not say: traps, decisions and where things are.
+- **About half as many kit tests run in a component** (217 instead of 401 with every
+  feature), with more of the kit's code covered.
+- Releases and CI is rewritten; updating and adopting an existing integration are on Start.
+
+### The kit itself
+
+- **The kit runs the CI its components get.** Its required checks on `main` are `ci:lint`,
+  `ci:test` and `ci:test-full`; the generated frontend files are checked weekly and in the
+  release.
+
 ## 2026.12.2.1
 
 ### Fixed

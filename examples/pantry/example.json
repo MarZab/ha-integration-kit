@@ -4,7 +4,7 @@
   "answers": {
     "domain": "pantry",
     "name": "Pantry",
-    "github_repo": "MarZab/ha-pantry",
+    "codeowner": "example",
     "panel": true,
     "starter": true,
     "features": [

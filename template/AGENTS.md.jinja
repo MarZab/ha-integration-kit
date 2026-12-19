@@ -3,7 +3,7 @@
 ## What this project is
 
 **{{ name }}** (`{{ domain }}`): {{ description.rstrip('.') }}. A Home Assistant custom
-integration, distributed through HACS.
+integration{{ ", distributed through HACS" if hacs else "" }}.
 
 The shipped product is `custom_components/{{ domain }}/`. Everything else is developer tooling.
 
@@ -28,8 +28,8 @@ keep `custom_components/{{ domain }}/quality_scale.yaml` current.
 
 ## Hard rules
 
-1. **Version**: `manifest.json` is the single source; release tags `vX.Y.Z` match it. Only
-   `mise run release` changes it.
+1. **Version**: `manifest.json` is the single source{% if releases %}; release tags `vX.Y.Z` match it. Only
+   `mise run release` changes it{% endif %}.
 
 ## Ask the human before
 

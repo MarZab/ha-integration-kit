@@ -15,8 +15,7 @@ from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 
-from custom_components.{{ domain }}.const import DOMAIN
-from custom_components.{{ domain }}.coordinator import UPDATE_INTERVAL
+from custom_components.{{ domain }}.const import DEFAULT_REFRESH_MINUTES, DOMAIN
 
 from .conftest import HOST
 {%- else %}
@@ -50,7 +49,7 @@ async def test_the_sensor_shows_the_status_and_is_unavailable_while_polling_fail
 
     service.clear_requests()
     service.get(f"{HOST}/api/status", status=500)
-    freezer.tick(UPDATE_INTERVAL)
+    freezer.tick(timedelta(minutes=DEFAULT_REFRESH_MINUTES))
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
     assert _status(hass, setup_entry) == STATE_UNAVAILABLE

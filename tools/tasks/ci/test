@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="CI: the fast tests (mise run test)"
+set -euo pipefail
+exec mise run test

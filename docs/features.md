@@ -12,7 +12,8 @@ at its root:
 features = ["database", "dev", "panel"]
 ```
 
-copier asks about the panel on its own, and `kit.toml` lists it with the others.
+copier asks about the panel on its own, and `kit.toml` lists it with the others. `kit.toml` also
+holds the [repository settings](release.md#settings).
 
 | Feature | What it gives you | Take it when |
 |---|---|---|
@@ -25,37 +26,38 @@ copier asks about the panel on its own, and `kit.toml` lists it with the others.
 | `assist` | [Tools for conversation agents](backend/assist.md) | people will ask about its data in words |
 | `http` | [HTTP views](backend/http.md), such as pictures for `<img>` | something WebSocket cannot carry |
 | `imaging` | [Rendered pictures](backend/imaging.md) at a size, with an on-disk variant cache | it shows thumbnails or sized views of pictures it stores |
-| `video` | [Video metadata](backend/video.md) and the Live Photo hero-frame time (stdlib boxes), plus ffmpeg posters, transcodes and motion frames on the shared cache | it reads videos or Live Photos it stores, or derives posters, playable copies or frames from them |
+| `video` | [Video metadata](backend/video.md) and a Live Photo's hero frame without ffmpeg; posters, browser copies and frames with it | it stores videos or Live Photos |
 | `connection` | [A config flow that logs in](backend/connection.md), with reauth and reconfigure, and [polling](backend/polling.md) with backoff and a quota | it talks to a device or service |
 | `grants` | [Who may do what](backend/grants.md) with each of its things | its things belong to different people |
 | `dev` | [A Home Assistant in Docker](dev.md) to try it in | almost always |
-| `next_ha` | A weekly CI run on the next Home Assistant, stable and beta | it is released to others |
 
 ## Adding one later
 
 1. Add the feature to the list in `kit.toml`.
 2. Run `mise run kit:update`. It writes the feature's files.
 
-An update never takes a feature away. It warns about kit files that none of the component's code
-imports. A feature's files stay while `kit.toml` lists it. A kit test fails when one of them is
-missing or edited.
+The update writes the feature's kit files. It leaves out the example code a new component
+starts with, such as the first card and its test: nothing in your `__init__.py` sets it up. The
+feature's page shows what to write.
+
+A new component starts with `dev` alone, and the panel when you answered yes: the rest comes
+when the component needs it.
+
+An update never takes a feature away: one taken out of `kit.toml` is put back in the list, with
+a note. It also notes the features none of the component's code uses yet. A feature's files stay while `kit.toml` lists it. A kit test fails when one of them is
+missing, and warns when one is edited.
 
 <!-- agents -->
 - `kit.toml` lists the kit's features the component has.
-- A kit file of a feature the component does not have, such as `_kit/access.py` without
-  `grants`, comes by adding the feature to `kit.toml` and running `mise run kit:update`.
-- `mise run kit:update` writes the files of the features `kit.toml` lists.
+- A kit file of a feature the component does not have, such as `_kit/access.py` without `grants`,
+  comes by adding the feature to `kit.toml` and running `mise run kit:update`.
 - `panel` and `cards` share the frontend build: `frontend/`, `package.json`, `vite.config.ts` and
   the `frontend:*` tasks. The first of them brings it.
-- The update adds what a feature needs to the component's `manifest.json` dependencies:
-  `frontend` and `http` for a panel or cards, also `panel_custom` and `websocket_api` for a
-  panel, `http` for the http feature (`DEPENDENCIES` in `tools/kit/scripts/kitlock.py`).
-- With a frontend, the update adds `zip_release` and `filename` to `hacs.json`: the built files
-  are not in git, so HACS installs the release zip.
-- A kit test fails while one of those keys is missing.
-- With `grants`, the integration draws its own editor with `<domain>/access/grants` and
-  `<domain>/access/set`.
-- An update keeps the features `kit.toml` lists and never takes one away.
-- An update warns about kit files that none of the component's code imports.
+- A feature added later gets its kit files, not the starter's example code (`.kit-lock.json` lists
+  the starter files).
+- An update changes none of the component's starter code (under `custom_components/`, `frontend/`
+  and `tests/`) and puts back none that was deleted.
+- An update never takes a feature away: one taken out of `kit.toml` is put back, with a note.
+- An update notes the features that none of the component's code uses yet.
 - A kit test fails when `kit.toml` and the kit's files disagree.
 <!-- /agents -->

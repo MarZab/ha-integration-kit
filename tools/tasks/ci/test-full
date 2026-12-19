@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="CI: a generated component's check and hassfest"
+set -euo pipefail
+exec mise run test:full

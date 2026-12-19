@@ -1,0 +1,11 @@
+"""Home Assistant's backup platform: writes to the database wait while a backup copies its file,
+so the copy is never half a write (_kit/backup.py)."""
+
+from __future__ import annotations
+
+from ._kit.backup import hold_writes_during_backup
+from .const import DOMAIN
+
+async_pre_backup, async_post_backup = hold_writes_during_backup(
+    DOMAIN, lambda entry: entry.runtime_data{% if connection %}.store{% endif %}.access
+)

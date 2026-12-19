@@ -4,44 +4,35 @@
 added; reauth and reconfigure from _kit/connection.py), and the options (the Configure
 button)."""
 {%- else -%}
-"""Config flow of {{ name }}: one entry, added with a confirmation, and its options (the
-Configure button)."""
+"""Config flow of {{ name }}: one entry, added with a confirmation. It has no options yet:
+docs/backend/options (the kit's OptionsFlowMenu) shows how to add the Configure button."""
 {%- endif %}
 
 from __future__ import annotations
 
+{% if connection -%}
 from collections.abc import Mapping
 from typing import Any, ClassVar
 
-from homeassistant.config_entries import ConfigEntry{% if not connection %}, ConfigFlow, ConfigFlowResult{% endif %}
-{%- if connection %}
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_API_TOKEN, CONF_HOST
-{%- endif %}
 from homeassistant.core import callback
 from homeassistant.data_entry_flow import section
-{%- if connection %}
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
-{%- endif %}
 from homeassistant.helpers.selector import (
-    BooleanSelector,
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
-{%- if connection %}
     TextSelector,
     TextSelectorConfig,
     TextSelectorType,
-{%- endif %}
 )
 import probatio
 
-{% if connection -%}
 from ._kit.connection import Connected, ConnectionFlow
-{% endif -%}
 from ._kit.options import OptionsFlowMenu
-{% if connection -%}
 from .api import Api
-from .const import CONF_ADVANCED, CONF_REFRESH_MINUTES, CONF_VERBOSE, DOMAIN
+from .const import CONF_ADVANCED, CONF_REFRESH_MINUTES, DEFAULT_REFRESH_MINUTES, DOMAIN
 
 CONNECTION = probatio.Schema(
     {
@@ -51,19 +42,17 @@ CONNECTION = probatio.Schema(
         ),
     }
 )
-{%- else -%}
-from .const import CONF_ADVANCED, CONF_REFRESH_MINUTES, CONF_VERBOSE, DOMAIN, TITLE
-{%- endif %}
 
 # Each option with its default; the integration reads them from entry.options, which lacks
-# them until the user saves the options once.
+# them until the user saves the options once (coordinator.py reads this one).
 SETTINGS = probatio.Schema(
     {
-        probatio.Required(CONF_VERBOSE, default=False): BooleanSelector(),
         probatio.Required(CONF_ADVANCED): section(
             probatio.Schema(
                 {
-                    probatio.Required(CONF_REFRESH_MINUTES, default=15): NumberSelector(
+                    probatio.Required(
+                        CONF_REFRESH_MINUTES, default=DEFAULT_REFRESH_MINUTES
+                    ): NumberSelector(
                         NumberSelectorConfig(
                             min=1, max=1440, unit_of_measurement="min", mode=NumberSelectorMode.BOX
                         )
@@ -76,7 +65,6 @@ SETTINGS = probatio.Schema(
 )
 
 
-{% if connection -%}
 class {{ cls }}ConfigFlow(ConnectionFlow, domain=DOMAIN):
     """Add: the host and token, checked; one entry per account. Reauth asks for a new token of
     the same account; reconfigure changes either (_kit/connection.py)."""
@@ -88,15 +76,6 @@ class {{ cls }}ConfigFlow(ConnectionFlow, domain=DOMAIN):
         api = Api(async_get_clientsession(self.hass), data[CONF_HOST], data[CONF_API_TOKEN])
         account = await api.async_account()
         return Connected(unique_id=account.id, title=account.name)
-{%- else -%}
-class {{ cls }}ConfigFlow(ConfigFlow, domain=DOMAIN):
-    VERSION = 1
-
-    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        if user_input is not None:
-            return self.async_create_entry(title=TITLE, data={})
-        return self.async_show_form(step_id="user")
-{%- endif %}
 
     @staticmethod
     @callback
@@ -108,3 +87,19 @@ class {{ cls }}OptionsFlow(OptionsFlowMenu):
     """One step: Configure shows it and saves. Add steps for a menu (docs: Options)."""
 
     STEPS: ClassVar[Mapping[str, Any]] = {"settings": SETTINGS}
+{%- else -%}
+from typing import Any
+
+from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+
+from .const import DOMAIN, TITLE
+
+
+class {{ cls }}ConfigFlow(ConfigFlow, domain=DOMAIN):
+    VERSION = 1
+
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if user_input is not None:
+            return self.async_create_entry(title=TITLE, data={})
+        return self.async_show_form(step_id="user")
+{%- endif %}

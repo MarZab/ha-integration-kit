@@ -1,4 +1,5 @@
 ---
+feature: dev
 title: The dev Home Assistant
 ---
 
@@ -18,6 +19,7 @@ in `mise.toml` to change it:
 | `DEV_HA_VERSION` | the Home Assistant release | the release the tests run on |
 | `DEV_PORT` | the port | the answer to copier's question, 8123 |
 | `DEV_TZ` | the time zone | UTC |
+| `DEV_PROJECT` | the Docker Compose project; a second checkout of the component needs its own, with its own `DEV_PORT` | `<domain>-dev` |
 
 --8<-- "tools/docs-tasks/dev.md"
 
@@ -60,7 +62,8 @@ With config subentries it is an object:
 {"config": [...steps], "subentries": {"<type>": [[...steps], ...]}}
 ```
 
-Each listed subentry the first entry does not have yet is added, counted per type.
+`dev:install` adds the listed subentries the entry does not have yet. It counts per type: with
+two listed and one there, it adds the second.
 
 `DEV_COMPOSE_EXTRA` adds compose overlays for one run.
 
@@ -96,25 +99,17 @@ Run such a script as a [task](tasks.md) in `tools/tasks/`, or with `mise exec --
 | `devenv.playwright(script, *args)` | a browser check, with Playwright in a throwaway environment |
 
 <!-- agents -->
-- The dev Home Assistant (`dev` feature) is the only one the tasks touch: `mise run dev:up`,
-  `mise run dev:install` (adds the integration through its config flow, answers from
-  `tools/dev-flow.json`), `dev:token`, `dev:panel`, `dev:card` (cards on a dashboard),
-  `dev:screenshot`, `dev:logs`.
-- Its files are in `.dev/`. It runs in Docker from `tools/kit/compose.yaml`. Hosts get the
-  integration through their own tooling.
-- Users: dev/dev (owner, admin) and user/user (not an admin, `person.user`).
-- `--user user` works on `dev:token`, `dev:panel`, `dev:card` and `dev:screenshot`;
-  `DevHA(user="user")` in a script.
-- The kit's first `configuration.yaml` has no `default_config`, which would add some twenty
-  integrations (discovery, cloud, the recorder with history and logbook, energy, mobile app) to
-  the sidebar, the log and every screenshot.
-- Home Assistant loads its UI, Settings, people, backups and Assist anyway, and the manifest's
-  dependencies load themselves.
-- Onboarding's own integrations (Google Translate, Met, Radio Browser, Shopping List) are removed
-  right after it.
+- The dev Home Assistant (`.dev/`, Docker from `tools/kit/compose.yaml`) is the only one the tasks
+  touch. Hosts get the integration through their own tooling.
+- `mise run dev:install` adds the integration through its config flow, with the answers in
+  `tools/dev-flow.json`.
+- Users: dev/dev (owner, admin) and user/user (not an admin, `person.user`). `--user user` works on
+  `dev:token`, `dev:panel`, `dev:card` and `dev:screenshot`; `DevHA(user="user")` in a script.
+- Its first `configuration.yaml` has no `default_config`: the recorder, history and the like load
+  only through the manifest's dependencies or `tools/dev-configuration.yaml`, which replaces it.
 - `tools/compose.yaml` is added to the kit's compose file. `DEV_COMPOSE_EXTRA` adds overlays for
   one run.
 - Scripted checks use `tools/kit/scripts/devha.py` (`DevHA()`, `Checks`) after
-  `devenv.prepare()`, not a client of their own; browser checks run through
-  `devenv.playwright(script, *args)`.
+  `devenv.prepare()`, not a client of their own.
+- Browser checks run through `devenv.playwright(script, *args)`.
 <!-- /agents -->

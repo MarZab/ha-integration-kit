@@ -1,11 +1,25 @@
-"""Constants of {{ name }}."""
+{%- set cls = domain | replace('_', ' ') | title | replace(' ', '') -%}
+"""Constants of {{ name }}{% if not connection and not database %}, and its config entry's type{% endif %}."""
 
 from typing import Final
+{%- if not connection and not database %}
+
+from homeassistant.config_entries import ConfigEntry
+{%- endif %}
 
 DOMAIN: Final = "{{ domain }}"
 TITLE: Final = "{{ name }}"
+{%- if connection %}
 
-# Options (config_flow.py)
-CONF_VERBOSE: Final = "verbose"
+# Options (config_flow.py), read by coordinator.py
 CONF_ADVANCED: Final = "advanced"
 CONF_REFRESH_MINUTES: Final = "refresh_minutes"
+DEFAULT_REFRESH_MINUTES: Final = 5
+{%- endif %}
+{%- if not connection and not database %}
+
+# The entry with its runtime_data's type (None: it has none yet). Here and not in __init__.py,
+# so a module __init__.py imports (websocket.py, a view) can import it too. Once the entry has
+# runtime data, define this next to the data's class.
+type {{ cls }}ConfigEntry = ConfigEntry[None]
+{%- endif %}

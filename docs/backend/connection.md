@@ -1,4 +1,5 @@
 ---
+feature: connection
 title: Connection
 ---
 
@@ -98,7 +99,7 @@ except InvalidAuth as err:
 
 | Key in `translations/en.json` | For |
 |---|---|
-| `config.step.user`, `reauth_confirm`, `reconfigure` | the three forms; `{title}` is the entry's title |
+| `config.step.user`, `reauth_confirm`, `reconfigure` | the three forms; in `reauth_confirm` and `reconfigure`, `{title}` is the entry's title |
 | `config.error.invalid_auth`, `cannot_connect`, `unknown`, and `wrong_account` with `WrongAccount` | the errors |
 | `config.abort.already_configured`, `reauth_successful`, `reconfigure_successful`, `wrong_account` | how each flow ends |
 
@@ -116,16 +117,20 @@ assert result["reason"] == "reauth_successful"
 ```
 
 <!-- agents -->
-- `_kit/connection.py` (`connection` feature): `ConnectionFlow` is the config flow, with
-  `CONNECTION` (the user step's probatio schema) and `async_connect(data) -> Connected(unique_id,
-  title)`, which raises `InvalidAuth`, `CannotConnect` or `WrongAccount` (the token works but
-  cannot see what the entry uses: the form shows `wrong_account`).
-- After the user step's check the flow calls `async_connected(data, connected)`, which adds the
-  entry; override it to go on with the integration's own steps.
-- The user step adds one entry per account (the unique id); reauth asks only for the secret
-  fields; reconfigure shows every field and keeps a secret left empty; both abort with
-  `wrong_account` for another account, then save and reload.
+- `_kit/connection.py` (`connection` feature): `ConnectionFlow` is the config flow; a subclass sets
+  `CONNECTION` (the user step's schema) and `async_connect(data) -> Connected`.
+- `async_connect` raises `CannotConnect`, `InvalidAuth` or `WrongAccount`; raise `WrongAccount`
+  only for a service without an account id to compare.
+- Reauth and reconfigure abort with `wrong_account` when `Connected.unique_id` differs from the
+  entry's; a `unique_id` of `None` skips that check and the one-entry-per-account check.
+- Override `async_connected(data, connected)` to go on with steps of the integration's own; by
+  default it adds the entry.
 - `ConfigEntryAuthFailed` raised in setup or by a coordinator starts reauth.
-- A new component with the feature has `api.py`, a coordinator, a sensor and their tests;
-  `tests/conftest.py` answers the client with `aioclient_mock`.
+- The entry type `<Name>ConfigEntry` lives in `coordinator.py` (without the feature: in
+  `database.py` with a database, else `const.py`),
+  not `__init__.py`, so every module imports it without a cycle.
+- A new component has `api.py`, a coordinator, a sensor and their tests; `tests/conftest.py`
+  answers the client with `aioclient_mock`.
+- Its one option, `refresh_minutes` in the `advanced` section, is read by `coordinator.py` from
+  `entry.options`.
 <!-- /agents -->

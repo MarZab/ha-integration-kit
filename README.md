@@ -22,9 +22,8 @@ uvx copier==9.19.1 copy gh:MarZab/ha-integration-kit <name>
 
 **[Read the documentation](https://marzab.github.io/ha-integration-kit/)**: [start a
 component](https://marzab.github.io/ha-integration-kit/start/), the
-[features](https://marzab.github.io/ha-integration-kit/features/), [the
-tasks](https://marzab.github.io/ha-integration-kit/tasks/) and [what is
-next](https://marzab.github.io/ha-integration-kit/roadmap/).
+[features](https://marzab.github.io/ha-integration-kit/features/) and [the
+tasks](https://marzab.github.io/ha-integration-kit/tasks/).
 
 ## Why
 
@@ -47,7 +46,7 @@ and keeps it current. A fix made in the kit reaches every integration with `kit:
   for old versions.
 - **Your code stays yours.** The kit owns its own folders (`_kit/`, `tools/kit/`, `tests/kit/`);
   everything else belongs to the integration, and `kit.toml` lists the features it uses.
-- **One entry point.** `mise run check` is what CI runs; every task is a mise task.
+- **One entry point.** `mise run check` runs lint, types and tests, and CI runs it as one of its `ci:*` tasks; every task is a mise task.
 - **Agent-ready.** Every integration gets `tools/kit/AGENTS.md`, generated from these docs, and
   the site publishes [llms.txt](https://marzab.github.io/ha-integration-kit/llms.txt).
 
@@ -63,4 +62,4 @@ Working on the kit itself (its tasks, tests, releases and docs):
 
 ## License
 
-[MIT](LICENSE). Components made from the kit get their own MIT license, in their owner's name.
+[MIT](LICENSE). Components made from the kit get a license of their own, in their owner's name: MIT unless they choose Apache 2.0 or none.

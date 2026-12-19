@@ -3,6 +3,7 @@ full) a generated component passes its own setup, check and hassfest."""
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -10,6 +11,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tomllib
 
 from copier import run_copy, run_update
 import pytest
@@ -20,7 +22,14 @@ sys.path.insert(0, str(ROOT / "tools"))
 import kit_lock  # noqa: E402
 import release  # noqa: E402
 
-ANSWERS = {"domain": "demo_thing", "name": "Demo Thing", "github_repo": "MarZab/ha-demo-thing"}
+# the template's workflows (only on GitHub; release.yaml only when the component releases)
+WORKFLOWS = ROOT / "template" / "{% if ci_github %}.github{% endif %}" / "workflows"
+RELEASE_YAML = WORKFLOWS / "{% if github_release %}release.yaml{% endif %}"
+ANSWERS = {
+    "domain": "demo_thing",
+    "name": "Demo Thing",
+    "codeowner": "example",
+}
 DEFAULT_FEATURES = [
     "websocket",
     "actions",
@@ -29,7 +38,6 @@ DEFAULT_FEATURES = [
     "assist",
     "entities",
     "dev",
-    "next_ha",
 ]
 
 
@@ -50,7 +58,11 @@ def template(tmp_path: Path) -> Path:
     """A git copy of this template (copier update needs versions: tag v0.1.0)."""
     src = tmp_path / "template-repo"
     shutil.copytree(
-        ROOT, src, ignore=shutil.ignore_patterns(".git", ".venv", "__pycache__", ".*_cache")
+        ROOT,
+        src,
+        ignore=shutil.ignore_patterns(
+            ".git", ".venv", "__pycache__", ".*_cache", ".cache", "site", "node_modules"
+        ),
     )
     git(src, "init", "-q", "-b", "main")
     git(src, "add", "-A")
@@ -80,15 +92,55 @@ def generate(
     panel: bool = False,
     starter: bool = True,
     features: list[str] | None = None,
+    **settings: object,
 ) -> Path:
-    data = ANSWERS | {"panel": panel, "starter": starter}
-    if features is not None:
-        data["features"] = features
+    # not copier's default (dev alone): the tests generate a component with the kit's parts
+    chosen = DEFAULT_FEATURES if features is None else features
+    data = ANSWERS | {"panel": panel, "starter": starter, "features": chosen} | settings
     run_copy(str(template), dst, data=data, defaults=True, quiet=True)
     git(dst, "init", "-q", "-b", "main")
     git(dst, "add", "-A")
     git(dst, "commit", "-qm", "generated")
     return dst
+
+
+# the answers the component's own (rendered) Python files depend on
+STARTER_SWITCHES = (
+    "panel",
+    "cards",
+    "connection",
+    "websocket",
+    "http",
+    "grants",
+    "database",
+    "video",
+)
+
+
+def test_every_pair_of_features_generates_clean_code(template: Path, tmp_path: Path) -> None:
+    """The starter's code passes ruff check and format with none, each one, each pair and all
+    of the answers its files depend on: an import only one combination needs, or one in the
+    wrong place, fails here."""
+    import itertools
+
+    chosen = [(), STARTER_SWITCHES]
+    chosen += [(one,) for one in STARTER_SWITCHES]
+    chosen += itertools.combinations(STARTER_SWITCHES, 2)
+    out = tmp_path / "pairs"
+    for switches in chosen:
+        dst = out / ("-".join(switches) or "none")
+        data = ANSWERS | {
+            "panel": "panel" in switches,
+            "features": [name for name in switches if name != "panel"],
+        }
+        run_copy(str(template), dst, data=data, defaults=True, quiet=True)
+    for command in (["check"], ["format", "--check"]):
+        result = subprocess.run(
+            [sys.executable, "-m", "ruff", *command, "--no-cache", str(out)],
+            capture_output=True,
+            text=True,
+        )
+        assert result.returncode == 0, result.stdout + result.stderr
 
 
 def test_agent_instructions_are_generated_from_the_docs() -> None:
@@ -127,12 +179,13 @@ def test_renders_a_component(template: Path, tmp_path: Path, panel: bool) -> Non
     comp = out / "custom_components" / "demo_thing"
     manifest = json.loads((comp / "manifest.json").read_text())
     assert manifest["domain"] == "demo_thing"
-    assert manifest["documentation"] == "https://github.com/MarZab/ha-demo-thing"
+    assert manifest["documentation"] == "https://github.com/example/ha-demo-thing"
     # the panel kit, its dependencies and the frontend package only with a panel
     assert (comp / "_kit" / "panel.py").is_file() is panel
     assert (out / "tests" / "kit" / "test_panel.py").is_file() is panel
     panel_deps = ["frontend", "http", "panel_custom", "websocket_api"]
-    assert manifest["dependencies"] == (panel_deps if panel else [])
+    # websocket (a default feature) needs websocket_api also without a panel
+    assert manifest["dependencies"] == (panel_deps if panel else ["websocket_api"])
     assert ("home-assistant-frontend==" in (out / "pyproject.toml").read_text()) is panel
     for path in (comp / "_kit" / name for name in ("websocket.py", "database.py", "entity.py")):
         assert path.is_file(), path  # with or without a panel
@@ -305,7 +358,7 @@ def test_update_brings_template_changes_and_keeps_component_files(
     kit = template / "template" / "custom_components" / "{{domain}}" / "_kit" / "__init__.py"
     kit.write_text(kit.read_text() + "\nKIT_MARK = 2\n")
     # kit files named like starters (AGENTS.md, .ruff.toml) are updated too
-    for name in ("AGENTS.md", ".ruff.toml"):
+    for name in ("AGENTS.md.jinja", ".ruff.toml"):
         path = template / "template" / "tools" / "kit" / name
         path.write_text(path.read_text() + "\n# KIT_MARK\n")
     starter = template / "template" / "AGENTS.md.jinja"
@@ -326,16 +379,15 @@ def test_update_brings_template_changes_and_keeps_component_files(
 def test_features_choose_the_kit_files_and_update_switches_them(
     template: Path, tmp_path: Path
 ) -> None:
-    out = generate(template, tmp_path / "ha-demo-thing", panel=True, features=["database"])
+    out = generate(template, tmp_path / "ha-demo-thing", panel=True, features=["actions"])
     kit = out / "custom_components" / "demo_thing" / "_kit"
-    assert (kit / "database.py").is_file()
+    assert (kit / "services.py").is_file()
     assert (kit / "websocket.py").is_file()  # the panel brings it
-    assert not (kit / "services.py").exists()
     assert not (kit / "access.py").exists()
     assert not (out / "tools" / "kit" / "scripts" / "devha.py").exists()
     assert not (out / "tools" / "kit" / "dev").exists()
     kit_toml = (out / "kit.toml").read_text()
-    assert 'features = ["database", "panel"]' in kit_toml
+    assert 'features = ["actions", "panel"]' in kit_toml
 
     def update() -> subprocess.CompletedProcess[str]:
         env = dev_machine_env()
@@ -344,24 +396,26 @@ def test_features_choose_the_kit_files_and_update_switches_them(
 
     git(template, "commit", "-q", "--allow-empty", "-m", "next")
     git(template, "tag", "v0.2.0")
-    # grants and dev in; database left out of the list stays (features are not removed)
-    swap = 'features = ["database", "panel"]', 'features = ["dev", "grants", "panel"]'
+    # grants and dev in; actions left out of the list stays (features are not removed)
+    swap = 'features = ["actions", "panel"]', 'features = ["dev", "grants", "panel"]'
     (out / "kit.toml").write_text(kit_toml.replace(*swap))
     git(out, "commit", "-qam", "features")
     result = update()
     assert result.returncode == 0, result.stdout + result.stderr
     assert (kit / "access.py").is_file()
-    assert (kit / "database.py").is_file()
+    assert (kit / "services.py").is_file()
     assert (out / "tools" / "kit" / "scripts" / "devha.py").is_file()
     assert (out / "tools" / "kit" / "dev" / "up").is_file()
     answers = (out / ".copier-answers.yml").read_text()
     assert "- grants" in answers
-    assert "- database" in answers
-    assert 'features = ["database", "dev", "grants", "panel"]' in (out / "kit.toml").read_text()
-    # nothing of the component's own imports them yet: a warning names the files
-    assert "the database feature's kit files" in result.stderr
-    assert "custom_components/demo_thing/_kit/database.py" in result.stderr
-    assert "the grants feature's kit files" in result.stderr
+    assert "- actions" in answers
+    assert 'features = ["actions", "dev", "grants", "panel"]' in (out / "kit.toml").read_text()
+    # nothing of the component's own uses actions yet: a note names the files; grants was
+    # added by this very update, so nothing is said about it
+    assert "uses the actions feature yet" in result.stderr
+    assert "custom_components/demo_thing/_kit/services.py" in result.stderr
+    assert "delete" not in result.stderr
+    assert "grants feature" not in result.stderr
     assert "dev feature" not in result.stderr  # used through its tasks
     assert "panel feature" not in result.stderr  # the panel's own source uses it
 
@@ -378,15 +432,323 @@ def test_features_choose_the_kit_files_and_update_switches_them(
     assert "grants feature" not in result.stderr
 
 
+def _kit_files_match(out: Path) -> None:
+    """The component has exactly the lock's kit files its answers want (kitlock.features)."""
+    kitlock = kit_lock._kitlock()
+    lock = kitlock.Lock.load(out, "demo_thing")
+    have = kitlock.features(out)
+    missing = [p for p in lock.kit_files(have) if not (out / p).is_file()]
+    extra = [p for p in lock.kit_files(have, on=False) if (out / p).exists()]
+    assert not missing, missing
+    assert not extra, extra
+
+
+CI_TASKS = ["ci:check", "ci:hassfest", "ci:oldest-ha"]
+WEEKLY_TASKS = ["weekly:beta", "weekly:stable"]
+
+
+def ci_settings(out: Path) -> list[str]:
+    """What ci.yaml and weekly.yaml read first (tools/kit/scripts/ci_settings.py)."""
+    subprocess.run(["mise", "trust", "-q"], cwd=out, check=True, env=mise_env())
+    return subprocess.run(
+        [sys.executable, "tools/kit/scripts/ci_settings.py"],
+        cwd=out,
+        capture_output=True,
+        text=True,
+        check=True,
+        # as on a push: in the kit's own CI the runner's event is this pull request's
+        env=mise_env() | {"GITHUB_EVENT_NAME": "push"},
+    ).stdout.splitlines()
+
+
+DEFAULT_STEPS = ["hacs", "codeql", "dependabot", "dependency_review"]
+ALL_STEPS = [*DEFAULT_STEPS, "scorecard", "windows"]
+
+
+def test_repository_settings_default(template: Path, tmp_path: Path) -> None:
+    """GitHub CI with its default steps (all but Scorecard), released directly."""
+    out = generate(template, tmp_path / "ha-demo-thing")
+    workflows = sorted(p.name for p in (out / ".github" / "workflows").iterdir())
+    assert workflows == [
+        "ci.yaml",
+        "codeql.yaml",
+        "dependency-review.yaml",
+        "release.yaml",
+        "weekly.yaml",
+    ]
+    assert (out / ".github" / "dependabot.yml").is_file()
+    assert (out / "hacs.json").is_file()
+    assert "HACS" in (out / "README.md").read_text()
+    manifest = json.loads((out / "custom_components/demo_thing/manifest.json").read_text())
+    assert manifest["documentation"] == "https://github.com/example/ha-demo-thing"
+    assert manifest["issue_tracker"] == "https://github.com/example/ha-demo-thing/issues"
+    assert manifest["codeowners"] == ["@example"]
+    kit_toml = tomllib.loads((out / "kit.toml").read_text())
+    assert kit_toml["repository"] == "https://github.com/example/ha-demo-thing"
+    assert kit_toml["release"] == "github"
+    assert kit_toml["ci"]["github"] == {"steps": DEFAULT_STEPS, "pull_request": []}
+    # a pull request waits for neither CodeQL nor HACS's validation unless pull_request says so
+    codeql = yaml.safe_load((out / ".github/workflows/codeql.yaml").read_text())
+    assert set(codeql[True]) == {"push", "schedule"}  # YAML 1.1 reads the key `on` as True
+    review = yaml.safe_load((out / ".github/workflows/dependency-review.yaml").read_text())
+    assert set(review[True]) == {"push"}
+    refs = review["jobs"]["review"]["steps"][0]["with"]  # a push names what to compare
+    assert refs["base-ref"] == "${{ github.event.pull_request.base.sha || github.event.before }}"
+    assert refs["head-ref"] == "${{ github.event.pull_request.head.sha || github.sha }}"
+    assert kit_toml["ci"]["checks"] == ["check", "oldest-ha", "hassfest"]
+    assert kit_toml["ci"]["weekly"] == ["stable", "beta"]
+    # CI runs every ci:* and weekly:* task: the kit's, as [ci] lists them
+    assert ci_settings(out) == [
+        f"run={json.dumps(CI_TASKS)}",
+        f"weekly={json.dumps(WEEKLY_TASKS)}",
+        f"steps={json.dumps(DEFAULT_STEPS)}",
+    ]
+    assert "next_ha" not in kit_toml["features"]
+    assert (out / "tools/kit/release").is_file()
+    _kit_files_match(out)
+
+
+def test_repository_settings_github_pr_and_every_step(template: Path, tmp_path: Path) -> None:
+    """release = "github-pr" brings the kit's release-on-merge.yaml; each GitHub
+    step its file, CodeQL and Dependabot for TypeScript and npm too with a frontend."""
+    out = generate(
+        template,
+        tmp_path / "ha-demo-thing",
+        panel=True,
+        release="github-pr",
+        ci_github_steps=ALL_STEPS,
+    )
+    workflows = out / ".github" / "workflows"
+    names = sorted(p.name for p in workflows.iterdir())
+    assert names == [
+        "ci.yaml",
+        "codeql.yaml",
+        "dependency-review.yaml",
+        "release-on-merge.yaml",
+        "release.yaml",
+        "scorecard.yaml",
+        "weekly.yaml",
+    ]
+    merge = yaml.safe_load((workflows / "release-on-merge.yaml").read_text())
+    tag, push = merge["jobs"]["tag"], merge["jobs"]["push"]
+    assert tag["steps"][-1]["run"] == "mise exec -- python3 tools/kit/scripts/kit.py release:tag"
+    # the tag job, which installs tools, can only read; the push job has the token that can
+    # write and runs nothing but git
+    assert "permissions" not in tag
+    assert merge["permissions"] == {"contents": "read"}
+    assert "token" not in json.dumps(tag).lower()
+    assert push["permissions"] == {"contents": "write"}
+    assert push["if"] == "needs.tag.outputs.created == 'true'"
+    assert [step.get("uses", "").split("@")[0] for step in push["steps"]] == [
+        "actions/checkout",
+        "",
+    ]
+    assert push["steps"][0]["with"]["persist-credentials"] is False
+    assert "refs/tags/${TAG}" in push["steps"][-1]["run"]
+    assert merge["jobs"]["release"]["needs"] == ["tag", "push"]
+    assert merge["jobs"]["release"]["uses"] == "./.github/workflows/release.yaml"
+    assert merge["jobs"]["release"]["with"]["tag"] == "${{ needs.tag.outputs.tag }}"
+    assert (out / "tools/kit/release").is_file()
+    codeql = yaml.safe_load((workflows / "codeql.yaml").read_text())
+    matrix = codeql["jobs"]["analyze"]["strategy"]["matrix"]["language"]
+    assert matrix == ["python", "javascript-typescript", "actions"]
+    init = [s for s in codeql["jobs"]["analyze"]["steps"] if "codeql-action/init" in s["uses"]]
+    assert init[0]["with"]["languages"] == "${{ matrix.language }}"  # GitHub's, not copier's
+    dependabot = yaml.safe_load((out / ".github" / "dependabot.yml").read_text())
+    ecosystems = {u["package-ecosystem"]: u for u in dependabot["updates"]}
+    assert sorted(ecosystems) == ["github-actions", "npm", "uv"]
+    assert all(u["open-pull-requests-limit"] == 0 for u in ecosystems.values())  # security only
+    kit_toml = tomllib.loads((out / "kit.toml").read_text())
+    assert kit_toml["release"] == "github-pr"
+    assert kit_toml["ci"]["github"]["steps"] == ALL_STEPS
+    _kit_files_match(out)
+
+    backend = generate(template, tmp_path / "backend", ci_github_steps=["codeql", "dependabot"])
+    codeql = yaml.safe_load((backend / ".github/workflows/codeql.yaml").read_text())
+    assert codeql["jobs"]["analyze"]["strategy"]["matrix"]["language"] == ["python", "actions"]
+    dependabot = yaml.safe_load((backend / ".github/dependabot.yml").read_text())
+    assert sorted(u["package-ecosystem"] for u in dependabot["updates"]) == ["github-actions", "uv"]
+    # without the hacs step: no hacs.json, and ci.yaml's HACS job is skipped (it reads the steps)
+    assert not (backend / "hacs.json").exists()
+    assert "HACS" not in (backend / "README.md").read_text()
+    ci = yaml.safe_load((backend / ".github/workflows/ci.yaml").read_text())
+    assert ci["jobs"]["hacs"]["if"] == "contains(fromJSON(needs.settings.outputs.steps), 'hacs')"
+    assert ci["jobs"]["run"]["strategy"]["matrix"]["task"] == (
+        "${{ fromJSON(needs.settings.outputs.run) }}"
+    )
+    _kit_files_match(backend)
+
+
+def test_a_github_repository_without_github_ci(template: Path, tmp_path: Path) -> None:
+    """The repository only gives the links: on GitHub without CI there is no .github/, no
+    hacs.json, and a direct release is a tag only."""
+    out = generate(template, tmp_path / "ha-demo-thing", ci_github=False)
+    assert not (out / ".github").exists()
+    assert not (out / "hacs.json").exists()
+    manifest = json.loads((out / "custom_components/demo_thing/manifest.json").read_text())
+    assert manifest["issue_tracker"] == "https://github.com/example/ha-demo-thing/issues"
+    kit_toml = tomllib.loads((out / "kit.toml").read_text())
+    assert "github" not in kit_toml["ci"]  # no block: no GitHub CI
+    _kit_files_match(out)
+    env = os.environ | {"DOMAIN": "demo_thing"}
+    assert "the tag is the release" in _release(out, env, "0.1.0", "--dry-run").stdout
+
+
+def test_the_owner_is_asked_and_the_license_chosen(template: Path, tmp_path: Path) -> None:
+    """No default owner (the kit's author is not everyone's): copier stops without one. The
+    repository's default URL, the codeowner and the license's copyright line follow it; the
+    license is MIT unless chosen, and "none" writes no LICENSE."""
+    answers = {"domain": "demo_thing"}
+    with pytest.raises(ValueError, match="codeowner"):
+        run_copy(str(template), tmp_path / "none", data=answers, defaults=True, quiet=True)
+    out = generate(template, tmp_path / "mit", codeowner="some-one")
+    manifest = json.loads((out / "custom_components/demo_thing/manifest.json").read_text())
+    assert manifest["codeowners"] == ["@some-one"]
+    assert manifest["documentation"] == "https://github.com/some-one/ha-demo-thing"
+    text = (out / "LICENSE").read_text()
+    assert text.startswith("MIT License\n\nCopyright (c) some-one\n")
+    assert text.endswith("SOFTWARE.\n")
+    out = generate(template, tmp_path / "apache", license="Apache-2.0")
+    text = (out / "LICENSE").read_text()
+    assert "Apache License" in text.splitlines()[1]
+    assert "Version 2.0, January 2004" in text
+    assert text.endswith("END OF TERMS AND CONDITIONS\n")
+    assert "{%" not in text
+    out = generate(template, tmp_path / "nolicense", license="none")
+    assert not (out / "LICENSE").exists()
+    with pytest.raises(ValueError, match="GitHub user name"):
+        generate(template, tmp_path / "bad", codeowner="not a name")
+
+
+def test_a_repository_elsewhere(template: Path, tmp_path: Path) -> None:
+    """Not on GitHub: the documentation link is the repository, with no issue tracker; HACS's
+    install text is left out."""
+    out = generate(
+        template,
+        tmp_path / "ha-demo-thing",
+        panel=True,
+        repository="https://example.com/demo",
+        ci_github=False,
+    )
+    assert not (out / ".github").exists()
+    assert not (out / "hacs.json").exists()
+    manifest = json.loads((out / "custom_components/demo_thing/manifest.json").read_text())
+    assert manifest["documentation"] == "https://example.com/demo"
+    assert "issue_tracker" not in manifest
+    assert manifest["codeowners"] == ["@example"]
+    assert "HACS" not in (out / "README.md").read_text()
+    _kit_files_match(out)
+    kitlock = kit_lock._kitlock()
+    assert kitlock.setting_problems(out, "demo_thing") == []  # no hacs.json wanted
+
+
+def test_release_tag_publishes_nothing(template: Path, tmp_path: Path) -> None:
+    """release = "tag" with GitHub CI: the release task tags, no workflow publishes."""
+    out = generate(template, tmp_path / "ha-demo-thing", release="tag")
+    names = sorted(p.name for p in (out / ".github/workflows").iterdir())
+    assert "ci.yaml" in names
+    assert "release.yaml" not in names
+    assert (out / "tools/kit/release").is_file()
+    env = os.environ | {"DOMAIN": "demo_thing"}
+    plan = _release(out, env, "0.1.0", "--dry-run").stdout
+    assert "directly (release: tag)" in plan
+    assert "the tag is the release" in plan
+    _kit_files_match(out)
+
+
+def test_repository_settings_pr_needs_github_ci(template: Path, tmp_path: Path) -> None:
+    for mode in ("github", "github-pr"):
+        with pytest.raises(ValueError, match=f"{mode} needs GitHub CI"):
+            generate(template, tmp_path / mode, ci_github=False, release=mode)
+
+
+def test_release_none_releases_nothing(template: Path, tmp_path: Path) -> None:
+    """release = "none": no release workflow, no release task and none of the release scripts;
+    a "tag" release has the task without the scripts only a GitHub release runs."""
+    out = generate(template, tmp_path / "ha-demo-thing", release="none")
+    assert not (out / "tools/kit/release").exists()
+    names = sorted(p.name for p in (out / ".github/workflows").iterdir())
+    assert "release.yaml" not in names
+    assert "release-on-merge.yaml" not in names
+    assert not list((out / "tools/kit/scripts").glob("release*"))
+    tagged = generate(template, tmp_path / "ha-tagged", release="tag")
+    scripts = sorted(p.name for p in (tagged / "tools/kit/scripts").glob("release*"))
+    assert scripts == ["release.py", "release_assets.py"]
+    _kit_files_match(out)
+
+
+def test_kit_update_follows_the_repository_settings(template: Path, tmp_path: Path) -> None:
+    """A setting changed in kit.toml changes the files on the next kit:update; taking the
+    [ci.github] block away turns GitHub CI off (its files stay, as every update leaves them)."""
+    out = generate(template, tmp_path / "ha-demo-thing")
+
+    def update() -> subprocess.CompletedProcess[str]:
+        command = [sys.executable, "tools/kit/scripts/kit.py", "kit:update", "--defaults"]
+        env = dev_machine_env()
+        return subprocess.run(command, cwd=out, env=env, capture_output=True, text=True)
+
+    git(template, "commit", "-q", "--allow-empty", "-m", "next")
+    git(template, "tag", "v0.2.0")
+    kit_toml = (out / "kit.toml").read_text()
+    kit_toml = kit_toml.replace('release = "github"', 'release = "github-pr"')
+    steps = f"steps = {json.dumps(DEFAULT_STEPS)}"
+    assert steps in kit_toml
+    kit_toml = kit_toml.replace(steps, 'steps = ["codeql", "scorecard"]')
+    (out / "kit.toml").write_text(kit_toml)
+    kit_toml = (out / "kit.toml").read_text()
+    kit_toml = kit_toml.replace('"oldest-ha", "hassfest"]', '"oldest-ha"]')
+    kit_toml = kit_toml.replace('weekly = ["stable", "beta"]', 'weekly = ["stable"]')
+    (out / "kit.toml").write_text(kit_toml)
+    # a check of the component's own: a ci:* task in tools/tasks/ci/
+    e2e = out / "tools/tasks/ci/e2e"
+    e2e.parent.mkdir(parents=True)
+    e2e.write_text(
+        '#!/usr/bin/env -S uv run --no-project --quiet python\n# MISE description="CI: e2e"\n'
+    )
+    e2e.chmod(0o755)
+    git(out, "add", "-A")
+    git(out, "commit", "-qam", "settings")
+    result = update()
+    assert result.returncode == 0, result.stdout + result.stderr
+    workflows = out / ".github" / "workflows"
+    assert (workflows / "release-on-merge.yaml").is_file()
+    assert (workflows / "scorecard.yaml").is_file()
+    answers = (out / ".copier-answers.yml").read_text()
+    assert "release: github-pr" in answers
+    assert "- scorecard" in answers
+    assert "- hacs" not in answers
+    assert ci_settings(out) == [
+        'run=["ci:check", "ci:e2e", "ci:oldest-ha"]',
+        'weekly=["weekly:stable"]',
+        'steps=["codeql", "scorecard"]',
+    ]
+
+    git(out, "add", "-A")
+    git(out, "commit", "-qm", "updated")
+    git(template, "commit", "-q", "--allow-empty", "-m", "next")
+    git(template, "tag", "v0.3.0")
+    kit_toml = (out / "kit.toml").read_text()
+    kit_toml = kit_toml.replace('release = "github-pr"', 'release = "tag"')
+    kit_toml = re.sub(r"\[ci\.github\]\n(\w+ = .*\n)*", "", kit_toml)
+    (out / "kit.toml").write_text(kit_toml)
+    git(out, "commit", "-qam", "no CI")
+    result = update()
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "ci_github: false" in (out / ".copier-answers.yml").read_text()
+    # the kit removes files only in its own folders: the workflows stay, with a warning
+    assert (out / ".github/workflows/ci.yaml").is_file()
+    assert "warning: kept .github/workflows/ci.yaml" in result.stderr
+
+
 @pytest.mark.full
 @pytest.mark.parametrize(
     ("panel", "extra"),
     [
         (False, ["connection", "imaging", "video"]),
         (True, None),
-        (True, ["http", "imaging", "video"]),
+        (True, ["http", "imaging", "video", "cards"]),
     ],
-    ids=["backend", "panel", "panel-http-media"],
+    ids=["backend", "panel", "panel-cards-http-media"],
 )
 def test_generated_component_passes_its_check(
     template: Path, tmp_path: Path, panel: bool, extra: list[str] | None
@@ -408,6 +770,15 @@ def test_generated_component_passes_its_check(
         subprocess.run(["mise", "run", task], cwd=out, check=True, env=env)
     # the kit's tests also pass alone (nothing else imported the integration first)
     subprocess.run(["mise", "run", "test", "--", "tests/kit"], cwd=out, check=True, env=env)
+    cards = out / "custom_components/demo_thing/frontend/demo-thing-cards.js"
+    if extra and "cards" in extra:
+        # Home Assistant loads the cards module on every page: the starter's one card, with what
+        # it imports at once (not the theme variables, loaded with the first card), stays small
+        text = cards.read_text()
+        assert 'import("./chunks/theme-controller' in text
+        static = re.findall(r'from"\./(chunks/[^"]+)"', text)
+        size = cards.stat().st_size + sum((cards.parent / c).stat().st_size for c in static)
+        assert size < 40_000, f"the cards module loads {size} bytes on every page"
 
 
 @pytest.mark.tooling
@@ -447,7 +818,7 @@ def test_tasks_are_python_with_short_descriptions() -> None:
     for path in folder.rglob("*"):
         if not path.is_file() or "scripts" in path.parts or "__pycache__" in path.parts:
             continue
-        if path.suffix in (".md", ".yaml", ".toml") or path.name.endswith(
+        if path.suffix in (".md", ".jinja", ".yaml", ".toml") or path.name.endswith(
             "compose.yaml{% endif %}"
         ):
             continue  # AGENTS.md, compose.yaml, .ruff.toml: not tasks
@@ -455,7 +826,7 @@ def test_tasks_are_python_with_short_descriptions() -> None:
         assert text.startswith("#!/usr/bin/env -S uv run --no-project --quiet python\n"), path
         assert os.access(path, os.X_OK), f"{path} is not executable"
         rel = re.sub(r"\{%.*?%\}", "", path.relative_to(folder).as_posix())
-        parts = rel.split("/")
+        parts = rel.removesuffix("/_default").split("/")  # a folder's own task (release)
         name = ":".join(parts)
         names.append(name)
         description = re.search(r'^# MISE description="(.*)"$', text, re.M)
@@ -525,47 +896,74 @@ stamp = [{ path = "worker/version.ts", pattern = 'VERSION = "([^"]*)"' }]
 """
 
 
-def test_release_stamps_the_version_and_lists_extra_files(template: Path, tmp_path: Path) -> None:
-    out = generate(template, tmp_path / "ha-demo-thing")
-    origin = tmp_path / "origin.git"
-    git(tmp_path, "init", "-q", "--bare", str(origin))
-    git(out, "remote", "add", "origin", str(origin))
+def _release(out: Path, env: dict[str, str], *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, "tools/kit/scripts/release.py", *args],
+        cwd=out,
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+
+
+def test_release_opens_a_release_branch_with_the_stamps(template: Path, tmp_path: Path) -> None:
+    """With release = "github-pr", `mise run release patch` pushes the branch release-X.Y.Z with the
+    version (manifest.json, the stamps) and CHANGELOG.md, for a pull request: no tag, nothing
+    pushed to main."""
+    out, env = _release_repo(template, tmp_path, release="github-pr")
+    assert (out / ".github/workflows/release-on-merge.yaml").is_file()
     with (out / "pyproject.toml").open("a") as file:
         file.write(RELEASE_EXTRAS)
     (out / "worker").mkdir()
     (out / "worker" / "version.ts").write_text('export const VERSION = "0.0.0";\n')
     git(out, "add", "-A")
     git(out, "commit", "-qm", "extras")
-    env = os.environ | {
-        "DOMAIN": "demo_thing",
-        "GIT_AUTHOR_NAME": "t",
-        "GIT_AUTHOR_EMAIL": "t@example.com",
-        "GIT_COMMITTER_NAME": "t",
-        "GIT_COMMITTER_EMAIL": "t@example.com",
-    }
+    git(out, "push", "-q", "origin", "main")
+    main_before = git(out, "rev-parse", "main")
 
     def release(*args: str) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(
-            [sys.executable, "tools/kit/scripts/release.py", *args],
-            cwd=out,
-            capture_output=True,
-            text=True,
-            env=env,
-        )
+        return _release(out, env, *args)
 
     shown = release()
     assert "worker/version.ts says 0.0.0, not 0.1.0" in shown.stdout
+    assert "mise run release 0.1.0" in shown.stdout  # no `--` needed
+    # the CHANGELOG section is the release's text: required
+    refused = release("patch", "--dry-run")
+    assert refused.returncode == 1
+    assert "CHANGELOG.md has no '## 0.1.1' section" in refused.stderr
+    # written but not committed: it goes into the release commit
+    changelog = out / "CHANGELOG.md"
+    changelog.write_text(
+        changelog.read_text().replace("## 0.1.0", "## 0.1.1\n\nA fix.\n\n## 0.1.0")
+    )
     plan = release("patch", "--dry-run")
     assert plan.returncode == 0, plan.stderr
+    assert "branch release-0.1.1 off main" in plan.stdout
     assert "worker/version.ts: the version written as 0.1.1" in plan.stdout
+    assert "through a pull request (release: github-pr)" in plan.stdout
     done = release("patch", "--yes")
     assert done.returncode == 0, done.stderr
-    assert 'VERSION = "0.1.1"' in (out / "worker" / "version.ts").read_text()
-    assert set(git(out, "show", "--name-only", "--format=", "v0.1.1^{commit}").split()) == {
+    assert git(out, "rev-parse", "--abbrev-ref", "HEAD").strip() == "release-0.1.1"
+    assert not git(out, "status", "--porcelain").strip()
+    assert set(git(out, "show", "--name-only", "--format=", "HEAD").split()) == {
+        "CHANGELOG.md",
         "custom_components/demo_thing/manifest.json",
         "worker/version.ts",
     }
-    assert "warning" not in release().stdout
+    assert git(out, "log", "-1", "--format=%s").strip() == "Release v0.1.1"
+    assert 'VERSION = "0.1.1"' in (out / "worker" / "version.ts").read_text()
+    origin = tmp_path / "origin.git"
+    assert git(origin, "rev-parse", "release-0.1.1") == git(out, "rev-parse", "HEAD")
+    assert git(origin, "rev-parse", "main") == main_before  # main is the pull request's
+    assert not git(origin, "tag", "--list").strip()  # tagged only after the merge
+    assert not git(out, "tag", "--list").strip()
+
+    # the branch is open: a second release of the version is refused
+    git(out, "switch", "-q", "main")
+    git(out, "branch", "-q", "-D", "release-0.1.1")
+    again = release("0.1.1", "--dry-run")
+    assert again.returncode == 1
+    assert "origin already has branch release-0.1.1" in again.stderr
 
     def assets(what: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
@@ -589,7 +987,93 @@ def test_release_stamps_the_version_and_lists_extra_files(template: Path, tmp_pa
     refused = release("patch", "--yes")
     assert refused.returncode == 1
     assert "matches 0 times" in refused.stderr
-    assert '"version": "0.1.1"' in (out / "custom_components/demo_thing/manifest.json").read_text()
+    assert '"version": "0.1.0"' in (out / "custom_components/demo_thing/manifest.json").read_text()
+    assert git(out, "rev-parse", "--abbrev-ref", "HEAD").strip() == "main"
+
+
+def test_release_tag_after_the_merge(template: Path, tmp_path: Path) -> None:
+    """kit.py release:tag (release.py --tag; CI, after the merge, no git identity) tags
+    manifest.json's version here (the workflow pushes it), once, only when the push brought the
+    release task's commit and CHANGELOG.md has the section, and tells the workflow what it did."""
+    out, env = _release_repo(template, tmp_path)
+    ci = {k: v for k, v in env.items() if not k.startswith("GIT_")}
+    ci |= {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", "HOME": str(tmp_path)}
+    output = tmp_path / "github_output"
+    ci["GITHUB_OUTPUT"] = str(output)
+    git(out, "push", "-q", "origin", "main")
+    origin = tmp_path / "origin.git"
+    manifest = out / "custom_components/demo_thing/manifest.json"
+
+    def tag_run(said: str, written: str) -> None:
+        output.unlink(missing_ok=True)
+        result = _release(out, ci, "--tag")
+        assert result.returncode == 0, result.stderr
+        assert said in result.stdout, result.stdout
+        assert output.read_text() == written
+
+    # a new component's first push: the starter's 0.1.0 has its section, but nobody released it
+    tag_run("no commit 'Release v0.1.0' since the last release", "tag=v0.1.0\ncreated=false\n")
+    assert git(out, "tag", "--list") == ""
+
+    git(out, "commit", "-q", "--allow-empty", "-m", "Release v0.1.0")
+    tag_run("tagged v0.1.0", "tag=v0.1.0\ncreated=true\nmessage=Demo Thing 0.1.0\n")
+    assert git(out, "rev-parse", "v0.1.0^{commit}") == git(out, "rev-parse", "HEAD")
+    assert "github-actions[bot]" in git(out, "for-each-ref", "--format=%(taggername)", "refs/tags")
+    assert git(origin, "tag", "--list") == ""  # the workflow's last step pushes it
+    tag_run("v0.1.0 already exists", "tag=v0.1.0\ncreated=false\n")
+
+    # a version set by hand: not without its CHANGELOG section, and not with it either
+    manifest.write_text(manifest.read_text().replace('"0.1.0"', '"0.1.5"'))
+    git(out, "commit", "-qam", "version by hand")
+    tag_run("no '## 0.1.5' section", "tag=v0.1.5\ncreated=false\n")
+    changelog = out / "CHANGELOG.md"
+    changelog.write_text(changelog.read_text().replace("## 0.1.0", "## 0.1.5\n\nx\n\n## 0.1.0"))
+    git(out, "commit", "-qam", "Release v0.1.0")  # an older release's subject does not count
+    tag_run("no commit 'Release v0.1.5' since the last release", "tag=v0.1.5\ncreated=false\n")
+
+    # a squash merge names the release commit with the pull request's number
+    git(out, "commit", "-q", "--allow-empty", "-m", "Release v0.1.5 (#12)")
+    tag_run("tagged v0.1.5", "tag=v0.1.5\ncreated=true\nmessage=Demo Thing 0.1.5\n")
+    assert git(out, "tag", "--list").split() == ["v0.1.0", "v0.1.5"]
+
+
+def test_the_kit_own_ci_is_the_template(tmp_path: Path) -> None:
+    """The kit's workflows are written from the ones a component gets (tools/own_ci.py, mise run
+    lock), its checks are ci:* and weekly:* tasks as a component's, and its tag job keeps the
+    token to the last step."""
+    import own_ci
+
+    assert own_ci.main(["--check"]) == 0
+    own = ROOT / ".github" / "workflows"
+    assert sorted(p.name for p in own.iterdir()) == [
+        "ci.yaml",
+        "codeql.yaml",
+        "dependency-review.yaml",
+        "docs.yaml",
+        "release.yaml",
+        "weekly.yaml",
+    ]
+    ci = yaml.safe_load((own / "ci.yaml").read_text())
+    assert sorted(ci["jobs"]) == ["run", "settings"]
+    assert "template/tools/kit/scripts/ci_settings.py" in ci["jobs"]["settings"]["steps"][-1]["run"]
+    codeql = yaml.safe_load((own / "codeql.yaml").read_text())
+    assert codeql["jobs"]["analyze"]["strategy"]["matrix"]["language"] == [
+        "python",
+        "javascript-typescript",
+        "actions",
+    ]
+    for folder, names in (("ci", ["lint", "test", "test-full"]), ("weekly", ["drift"])):
+        tasks = sorted((ROOT / "tools" / "tasks" / folder).iterdir())
+        assert [t.name for t in tasks] == names
+        assert all(os.access(t, os.X_OK) for t in tasks)
+    jobs = yaml.safe_load((own / "release.yaml").read_text())["jobs"]
+    assert "permissions" not in jobs["tag"]
+    assert "token" not in json.dumps(jobs["tag"]).lower()
+    assert jobs["push"]["permissions"] == {"contents": "write"}
+    assert [s.get("uses", "").split("@")[0] for s in jobs["push"]["steps"]] == [
+        "actions/checkout",
+        "",
+    ]
 
 
 def test_copier_version_is_the_same_everywhere() -> None:
@@ -652,6 +1136,9 @@ def test_kit_update_passes_an_unknown_feature_to_copier(
     wanted, _now = kit_mod.features_wanted()  # must not raise
     assert "a_future_feature" in wanted
     assert "a_future_feature" in capsys.readouterr().err
+    (tmp_path / "kit.toml").write_text('features = "actions"\n')
+    with pytest.raises(kit_mod.TaskError, match="features is a list"):
+        kit_mod.features_wanted()
 
 
 @pytest.mark.parametrize(
@@ -712,8 +1199,39 @@ def test_release_tags_without_a_configured_git_identity(
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(config))
     monkeypatch.setenv("GIT_CONFIG_SYSTEM", str(tmp_path / "nonexistent"))
 
-    release.tag_and_push("v9.9.9", "ha-integration-kit 9.9.9", "origin", repo)
-    assert release.on_remote("origin", "v9.9.9", repo)
+    release.tag_here("v9.9.9", "ha-integration-kit 9.9.9", repo)
+    assert release.released("v9.9.9", "origin", repo)
+    assert not release.on_remote("origin", "v9.9.9", repo)  # release.yaml's last step pushes it
+
+
+@pytest.mark.parametrize(
+    ("change", "said"),
+    [
+        ('colour = "red"\n[ci]', "kit.toml: unknown colour (it holds"),
+        ('[ci]\nnightly = ["x"]', "kit.toml: unknown [ci] nightly"),
+        ('release = "nope"', "kit.toml: release cannot be 'nope': one of none, tag"),
+        ('checks = ["check", "smoke"]', "kit.toml: checks cannot be 'smoke': one of check"),
+        ('steps = ["hacs", "sonar"]', "kit.toml: steps cannot be 'sonar'"),
+        ('pull_request = ["dependabot"]', "kit.toml: pull_request cannot be 'dependabot'"),
+    ],
+)
+def test_kit_toml_with_an_unknown_key_or_value_is_refused_in_one_line(
+    template: Path, tmp_path: Path, change: str, said: str
+) -> None:
+    out = generate(template, tmp_path / "ha-demo-thing")
+    text = (out / "kit.toml").read_text()
+    key = change.split(" = ")[0].split("\n")[-1]
+    line = next((x for x in text.splitlines() if x.startswith(f"{key} = ")), "[ci]")
+    assert line in text
+    (out / "kit.toml").write_text(text.replace(line, change, 1))
+    git(out, "commit", "-qam", "setting")
+    command = [sys.executable, "tools/kit/scripts/kit.py", "kit:update", "--defaults"]
+    result = subprocess.run(command, cwd=out, env=dev_machine_env(), capture_output=True, text=True)
+    assert result.returncode == 1
+    assert said in result.stderr, result.stderr
+    assert "Traceback" not in result.stderr
+    assert len(result.stderr.strip().splitlines()) == 1
+    assert git(out, "status", "--porcelain") == ""
 
 
 def test_kit_status_shows_the_version_and_edited_template_files(
@@ -737,11 +1255,26 @@ def test_kit_status_shows_the_version_and_edited_template_files(
     kit = out / "custom_components" / "demo_thing" / "_kit" / "panel.py"
     kit.write_text(kit.read_text() + "# local edit\n")
     second = status()
-    assert second.returncode == 1
+    assert second.returncode == 0  # an edit warns, as in the kit test
     assert "newest     v0.2.0.1: mise run kit:update" in second.stdout
+    assert "warning: edited here" in second.stdout
     assert "  custom_components/demo_thing/_kit/panel.py" in second.stdout
 
-    kit.write_text(kit.read_text().removesuffix("# local edit\n"))
+    # a workflow the kit renders (with or without a frontend) is a kit file too
+    codeql = out / ".github" / "workflows" / "codeql.yaml"
+    workflow = codeql.read_text()
+    assert "  .github/workflows/codeql.yaml" not in second.stdout
+    codeql.write_text(workflow.replace("cron:", "cron:  "))
+    assert "  .github/workflows/codeql.yaml" in status().stdout
+    codeql.write_text(workflow)
+
+    text = kit.read_text().removesuffix("# local edit\n")
+    kit.unlink()
+    gone = status()
+    assert gone.returncode == 1
+    assert "missing (the kit test fails" in gone.stdout
+    assert "  custom_components/demo_thing/_kit/panel.py (missing)" in gone.stdout
+    kit.write_text(text)
     answers = out / ".copier-answers.yml"
     released = answers.read_text()
     for commit, expected in [
@@ -810,6 +1343,35 @@ def test_install_fills_config_flow_forms_from_defaults_and_answers() -> None:
     assert devha.step_input(schema[:2], {"folders": ["a"]}) == {"folders": ["a"]}
 
 
+def test_the_release_workflow_takes_a_tag_from_a_caller() -> None:
+    """A tag pushed with GITHUB_TOKEN starts no workflow, so a component's workflow that tags in
+    Actions calls release.yaml with the tag; a pushed tag still releases on its own."""
+    workflow = yaml.safe_load(RELEASE_YAML.read_text())
+    on = workflow[True]  # YAML 1.1 reads the key `on` as True
+    assert on["push"] == {"tags": ["v*"]}
+    assert on["workflow_call"]["inputs"]["tag"] == {
+        "description": "The tag to release (vX.Y.Z), already pushed",
+        "required": True,
+        "type": "string",
+    }
+    assert workflow["env"]["TAG"] == "${{ inputs.tag || github.ref_name }}"
+    steps = workflow["jobs"]["build"]["steps"]
+    (checkout,) = [s for s in steps if s.get("uses", "").startswith("actions/checkout@")]
+    assert checkout["with"]["ref"] == "refs/tags/${{ env.TAG }}"
+    # called with a tag, CI is not run again (the pull request's checks were the gate), and the
+    # jobs after the skipped one still run
+    jobs = workflow["jobs"]
+    assert jobs["ci"]["if"] == "${{ !inputs.tag }}"
+    assert "needs.ci.result == 'skipped'" in jobs["build"]["if"]
+    assert "!cancelled()" in jobs["build"]["if"]
+    assert jobs["publish"]["if"] == "${{ !cancelled() && needs.build.result == 'success' }}"
+    # when called, github.ref_name is the caller's branch: nothing reads it but TAG
+    text = RELEASE_YAML.read_text()
+    assert "GITHUB_REF_NAME" not in text
+    code = "\n".join(line.split("#")[0] for line in text.splitlines())
+    assert code.count("github.ref_name") == 1
+
+
 @pytest.mark.parametrize(
     ("notes", "compare", "latest"),
     [
@@ -822,7 +1384,7 @@ def test_the_release_workflow_publishes_the_files_and_the_notes(
     tmp_path: Path, notes: str, compare: str, latest: str
 ) -> None:
     """The publish step's script, with `gh` recording what it was asked to do."""
-    workflow = yaml.safe_load((ROOT / "template/.github/workflows/release.yaml").read_text())
+    workflow = yaml.safe_load(RELEASE_YAML.read_text())
     (step,) = [
         s
         for s in workflow["jobs"]["publish"]["steps"]
@@ -848,7 +1410,7 @@ def test_the_release_workflow_publishes_the_files_and_the_notes(
         "PATH": f"{bin_}{os.pathsep}{os.environ['PATH']}",
         "RUNNER_TEMP": str(temp),
         "TMP_OUT": str(tmp_path),
-        "GITHUB_REF_NAME": "v1.2.0",
+        "TAG": "v1.2.0",
         "GH_REPO": "MarZab/ha-demo",
         "DEFAULT_BRANCH": "main",
         "COMPARE": compare,
@@ -969,15 +1531,26 @@ def test_components_check_out_text_files_with_lf(template: Path, tmp_path: Path)
     assert "*.png binary" in attributes
 
 
-def test_windows_is_checked_by_the_kit_not_the_components() -> None:
-    """Components run no Windows job (Home Assistant's test dependencies do not all build there);
-    the kit's own CI runs a generated component's tasks on Windows (the tooling tests)."""
-    component = yaml.safe_load((ROOT / "template/.github/workflows/ci.yaml").read_text())
-    assert not any("windows" in str(job.get("runs-on", "")) for job in component["jobs"].values())
+def test_windows_is_a_step_a_component_turns_on() -> None:
+    """A component's Windows job runs only with the `windows` step (off by default) and runs the
+    tasks, never the tests (Home Assistant's test dependencies do not all build there); the kit
+    itself has no Windows job."""
+    component = yaml.safe_load((WORKFLOWS / "ci.yaml").read_text())
+    on_windows = {
+        name: job
+        for name, job in component["jobs"].items()
+        if "windows" in str(job.get("runs-on", ""))
+    }
+    assert list(on_windows) == ["windows"]
+    assert "'windows'" in on_windows["windows"]["if"]
+    runs = [step.get("run", "") for step in on_windows["windows"]["steps"]]
+    assert "mise run lint" in runs
+    assert not any("test" in run or "check" in run for run in runs)
+    copier = yaml.safe_load((ROOT / "copier.yml").read_text())["ci_github_steps"]
+    assert "windows" in copier["choices"]
+    assert "windows" not in copier["default"]
     kit = yaml.safe_load((ROOT / ".github/workflows/ci.yaml").read_text())
-    assert kit["jobs"]["windows"]["runs-on"] == "windows-latest"
-    runs = [step.get("run", "") for step in kit["jobs"]["windows"]["steps"]]
-    assert "uv run pytest -m tooling -s" in runs
+    assert "windows" not in kit["jobs"]
 
 
 def _write_json(path: Path, data: object) -> None:
@@ -1071,10 +1644,247 @@ def test_update_adding_cards_completes_hacs_and_the_manifest(
     manifest = json.loads((out / "custom_components/demo_thing/manifest.json").read_text())
     assert manifest["dependencies"] == ["frontend", "http"]
     assert "hacs.json: added" in result.stdout
+    # the kit's files of the new features, without the starter's example card and its tests:
+    # nothing in this component's own __init__.py sets them up, and its check would fail
+    assert (out / "custom_components/demo_thing/_kit/cards.py").is_file()
+    assert (out / "frontend/src/kit/kit-card.ts").is_file()
+    for starter in (
+        "frontend/src/demo-thing-cards.ts",
+        "frontend/src/cards",
+        "tests/test_cards.py",
+    ):
+        assert not (out / starter).exists(), starter
+    assert "Left out the starter's example code" in result.stdout
+    # the next updates keep it so: another feature (whose starter would change the same
+    # __init__.py and manifest.json: no conflict), then one that changes nothing
+    git(out, "add", "-A")
+    git(out, "commit", "-qm", "updated")
+    text = (out / "kit.toml").read_text()
+    (out / "kit.toml").write_text(
+        text.replace(
+            'features = ["cards", "dev", "http"]', 'features = ["cards", "dev", "http", "panel"]'
+        )
+    )
+    git(out, "commit", "-qam", "panel")
+    for _ in range(2):
+        result = subprocess.run(command, cwd=out, env=env, capture_output=True, text=True)
+        assert result.returncode == 0, result.stdout + result.stderr
+        status = git(out, "status", "--porcelain", "--untracked-files=all")
+        assert "UU " not in status, status
+        for starter in ("tests/test_cards.py", "tests/test_panel.py", "frontend/src/cards"):
+            assert not (out / starter).exists(), starter
+        init = (out / "custom_components/demo_thing/__init__.py").read_text()
+        assert "<<<<<<<" not in init
+        assert "async_serve_frontend" not in init
+        git(out, "add", "-A")
+        git(out, "commit", "-q", "--allow-empty", "-m", "updated again")
+    manifest = json.loads((out / "custom_components/demo_thing/manifest.json").read_text())
+    assert "panel_custom" in manifest["dependencies"]
+    assert (out / "custom_components/demo_thing/_kit/panel.py").is_file()
 
 
-def _release_repo(template: Path, tmp_path: Path) -> tuple[Path, dict[str, str]]:
+def test_update_from_the_previous_release(tmp_path: Path) -> None:
+    """A component made from the kit's newest release updates to the kit as it is here, with
+    the release's own kit:update (the one a component has when it starts the update): no
+    conflict, no kit file missing or edited, and code that still passes ruff."""
+    tags = git(ROOT, "tag", "--list", "v[0-9]*", "--sort=-v:refname", "--merged", "HEAD")
+    if not tags:
+        pytest.skip("no release tag in this checkout (a shallow clone)")
+    previous = tags.splitlines()[0]
+    src = tmp_path / "template-repo"
+    git(tmp_path, "clone", "-q", "--no-local", str(ROOT), str(src))
+    for path in git(src, "ls-files").splitlines():
+        (src / path).unlink()
+    for path in git(ROOT, "ls-files", "-co", "--exclude-standard").splitlines():
+        if (ROOT / path).is_file():
+            (src / path).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(ROOT / path, src / path)
+    git(src, "add", "-A")
+    git(src, "commit", "-q", "--allow-empty", "-m", "the kit as it is here")
+    git(src, "tag", "v9999.1.0")
+
+    out = tmp_path / "ha-demo-thing"
+    # the features both versions know: one the kit dropped since is the CHANGELOG's to explain
+    data = ANSWERS | {"features": DEFAULT_FEATURES}
+    run_copy(str(src), out, data=data, defaults=True, quiet=True, vcs_ref=previous)
+    git(out, "init", "-q", "-b", "main")
+    git(out, "add", "-A")
+    git(out, "commit", "-qm", "generated")
+    command = [sys.executable, "tools/kit/scripts/kit.py", "kit:update", "--defaults"]
+    result = subprocess.run(command, cwd=out, env=dev_machine_env(), capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "_commit: v9999.1.0" in (out / ".copier-answers.yml").read_text()
+    changed = git(out, "status", "--porcelain")
+    assert not [line for line in changed.splitlines() if line.endswith(".rej")], changed
+    assert "<<<<<<<" not in git(out, "diff")
+    kitlock = kitlock_module()
+    lock = kitlock.Lock.load(out, "demo_thing")
+    assert kitlock.edited(out, lock, kitlock.features(out)) == []
+    for check in (["check"], ["format", "--check"]):
+        ruff = subprocess.run(
+            [sys.executable, "-m", "ruff", *check, "--no-cache", str(out)],
+            capture_output=True,
+            text=True,
+        )
+        assert ruff.returncode == 0, ruff.stdout + ruff.stderr
+
+
+def test_github_ci_needs_a_repository_on_github(template: Path, tmp_path: Path) -> None:
+    """Another host's repository gets no GitHub CI by default, and asking for it is refused."""
+    elsewhere = "https://gitlab.com/example/ha-example"
+    out = generate(template, tmp_path / "out", repository=elsewhere, release="tag")
+    assert not (out / ".github").exists()
+    assert not (out / "hacs.json").exists()
+    with pytest.raises(ValueError, match="GitHub CI needs"):
+        generate(template, tmp_path / "refused", repository=elsewhere, ci_github=True)
+
+
+LACKING = {
+    "dev": r"dev:\w|DEV_PORT|dev Home Assistant",
+    "release": r"mise run release",
+    "frontend": r"\bnpm\b|\bnode\b",
+    "github": r"HACS|GitHub release",
+}
+
+
+@pytest.mark.parametrize("has", ["", "dev", "release", "frontend", "github"])
+def test_a_component_names_nothing_it_lacks(template: Path, tmp_path: Path, has: str) -> None:
+    """With none or one of the dev feature, releases, a frontend and GitHub CI, the component's
+    own files (not the kit's, and not kit.toml, whose comments list every setting) name none of
+    the others."""
+    out = generate(
+        template,
+        tmp_path / "out",
+        features=["dev"] if has == "dev" else [],
+        release="tag" if has == "release" else "none",
+        panel=has == "frontend",
+        ci_github=has == "github",
+    )
+    lacking = re.compile("|".join(text for name, text in LACKING.items() if name != has))
+    skipped = {"kit.toml", ".gitignore", ".kit-lock.json", ".copier-answers.yml", "LICENSE"}
+    found = []
+    for path in sorted(p for p in out.rglob("*") if p.is_file()):
+        rel = path.relative_to(out)
+        if {".git", ".github", "kit", "_kit"} & set(rel.parts) or rel.as_posix() in skipped:
+            continue  # .github/ is the kit's too: its steps ask mise whether a task exists
+        if path.suffix in (".png", ".ico", ".json") and path.name != "manifest.json":
+            continue
+        for number, line in enumerate(path.read_text().splitlines(), 1):
+            if lacking.search(line):
+                found.append(f"{rel}:{number}: {line.strip()}")
+    assert not found, "\n".join(found)
+
+
+def test_agent_instructions_hold_only_the_features_the_component_has(
+    template: Path, tmp_path: Path
+) -> None:
+    """tools/kit/AGENTS.md has a section and a command only for what the component has, and is
+    a kit file whatever it holds (the lock's "*")."""
+    bare = generate(template, tmp_path / "bare", features=[], release="none")
+    text = (bare / "tools/kit/AGENTS.md").read_text()
+    assert "{%" not in text
+    for absent in ("## A database", "## Grants", "## The panel", "dev:up", "# Show the version"):
+        assert absent not in text, absent
+    assert "## Testing" in text
+    full = generate(template, tmp_path / "full", panel=True, features=["database", "dev"])
+    text = (full / "tools/kit/AGENTS.md").read_text()
+    for present in ("## A database", "## The panel", "dev:panel", "# Show the version"):
+        assert present in text, present
+    assert "## Grants" not in text
+    _kit_files_match(full)
+
+
+def test_a_misspelt_feature_is_refused_in_one_line(template: Path, tmp_path: Path) -> None:
+    """A feature this kit.py does not know goes to copier (a newer kit may have it); copier's
+    refusal of a misspelt one is one line, and the tree is as it was."""
+    out = generate(template, tmp_path / "ha-demo-thing", features=["dev"])
+    text = (out / "kit.toml").read_text()
+    (out / "kit.toml").write_text(
+        text.replace('features = ["dev"]', 'features = ["dev", "pannel"]')
+    )
+    git(out, "commit", "-qam", "a typo")
+    git(template, "commit", "-q", "--allow-empty", "-m", "next")
+    git(template, "tag", "v0.2.0")
+    command = [sys.executable, "tools/kit/scripts/kit.py", "kit:update", "--defaults"]
+    result = subprocess.run(command, cwd=out, env=dev_machine_env(), capture_output=True, text=True)
+    assert result.returncode == 1
+    assert "kit.toml: 'features': 'pannel' is not in [" in result.stderr
+    assert "Traceback" not in result.stderr
+    assert git(out, "status", "--porcelain") == ""
+
+
+def test_a_failed_update_leaves_the_tree_as_it_was(template: Path, tmp_path: Path) -> None:
+    """copier stopping halfway leaves .copier-answers.yml on the new version with only some of
+    its files: kit:update puts the (clean) tree back and says so."""
     out = generate(template, tmp_path / "ha-demo-thing")
+    command = [sys.executable, "tools/kit/scripts/kit.py", "kit:update", "--vcs-ref", "no-such"]
+    result = subprocess.run(command, cwd=out, env=dev_machine_env(), capture_output=True, text=True)
+    assert result.returncode == 1
+    assert "the working tree is back as it was before" in result.stderr
+    assert git(out, "status", "--porcelain") == ""
+
+
+def test_an_update_says_when_the_kit_checkout_is_not_there(template: Path, tmp_path: Path) -> None:
+    """A component made from a checkout with a relative path names a folder the update cannot
+    find: one line says what to set, before anything changes."""
+    out = generate(template, tmp_path / "ha-demo-thing")
+    answers = out / ".copier-answers.yml"
+    text = re.sub(r"(?m)^_src_path:.*$", "_src_path: ./ha-integration-kit", answers.read_text())
+    answers.write_text(text)
+    git(out, "commit", "-qam", "a relative kit path")
+    command = [sys.executable, "tools/kit/scripts/kit.py", "kit:update"]
+    result = subprocess.run(command, cwd=out, env=dev_machine_env(), capture_output=True, text=True)
+    assert result.returncode == 1
+    assert "the kit is not at ./ha-integration-kit" in result.stderr
+    assert "Traceback" not in result.stderr
+    assert git(out, "status", "--porcelain") == ""
+
+
+def test_a_new_component_with_a_database_opens_and_backs_it_up(
+    template: Path, tmp_path: Path
+) -> None:
+    """The database feature has starter code like the others: the store, the backup platform,
+    the file kept on removal; none of it when an existing integration adopts the kit."""
+    out = generate(template, tmp_path / "new", features=["database"])
+    component = out / "custom_components" / "demo_thing"
+    init = (component / "__init__.py").read_text()
+    assert "await store.async_open()" in init
+    assert "kept=[database_path(hass, entry)]" in init
+    assert "hold_writes_during_backup" in (component / "backup.py").read_text()
+    assert "database_info" in (component / "diagnostics.py").read_text()
+    assert "database_too_new" in (component / "translations" / "en.json").read_text()
+    assert (out / "tests" / "test_database.py").is_file()
+    adopted = generate(template, tmp_path / "adopted", features=["database"], starter=False)
+    assert not (adopted / "custom_components" / "demo_thing" / "backup.py").exists()
+    assert not (adopted / "tests" / "test_database.py").exists()
+
+
+def test_the_oldest_home_assistant_without_hacs_json(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ci:oldest-ha (kit:ha minimum): hacs.json's homeassistant, and without a hacs.json (no
+    HACS step, no GitHub CI) the min_ha_version answer."""
+    import importlib.util
+
+    path = ROOT / "template" / "tools" / "kit" / "scripts" / "ha_upgrade.py"
+    spec = importlib.util.spec_from_file_location("ha_upgrade_under_test", path)
+    assert spec
+    assert spec.loader
+    ha_upgrade = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ha_upgrade)
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(SystemExit, match="no oldest Home Assistant"):
+        ha_upgrade.hacs_minimum()
+    (tmp_path / ".copier-answers.yml").write_text("domain: demo\nmin_ha_version: 2026.11.0\n")
+    assert ha_upgrade.hacs_minimum() == "2026.11.0"
+    (tmp_path / "hacs.json").write_text('{"homeassistant": "2026.12.0"}')
+    assert ha_upgrade.hacs_minimum() == "2026.12.0"
+
+
+def _release_repo(
+    template: Path, tmp_path: Path, **settings: object
+) -> tuple[Path, dict[str, str]]:
+    out = generate(template, tmp_path / "ha-demo-thing", **settings)
     origin = tmp_path / "origin.git"
     git(tmp_path, "init", "-q", "--bare", "-b", "main", str(origin))
     git(out, "remote", "add", "origin", str(origin))
@@ -1089,20 +1899,18 @@ def _release_repo(template: Path, tmp_path: Path) -> tuple[Path, dict[str, str]]
 
 
 def test_release_only_from_the_default_branch_up_to_date(template: Path, tmp_path: Path) -> None:
-    """release.yaml publishes a stable tag as the latest release: the release task tags the
-    default branch as origin has it (another branch only with --branch, never a detached HEAD)."""
+    """A release branches off the default branch as origin has it; --branch (a fix for an older
+    version, tagged and pushed directly) only from another branch, never a detached HEAD."""
     out, env = _release_repo(template, tmp_path)
 
     def release(*args: str) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(
-            [sys.executable, "tools/kit/scripts/release.py", "patch", "--dry-run", *args],
-            cwd=out,
-            capture_output=True,
-            text=True,
-            env=env,
-        )
+        # 0.1.0: the generated version, untagged, with its CHANGELOG section
+        return _release(out, env, "0.1.0", "--dry-run", *args)
 
     assert release().returncode == 0, release().stderr  # main, origin has no main yet
+    on_main = release("--branch")
+    assert on_main.returncode == 1
+    assert "--branch is for another branch than main" in on_main.stderr
     git(out, "checkout", "-q", "-b", "feature")
     refused = release()
     assert refused.returncode == 1
@@ -1125,6 +1933,70 @@ def test_release_only_from_the_default_branch_up_to_date(template: Path, tmp_pat
     assert "origin's main has commits this main does not" in behind.stderr
     git(out, "reset", "-q", "--hard", "origin/main")
     assert release().returncode == 0
+    (out / "notes.txt").write_text("y")  # only CHANGELOG.md may be uncommitted
+    assert "uncommitted changes" in release().stderr
+
+
+def test_release_directly(template: Path, tmp_path: Path) -> None:
+    """With release = "github", the release commit (with the uncommitted CHANGELOG.md section)
+    and its tag go to main at once; a refused push undoes both and keeps the CHANGELOG.md
+    edit."""
+    out, env = _release_repo(template, tmp_path)
+    assert not (out / ".github/workflows/release-on-merge.yaml").exists()
+    git(out, "push", "-q", "origin", "main")
+    origin = tmp_path / "origin.git"
+    changelog = out / "CHANGELOG.md"
+    notes = changelog.read_text().replace("## 0.1.0", "## 0.1.1\n\nA fix.\n\n## 0.1.0")
+    changelog.write_text(notes)
+    plan = _release(out, env, "patch", "--dry-run")
+    assert plan.returncode == 0, plan.stderr
+    assert "directly (release: github)" in plan.stdout
+    assert "push main and v0.1.1 to origin" in plan.stdout
+
+    hook = origin / "hooks" / "pre-receive"
+    hook.write_text("#!/bin/sh\necho refused >&2\nexit 1\n")
+    hook.chmod(0o755)
+    head = git(out, "rev-parse", "HEAD").strip()
+    failed = _release(out, env, "patch", "--yes")
+    assert failed.returncode == 1
+    assert "nothing changed" in failed.stderr
+    assert git(out, "rev-parse", "HEAD").strip() == head
+    assert not git(out, "tag", "--list").strip()
+    assert changelog.read_text() == notes  # the notes are kept
+    status = git(out, "status", "--porcelain").splitlines()
+    assert [line.strip() for line in status] == ["M CHANGELOG.md"]  # the version is not
+
+    hook.unlink()
+    # every connection to origin may ask for a key or a password: one for the checks, one push
+    shim = tmp_path / "shim"
+    shim.mkdir()
+    real = shutil.which("git")
+    (shim / "git").write_text(f'#!/bin/sh\necho "$@" >> "{tmp_path}/git.log"\nexec "{real}" "$@"\n')
+    (shim / "git").chmod(0o755)
+    counted = env | {"PATH": f"{shim}{os.pathsep}{env['PATH']}"}
+    done = _release(out, counted, "patch", "--yes")
+    assert done.returncode == 0, done.stderr
+    calls = (tmp_path / "git.log").read_text().splitlines()
+    remote = [c for c in calls if c.split()[0] in ("ls-remote", "push", "fetch", "pull")]
+    assert [c.split()[0] for c in remote] == ["ls-remote", "push"], remote
+    assert git(origin, "rev-parse", "main") == git(out, "rev-parse", "HEAD")
+    assert git(origin, "rev-parse", "v0.1.1^{commit}") == git(out, "rev-parse", "HEAD")
+    assert set(git(out, "show", "--name-only", "--format=", "HEAD").split()) == {
+        "CHANGELOG.md",
+        "custom_components/demo_thing/manifest.json",
+    }
+
+
+def test_release_branch_tags_and_pushes(template: Path, tmp_path: Path) -> None:
+    """--branch: the release commit and the tag pushed at once from the fix's branch."""
+    out, env = _release_repo(template, tmp_path)
+    git(out, "push", "-q", "origin", "main")
+    git(out, "checkout", "-q", "-b", "fix-0.1")
+    done = _release(out, env, "0.1.0", "--branch", "--yes")
+    assert done.returncode == 0, done.stderr
+    origin = tmp_path / "origin.git"
+    assert git(origin, "rev-parse", "v0.1.0^{commit}") == git(out, "rev-parse", "HEAD")
+    assert git(origin, "rev-parse", "fix-0.1") == git(out, "rev-parse", "HEAD")
 
 
 def test_npm_in_ci_uses_the_lock_as_committed(
@@ -1177,3 +2049,48 @@ def test_the_docs_build_installs_exact_versions_without_scripts() -> None:
     assert all(re.fullmatch(r"\d+\.\d+\.\d+(-[\w.]+)?", v) for v in versions), versions
     assert package["dependencies"]["@home-assistant/webawesome"] == "3.14.0-ha.2"
     assert "--ignore-scripts" in webawesome_docs.NPM_INSTALL
+
+
+def test_ci_settings_reads_the_answers() -> None:
+    """ci_settings.py, which ci.yaml and weekly.yaml run first: one folder's tasks each, and the
+    steps from copier's YAML (empty, or none in answers from before the settings: HACS)."""
+    spec = importlib.util.spec_from_file_location(
+        "ci_settings", ROOT / "template/tools/kit/scripts/ci_settings.py"
+    )
+    assert spec is not None
+    assert spec.loader is not None
+    ci = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ci)
+    names = ["check", "ci:b", "ci:a", "ci:deep:x", "weekly:stable", "civic"]
+    text = "ci_github: true\nci_github_steps:\n- hacs\n- 'codeql'\nrelease: github\n"
+    assert ci.settings(text, names) == {
+        "run": ["ci:a", "ci:b"],
+        "weekly": ["weekly:stable"],
+        "steps": ["hacs", "codeql"],
+    }
+    assert ci.settings("ci_github_steps: []\n", [])["steps"] == []
+    # on a pull request HACS's validation is a step only when pull_request names it
+    assert ci.settings(text, names, "push")["steps"] == ["hacs", "codeql"]
+    assert ci.settings(text, names, "pull_request")["steps"] == ["codeql"]
+    wanted = text + "ci_github_pull_request:\n- hacs\n"
+    assert ci.settings(wanted, names, "pull_request")["steps"] == ["hacs", "codeql"]
+    assert ci.settings("_commit: v2026.12.2.1\n", [])["steps"] == ["hacs"]
+
+
+def test_pull_request_steps_are_a_setting(template: Path, tmp_path: Path) -> None:
+    """[ci.github] pull_request puts CodeQL and HACS's validation back on pull requests."""
+    out = generate(
+        template,
+        tmp_path / "ha-demo-thing",
+        ci_github_pull_request=["hacs", "codeql", "dependency_review"],
+    )
+    kit_toml = tomllib.loads((out / "kit.toml").read_text())
+    assert kit_toml["ci"]["github"]["pull_request"] == ["hacs", "codeql", "dependency_review"]
+    review = yaml.safe_load((out / ".github/workflows/dependency-review.yaml").read_text())
+    assert set(review[True]) == {"push", "pull_request"}
+    codeql = yaml.safe_load((out / ".github/workflows/codeql.yaml").read_text())
+    assert set(codeql[True]) == {"push", "pull_request", "schedule"}
+    lock = kit_lock._kitlock().Lock.load(out, "demo_thing")
+    kitlock = kit_lock._kitlock()
+    assert kitlock.edited(out, lock, kitlock.features(out)) == []  # the lock knows this one too
+    _kit_files_match(out)

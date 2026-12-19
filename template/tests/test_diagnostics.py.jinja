@@ -10,6 +10,6 @@ async def test_diagnostics(
     hass: HomeAssistant, hass_client: ClientSessionGenerator, setup_entry: MockConfigEntry
 ) -> None:
     diagnostics = await get_diagnostics_for_config_entry(hass, hass_client, setup_entry)
-    entry = diagnostics["entry"]  # type: ignore[index,call-overload]
+    entry = diagnostics["entry"]
     assert entry["entry_id"] == setup_entry.entry_id
     assert entry["title"] == "**REDACTED**"

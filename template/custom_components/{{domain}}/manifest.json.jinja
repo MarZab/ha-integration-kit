@@ -1,18 +1,23 @@
 {
   "domain": "{{ domain }}",
   "name": "{{ name }}",
-  "codeowners": ["@{{ codeowner }}"],
+  "codeowners": {{ (["@" ~ codeowner] if codeowner else []) | tojson }},
   "config_flow": true,
 {%- set deps = [] %}
 {%- if frontend %}{% set _ = deps.extend(["frontend", "http"]) %}{% endif %}
-{%- if panel %}{% set _ = deps.extend(["panel_custom", "websocket_api"]) %}{% endif %}
+{%- if panel %}{% set _ = deps.append("panel_custom") %}{% endif %}
+{%- if websocket %}{% set _ = deps.append("websocket_api") %}{% endif %}
 {%- if http %}{% set _ = deps.append("http") %}{% endif %}
 {%- if video %}{% set _ = deps.append("ffmpeg") %}{% endif %}
   "dependencies": {{ deps | unique | sort | tojson }},
-  "documentation": "https://github.com/{{ github_repo }}",
+{%- if repository %}
+  "documentation": "{{ repository }}",
+{%- endif %}
   "integration_type": "{{ integration_type }}",
   "iot_class": "{{ iot_class }}",
-  "issue_tracker": "https://github.com/{{ github_repo }}/issues",
+{%- if on_github %}
+  "issue_tracker": "{{ repository.rstrip('/') }}/issues",
+{%- endif %}
   "requirements": [],
 {%- if not connection %}
   "single_config_entry": true,

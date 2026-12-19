@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Weekly: generated frontend files (mise run drift)"
+set -euo pipefail
+exec mise run drift

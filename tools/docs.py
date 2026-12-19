@@ -32,7 +32,8 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
 TEMPLATE = ROOT / "template"
-AGENTS = TEMPLATE / "tools" / "kit" / "AGENTS.md"
+# A template: copier writes a component only the sections of the features it has.
+AGENTS = TEMPLATE / "tools" / "kit" / "AGENTS.md.jinja"
 SITE = "https://marzab.github.io/ha-integration-kit/"
 REPO = "https://github.com/MarZab/ha-integration-kit/"
 LINKS = ROOT / "tools" / "docs-links.md"
@@ -52,9 +53,12 @@ HEADER = """\
 
 This repository is a Home Assistant custom integration made from ha-integration-kit. This
 file is the kit's and `mise run kit:update` rewrites it. The integration's own
-instructions are in `AGENTS.md` at the root, and they win when the two disagree. The kit's
-features this component has are listed in `kit.toml`; rules about a feature it does not have do
-not apply.
+instructions are in `AGENTS.md` at the root, and they win when the two disagree.
+
+It holds the rules of the kit's features this component has (`kit.toml` lists them), and only
+what the code does not say by itself. The kit's source is in the repository: each module in
+`custom_components/<domain>/_kit/`, `frontend/src/kit/` and `tools/kit/scripts/` starts with what
+it does and how to call it, and `tests/kit/` shows each in use. Read the module before using it.
 
 Documentation, with every rule below explained: {site} (all of it in one file:
 {site}llms-full.txt).
@@ -63,8 +67,10 @@ Documentation, with every rule below explained: {site} (all of it in one file:
 FOOTER = """\
 ## Before you finish
 
-`mise run check` passes. With a change Home Assistant can see, also run `mise run hassfest`, and
-`mise run dev:install` (plus `mise run dev:panel` with a panel) against the dev Home Assistant.
+`mise run check` passes. With a change Home Assistant can see, also run `mise run hassfest`
+{%- if dev %}, and
+`mise run dev:install`{% if panel %} (plus `mise run dev:panel`){% endif %} against the dev Home
+Assistant{% endif %}.
 """
 
 
@@ -153,7 +159,8 @@ class KitTask:
 
     def __init__(self, path: Path) -> None:
         text, self.needs = component_path(path)
-        self.name = ":".join(text.removeprefix("tools/kit/").split("/"))
+        # a folder's _default is the folder's own task (tools/kit/release/_default is release)
+        self.name = ":".join(text.removeprefix("tools/kit/").removesuffix("/_default").split("/"))
         meta = {key: value for key, value in MISE_LINE.findall(path.read_text())}
         self.description = str(tomllib.loads(f"d = {meta['description']}")["d"])
         depends = tomllib.loads(f"d = {meta['depends']}")["d"] if "depends" in meta else []
@@ -204,14 +211,22 @@ def commands() -> str:
         "```bash",
     ]
     for task in kit_tasks():
-        note = f" [{', '.join(task.needs)}]" if task.needs else ""
-        lines.append(f"mise run {task.name:<16} # {task.description}{note}")
+        line = f"mise run {task.name:<16} # {task.description}"
+        lines.append(only_with(task.needs, line + "\n").rstrip("\n"))
     lines += ["```", ""]
     return "\n".join(lines)
 
 
+def only_with(needs: list[str], text: str) -> str:
+    """`text` (ending in a newline) for a component with all of `needs` (copier's switches: a
+    feature, panel, frontend, releases, ci_check, ...), as Jinja that leaves no blank line."""
+    if not needs:
+        return text
+    return f"{{% if {' and '.join(needs)} -%}}\n{text}{{% endif -%}}\n"
+
+
 def agents() -> str:
-    parts = [HEADER.format(site=SITE), commands()]
+    parts = [HEADER.format(site=SITE) + "\n", commands() + "\n"]
     for page in nav_pages():
         source = DOCS / page
         if not source.is_file():
@@ -225,10 +240,12 @@ def agents() -> str:
                 title = f"{title}: {heading}"
                 link += "#" + re.sub(r"[^\w\- ]", "", heading.lower()).strip().replace(" ", "-")
             feature = block.group(1) or meta.get("feature")
-            feature_text = f" ({feature} feature)" if feature else ""
-            parts.append(f"## {title}{feature_text}\n\n{block.group(2).rstrip()}\n\nMore: {link}\n")
+            section = f"## {title}\n\n{block.group(2).rstrip()}\n\nMore: {link}\n\n"
+            assert "{{" not in section, f"{page}: '{{{{' in an agents block is Jinja to copier"
+            assert "{%" not in section, f"{page}: '{{%' in an agents block is Jinja to copier"
+            parts.append(only_with([str(feature)] if feature else [], section))
     parts.append(FOOTER)
-    return "\n".join(parts)
+    return "".join(parts)
 
 
 def generate() -> None:

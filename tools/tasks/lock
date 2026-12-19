@@ -2,3 +2,4 @@
 #MISE description="Rewrite template/.kit-lock.json after changing kit files"
 set -euo pipefail
 uv run python tools/kit_lock.py "$@"
+uv run python tools/own_ci.py  # the kit's own workflows are the template's

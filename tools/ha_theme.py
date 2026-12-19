@@ -55,6 +55,16 @@ export function fillTheme(host: HTMLElement, dark: boolean, previous?: Set<strin
 """
 
 
+# Web Awesome defaults that are not filled in: on Home Assistant's own pages these stay unset,
+# and unset means something. Without a required-content, Web Awesome draws no "*" after a
+# required field's label; ha-input and ha-select draw their own, so filling it in showed two.
+NOT_FILLED = (
+    "--wa-form-control-required-content",
+    "--wa-form-control-required-content-color",
+    "--wa-form-control-required-content-offset",
+)
+
+
 def ts_map(values: dict[str, str]) -> str:
     lines = [f"  {json.dumps(k)}: {json.dumps(' '.join(v.split()))}," for k, v in values.items()]
     return "{\n" + "\n".join(lines) + "\n}"
@@ -65,8 +75,10 @@ def generate() -> str:
     package = json.loads(docs.frontend_file(tag, "package.json"))
     wa_version = package["dependencies"]["@home-assistant/webawesome"]
     theme = docs.read_theme(tag, docs.wa_package(wa_version))
-    light = {**theme.fill_light, **theme.light}
-    dark = {**theme.fill_dark, **theme.dark}
+    fill_light = {k: v for k, v in theme.fill_light.items() if k not in NOT_FILLED}
+    fill_dark = {k: v for k, v in theme.fill_dark.items() if k not in NOT_FILLED}
+    light = {**fill_light, **theme.light}
+    dark = {**fill_dark, **theme.dark}
     return "\n".join(
         [
             "// Home Assistant's theme variables (from ha-integration-kit; do not edit,",

@@ -1,10 +1,12 @@
 name: release
 
 # The kit is released through a pull request. ci.yaml runs on the PR and is the gate: a release
-# is never tagged before its tests pass. main is protected — required status checks and "require
-# branches to be up to date before merging" — so the merge commit is exactly what the PR's CI
-# tested; this workflow does not re-run CI, it only tags. On each push to main it tags v<version>
-# when CHANGELOG.md's newest version has no tag yet (otherwise it is a no-op) and pushes the tag.
+# is never tagged before its tests pass. main is protected (required status checks, and branches
+# up to date before merging), so the merge commit is exactly what the PR's CI tested; this
+# workflow does not re-run CI, it only tags. On each push to main it tags v<version> when
+# CHANGELOG.md's newest version has no tag yet (otherwise it does nothing). The push job makes and
+# pushes the tag, the only job with a token that can write, as in the template's
+# release-on-merge.yaml.
 # Components pick up the newest tag with `mise run kit:update` (there is no GitHub release to
 # build: the kit is a template, not an integration).
 on:
@@ -17,14 +19,41 @@ permissions:
 jobs:
   tag:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write # create and push the release tag
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      created: ${{ steps.tag.outputs.created }}
+      message: ${{ steps.tag.outputs.message }}
     steps:
-      # persist-credentials: the tag job pushes the tag it creates with the job's GITHUB_TOKEN
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 # zizmor: ignore[artipacked] the tag job needs the token to push the tag
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0 # tags and history, so the version/tag checks see them
+          fetch-depth: 0 # the tags, so an existing one is seen
+          persist-credentials: false
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          cache: false # a release uses no cache
       - run: mise run setup -- --locked
-      - name: Tag v<version> when CHANGELOG.md's newest version is new
+      - id: tag
+        name: Tag v<version> when CHANGELOG.md's newest version is new
         run: mise run release -- --tag
+  # The only job with a token that can write, and nothing but git runs in it: the tools the tag
+  # job installs (mise's action takes the job's token to download them) never see one.
+  push:
+    needs: tag
+    if: needs.tag.outputs.created == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push the tag
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tag this commit and push the tag
+        env:
+          TOKEN: ${{ github.token }}
+          TAG: ${{ needs.tag.outputs.tag }}
+          MESSAGE: ${{ needs.tag.outputs.message }}
+        run: |
+          git -c "user.name=github-actions[bot]" \
+            -c "user.email=41898282+github-actions[bot]@users.noreply.github.com" \
+            tag --annotate "${TAG}" --message "${MESSAGE}"
+          git push "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "refs/tags/${TAG}"

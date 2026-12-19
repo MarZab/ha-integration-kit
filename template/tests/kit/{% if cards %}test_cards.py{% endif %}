@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import importlib
 from pathlib import Path
+from typing import Any
 
 from homeassistant.components import frontend
 from homeassistant.core import HomeAssistant
@@ -46,14 +47,24 @@ async def test_the_card_module_loads_on_every_page_until_removed(
     cards.async_remove_cards(hass, built)  # nothing left: no error
 
 
-async def test_cards_not_built_are_refused(hass: HomeAssistant, tmp_path: Path) -> None:
+async def test_a_new_version_replaces_the_old_module_url(
+    hass: HomeAssistant, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Set up again under a new frontend version: the new URL is loaded and the old one is not
+    (one module on every page, not two)."""
     cards, files = _kit("cards"), _kit("frontend")
     assert await async_setup_component(hass, "frontend", {})
-    built = files.Frontend(domain="kit_test", files=tmp_path)
-    with pytest.raises(files.FrontendMissing):
-        await cards.async_setup_cards(hass, built)
-    assert not any(u.startswith("/kit_test_static/") for u in _loaded(hass))
+    folder = tmp_path / "frontend"
+    folder.mkdir()
+    (folder / "kit-test-cards.js").write_text("export {}")
+    built = files.Frontend(domain="kit_test", files=folder)
+    old = await cards.async_setup_cards(hass, built)
 
+    async def new_version(*args: Any) -> str:
+        return "v2"
 
-def test_the_card_module_is_named_after_the_domain() -> None:
-    assert _kit("cards").cards_module("my_thing") == "my-thing-cards.js"
+    monkeypatch.setattr(cards, "async_serve_frontend", new_version)
+    new = await cards.async_setup_cards(hass, built)
+    assert new == "/kit_test_static/v2/kit-test-cards.js"
+    assert [u for u in _loaded(hass) if u.startswith("/kit_test_static/")] == [new]
+    assert old not in _loaded(hass)
