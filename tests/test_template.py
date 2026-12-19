@@ -642,6 +642,69 @@ def test_release_none_releases_nothing(template: Path, tmp_path: Path) -> None:
     _kit_files_match(out)
 
 
+def test_kit_update_follows_the_repository_settings(template: Path, tmp_path: Path) -> None:
+    """A setting changed in kit.toml changes the files on the next kit:update; taking the
+    [ci.github] block away turns GitHub CI off (its files stay, as every update leaves them)."""
+    out = generate(template, tmp_path / "ha-demo-thing")
+
+    def update() -> subprocess.CompletedProcess[str]:
+        command = [sys.executable, "tools/kit/scripts/kit.py", "kit:update", "--defaults"]
+        env = dev_machine_env()
+        return subprocess.run(command, cwd=out, env=env, capture_output=True, text=True)
+
+    git(template, "commit", "-q", "--allow-empty", "-m", "next")
+    git(template, "tag", "v0.2.0")
+    kit_toml = (out / "kit.toml").read_text()
+    kit_toml = kit_toml.replace('release = "github"', 'release = "github-pr"')
+    steps = f"steps = {json.dumps(DEFAULT_STEPS)}"
+    assert steps in kit_toml
+    kit_toml = kit_toml.replace(steps, 'steps = ["codeql", "scorecard"]')
+    (out / "kit.toml").write_text(kit_toml)
+    kit_toml = (out / "kit.toml").read_text()
+    kit_toml = kit_toml.replace('"oldest-ha", "hassfest"]', '"oldest-ha"]')
+    kit_toml = kit_toml.replace('weekly = ["stable", "beta"]', 'weekly = ["stable"]')
+    (out / "kit.toml").write_text(kit_toml)
+    # a check of the component's own: a ci:* task in tools/tasks/ci/
+    e2e = out / "tools/tasks/ci/e2e"
+    e2e.parent.mkdir(parents=True)
+    e2e.write_text(
+        '#!/usr/bin/env -S uv run --no-project --quiet python\n# MISE description="CI: e2e"\n'
+    )
+    e2e.chmod(0o755)
+    git(out, "add", "-A")
+    git(out, "commit", "-qam", "settings")
+    result = update()
+    assert result.returncode == 0, result.stdout + result.stderr
+    workflows = out / ".github" / "workflows"
+    assert (workflows / "release-on-merge.yaml").is_file()
+    assert (workflows / "scorecard.yaml").is_file()
+    answers = (out / ".copier-answers.yml").read_text()
+    assert "release: github-pr" in answers
+    assert "- scorecard" in answers
+    assert "- hacs" not in answers
+    assert ci_settings(out) == [
+        'run=["ci:check", "ci:e2e", "ci:oldest-ha"]',
+        'weekly=["weekly:stable"]',
+        'steps=["codeql", "scorecard"]',
+    ]
+
+    git(out, "add", "-A")
+    git(out, "commit", "-qm", "updated")
+    git(template, "commit", "-q", "--allow-empty", "-m", "next")
+    git(template, "tag", "v0.3.0")
+    kit_toml = (out / "kit.toml").read_text()
+    kit_toml = kit_toml.replace('release = "github-pr"', 'release = "tag"')
+    kit_toml = re.sub(r"\[ci\.github\]\n(\w+ = .*\n)*", "", kit_toml)
+    (out / "kit.toml").write_text(kit_toml)
+    git(out, "commit", "-qam", "no CI")
+    result = update()
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "ci_github: false" in (out / ".copier-answers.yml").read_text()
+    # the kit removes files only in its own folders: the workflows stay, with a warning
+    assert (out / ".github/workflows/ci.yaml").is_file()
+    assert "warning: kept .github/workflows/ci.yaml" in result.stderr
+
+
 @pytest.mark.full
 @pytest.mark.parametrize(
     ("panel", "extra"),
@@ -1065,6 +1128,35 @@ def test_release_tags_without_a_configured_git_identity(
     release.tag_here("v9.9.9", "ha-integration-kit 9.9.9", repo)
     assert release.released("v9.9.9", "origin", repo)
     assert not release.on_remote("origin", "v9.9.9", repo)  # release.yaml's last step pushes it
+
+
+@pytest.mark.parametrize(
+    ("change", "said"),
+    [
+        ('colour = "red"\n[ci]', "kit.toml: unknown colour (it holds"),
+        ('[ci]\nnightly = ["x"]', "kit.toml: unknown [ci] nightly"),
+        ('release = "nope"', "kit.toml: release cannot be 'nope': one of none, tag"),
+        ('checks = ["check", "smoke"]', "kit.toml: checks cannot be 'smoke': one of check"),
+        ('steps = ["hacs", "sonar"]', "kit.toml: steps cannot be 'sonar'"),
+    ],
+)
+def test_kit_toml_with_an_unknown_key_or_value_is_refused_in_one_line(
+    template: Path, tmp_path: Path, change: str, said: str
+) -> None:
+    out = generate(template, tmp_path / "ha-demo-thing")
+    text = (out / "kit.toml").read_text()
+    key = change.split(" = ")[0].split("\n")[-1]
+    line = next((x for x in text.splitlines() if x.startswith(f"{key} = ")), "[ci]")
+    assert line in text
+    (out / "kit.toml").write_text(text.replace(line, change, 1))
+    git(out, "commit", "-qam", "setting")
+    command = [sys.executable, "tools/kit/scripts/kit.py", "kit:update", "--defaults"]
+    result = subprocess.run(command, cwd=out, env=dev_machine_env(), capture_output=True, text=True)
+    assert result.returncode == 1
+    assert said in result.stderr, result.stderr
+    assert "Traceback" not in result.stderr
+    assert len(result.stderr.strip().splitlines()) == 1
+    assert git(out, "status", "--porcelain") == ""
 
 
 def test_kit_status_shows_the_version_and_edited_template_files(
@@ -1514,6 +1606,52 @@ LACKING = {
     "frontend": r"\bnpm\b|\bnode\b",
     "github": r"HACS|GitHub release",
 }
+
+
+def test_a_misspelt_feature_is_refused_in_one_line(template: Path, tmp_path: Path) -> None:
+    """A feature this kit.py does not know goes to copier (a newer kit may have it); copier's
+    refusal of a misspelt one is one line, and the tree is as it was."""
+    out = generate(template, tmp_path / "ha-demo-thing", features=["dev"])
+    text = (out / "kit.toml").read_text()
+    (out / "kit.toml").write_text(
+        text.replace('features = ["dev"]', 'features = ["dev", "pannel"]')
+    )
+    git(out, "commit", "-qam", "a typo")
+    git(template, "commit", "-q", "--allow-empty", "-m", "next")
+    git(template, "tag", "v0.2.0")
+    command = [sys.executable, "tools/kit/scripts/kit.py", "kit:update", "--defaults"]
+    result = subprocess.run(command, cwd=out, env=dev_machine_env(), capture_output=True, text=True)
+    assert result.returncode == 1
+    assert "kit.toml: 'features': 'pannel' is not in [" in result.stderr
+    assert "Traceback" not in result.stderr
+    assert git(out, "status", "--porcelain") == ""
+
+
+def test_a_failed_update_leaves_the_tree_as_it_was(template: Path, tmp_path: Path) -> None:
+    """copier stopping halfway leaves .copier-answers.yml on the new version with only some of
+    its files: kit:update puts the (clean) tree back and says so."""
+    out = generate(template, tmp_path / "ha-demo-thing")
+    command = [sys.executable, "tools/kit/scripts/kit.py", "kit:update", "--vcs-ref", "no-such"]
+    result = subprocess.run(command, cwd=out, env=dev_machine_env(), capture_output=True, text=True)
+    assert result.returncode == 1
+    assert "the working tree is back as it was before" in result.stderr
+    assert git(out, "status", "--porcelain") == ""
+
+
+def test_an_update_says_when_the_kit_checkout_is_not_there(template: Path, tmp_path: Path) -> None:
+    """A component made from a checkout with a relative path names a folder the update cannot
+    find: one line says what to set, before anything changes."""
+    out = generate(template, tmp_path / "ha-demo-thing")
+    answers = out / ".copier-answers.yml"
+    text = re.sub(r"(?m)^_src_path:.*$", "_src_path: ./ha-integration-kit", answers.read_text())
+    answers.write_text(text)
+    git(out, "commit", "-qam", "a relative kit path")
+    command = [sys.executable, "tools/kit/scripts/kit.py", "kit:update"]
+    result = subprocess.run(command, cwd=out, env=dev_machine_env(), capture_output=True, text=True)
+    assert result.returncode == 1
+    assert "the kit is not at ./ha-integration-kit" in result.stderr
+    assert "Traceback" not in result.stderr
+    assert git(out, "status", "--porcelain") == ""
 
 
 def test_the_oldest_home_assistant_without_hacs_json(

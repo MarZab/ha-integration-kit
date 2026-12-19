@@ -1,5 +1,13 @@
 {
   "files": {
+    ".github/dependabot.yml": "589b585cbcb68f6f|90d011578ae803e9",
+    ".github/workflows/ci.yaml": "8569f7262049edd8",
+    ".github/workflows/codeql.yaml": "34d4be66b9125a24|2d5f3d46f43f5410",
+    ".github/workflows/dependency-review.yaml": "3bd85d8d39ec4d46",
+    ".github/workflows/release-on-merge.yaml": "6465770563b04566",
+    ".github/workflows/release.yaml": "0ee8438a3dac7b05",
+    ".github/workflows/scorecard.yaml": "542e526ae2ae1795",
+    ".github/workflows/weekly.yaml": "b21d225ab36b0c62",
     "custom_components/{domain}/_kit/__init__.py": "e85057fddd1a57b0",
     "custom_components/{domain}/_kit/access.py": "7a0085c40fced75a",
     "custom_components/{domain}/_kit/backup.py": "5b59ac4791a59834",
@@ -156,10 +164,10 @@
     "tools/kit/scripts/dev_token.py": "5d1d99f0c20c58fb",
     "tools/kit/scripts/devenv.py": "e9260bfef33c0f07",
     "tools/kit/scripts/devha.py": "9a097e44f5a2fe2f",
-    "tools/kit/scripts/ha_upgrade.py": "c0a0ac3e134fdde5",
-    "tools/kit/scripts/kit.py": "4415abc4a693aea2",
-    "tools/kit/scripts/kit_status.py": "ed785ce00615b813",
-    "tools/kit/scripts/kitlock.py": "552ffdc9f6113e2b",
+    "tools/kit/scripts/ha_upgrade.py": "372bd674a00db2f8",
+    "tools/kit/scripts/kit.py": "f39248d5f1e2e6e9",
+    "tools/kit/scripts/kit_status.py": "c13bb7520fd0c5ce",
+    "tools/kit/scripts/kitlock.py": "9011e2d5d28ca27a",
     "tools/kit/scripts/panel_check.py": "22c18b168384098c",
     "tools/kit/scripts/release.py": "796dc46b3821cca7",
     "tools/kit/scripts/release_assets.py": "7976372f5b404b60",
@@ -196,11 +204,24 @@
     "ci_check": [
       "tools/kit/ci/check"
     ],
+    "ci_github": [
+      ".github/dependabot.yml",
+      ".github/workflows/ci.yaml",
+      ".github/workflows/codeql.yaml",
+      ".github/workflows/dependency-review.yaml",
+      ".github/workflows/release-on-merge.yaml",
+      ".github/workflows/release.yaml",
+      ".github/workflows/scorecard.yaml",
+      ".github/workflows/weekly.yaml"
+    ],
     "ci_hassfest": [
       "tools/kit/ci/hassfest"
     ],
     "ci_oldest_ha": [
       "tools/kit/ci/oldest-ha"
+    ],
+    "codeql": [
+      ".github/workflows/codeql.yaml"
     ],
     "connection": [
       "custom_components/{domain}/_kit/connection.py",
@@ -217,6 +238,12 @@
       "tests/kit/test_database.py",
       "tests/kit/test_rows.py",
       "tests/kit/test_sqlite.py"
+    ],
+    "dependabot": [
+      ".github/dependabot.yml"
+    ],
+    "dependency_review": [
+      ".github/workflows/dependency-review.yaml"
     ],
     "dev": [
       "tests/kit/test_dev.py",
@@ -325,6 +352,7 @@
       "vite.config.ts"
     ],
     "github_release": [
+      ".github/workflows/release.yaml",
       "tools/kit/scripts/release_channel.sh",
       "tools/kit/scripts/release_notes.py",
       "tools/kit/scripts/release_zip.py"
@@ -348,10 +376,16 @@
       "tools/kit/dev/panel",
       "tools/kit/scripts/panel_check.py"
     ],
+    "release_pr": [
+      ".github/workflows/release-on-merge.yaml"
+    ],
     "releases": [
       "tools/kit/release",
       "tools/kit/scripts/release.py",
       "tools/kit/scripts/release_assets.py"
+    ],
+    "scorecard": [
+      ".github/workflows/scorecard.yaml"
     ],
     "variants": [
       "custom_components/{domain}/_kit/variants.py",
@@ -371,5 +405,47 @@
     "weekly_stable": [
       "tools/kit/weekly/stable"
     ]
-  }
+  },
+  "starters": [
+    "AGENTS.md",
+    "CHANGELOG.md",
+    "CLAUDE.md",
+    "LICENSE",
+    "README.md",
+    "custom_components/{domain}/__init__.py",
+    "custom_components/{domain}/api.py",
+    "custom_components/{domain}/backup.py",
+    "custom_components/{domain}/brand/icon.png",
+    "custom_components/{domain}/brand/icon@2x.png",
+    "custom_components/{domain}/config_flow.py",
+    "custom_components/{domain}/const.py",
+    "custom_components/{domain}/coordinator.py",
+    "custom_components/{domain}/database.py",
+    "custom_components/{domain}/diagnostics.py",
+    "custom_components/{domain}/manifest.json",
+    "custom_components/{domain}/quality_scale.yaml",
+    "custom_components/{domain}/sensor.py",
+    "custom_components/{domain}/strings.json",
+    "custom_components/{domain}/system_health.py",
+    "custom_components/{domain}/translations/en.json",
+    "custom_components/{domain}/websocket.py",
+    "frontend/src/cards/status-card.ts",
+    "frontend/src/{domain_dash}-cards.ts",
+    "frontend/src/{domain_dash}-panel.ts",
+    "frontend/test/cards/status-card.test.ts",
+    "frontend/test/{domain_dash}-panel.test.ts",
+    "hacs.json",
+    "kit.toml",
+    "ruff.toml",
+    "tests/__init__.py",
+    "tests/conftest.py",
+    "tests/test_cards.py",
+    "tests/test_config_flow.py",
+    "tests/test_database.py",
+    "tests/test_diagnostics.py",
+    "tests/test_init.py",
+    "tests/test_panel.py",
+    "tests/test_system_health.py",
+    "tools/README.md"
+  ]
 }

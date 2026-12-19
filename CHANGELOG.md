@@ -68,6 +68,37 @@
 - Fixed: the tag job's token was available to every tool it installed. The tag job can only
   read; a push job that runs nothing but git makes the tag and pushes it.
 
+### Updating
+
+- **`kit:update` removes files only in the kit's folders** (`tools/kit/`, `tests/kit/`,
+  `_kit/`). A kit file elsewhere that the settings no longer choose, such as a workflow, stays
+  with a warning. A feature taken out of `kit.toml` is never removed by an update.
+- **An edited kit file is a warning** (`KitEditedWarning`), not a failure: a component can try
+  a kit change before the kit releases it. A missing kit file still fails; `mise run
+  kit:status` lists the edited ones and exits 0.
+- **The lock lists the workflows the kit renders** (`codeql.yaml`, `dependabot.yml`, with a
+  digest for each rendering), so an edit to one warns too.
+- Fixed: adding a feature later broke the component's check. The update wrote the starter's
+  example code, which nothing in an existing `__init__.py` sets up. It leaves those files out
+  and says so (`.kit-lock.json` lists the starter files), and every later update keeps the
+  component's starter code as committed. A starter file the component deleted stays deleted.
+  Without a terminal the update no longer stops at a question the new feature brings.
+- Fixed: a failed update left `.copier-answers.yml` on the new version with half its files.
+  The update puts the clean tree back, whether copier failed or a step after it.
+- Fixed: the update told a component to delete the files of a feature `kit.toml` lists, which
+  then failed the kit test. It notes the unused feature and says the files stay.
+- Fixed: a misspelt key, feature or value in `kit.toml` was ignored or a page of traceback.
+  `kit:update` refuses it in one line, before anything changes.
+- Fixed: `kit:ha` failed on a component past the newest release. It stays on the kit commit
+  the component has.
+- Fixed: WebSocket commands without a panel had no `websocket_api` dependency. The update
+  adds it and the kit test asks for it.
+- The update's and copier's messages name `uv.lock` and `package-lock.json` to commit. hassfest
+  no longer prints git's detached-HEAD advice.
+- **Starting from a checkout of the kit** is on the Start page. `kit:update` says in one line
+  when `.copier-answers.yml` names a kit folder that is not there (a relative path), instead
+  of copier's traceback.
+
 ## 2026.12.2.1
 
 ### Fixed
