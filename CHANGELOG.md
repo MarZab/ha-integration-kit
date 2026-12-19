@@ -67,6 +67,8 @@
 - **`release.yaml` can be called with a tag** (`on: workflow_call`, input `tag`): a tag pushed
   with Actions' `GITHUB_TOKEN` starts no workflow, so a tag made in a workflow was never
   released until now. A pushed tag still releases on its own.
+- `mise run release` connects to origin twice, once for all its checks and once for the push
+  (it was up to five times), so a key or password is asked for twice at most.
 - Fixed: a new component's first push published 0.1.0 with `github-pr`, and so did a version
   changed by hand with a CHANGELOG section. `release-on-merge.yaml` tags only when the push
   brought the release task's commit, `Release vX.Y.Z` (a squash merge's ` (#12)` allowed).

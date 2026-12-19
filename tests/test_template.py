@@ -1950,8 +1950,18 @@ def test_release_directly(template: Path, tmp_path: Path) -> None:
     assert [line.strip() for line in status] == ["M CHANGELOG.md"]  # the version is not
 
     hook.unlink()
-    done = _release(out, env, "patch", "--yes")
+    # every connection to origin may ask for a key or a password: one for the checks, one push
+    shim = tmp_path / "shim"
+    shim.mkdir()
+    real = shutil.which("git")
+    (shim / "git").write_text(f'#!/bin/sh\necho "$@" >> "{tmp_path}/git.log"\nexec "{real}" "$@"\n')
+    (shim / "git").chmod(0o755)
+    counted = env | {"PATH": f"{shim}{os.pathsep}{env['PATH']}"}
+    done = _release(out, counted, "patch", "--yes")
     assert done.returncode == 0, done.stderr
+    calls = (tmp_path / "git.log").read_text().splitlines()
+    remote = [c for c in calls if c.split()[0] in ("ls-remote", "push", "fetch", "pull")]
+    assert [c.split()[0] for c in remote] == ["ls-remote", "push"], remote
     assert git(origin, "rev-parse", "main") == git(out, "rev-parse", "HEAD")
     assert git(origin, "rev-parse", "v0.1.1^{commit}") == git(out, "rev-parse", "HEAD")
     assert set(git(out, "show", "--name-only", "--format=", "HEAD").split()) == {

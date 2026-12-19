@@ -171,7 +171,7 @@
     "tools/kit/scripts/kit_status.py": "c13bb7520fd0c5ce",
     "tools/kit/scripts/kitlock.py": "2bc9207a847148a4",
     "tools/kit/scripts/panel_check.py": "4ad90e86427aa6fd",
-    "tools/kit/scripts/release.py": "796dc46b3821cca7",
+    "tools/kit/scripts/release.py": "23cd080bd04841da",
     "tools/kit/scripts/release_assets.py": "7976372f5b404b60",
     "tools/kit/scripts/release_channel.sh": "d22baa47c43a3859",
     "tools/kit/scripts/release_notes.py": "010d01e290da36db",
