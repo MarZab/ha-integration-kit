@@ -1,4 +1,5 @@
-"""Lint the template's own output: render a component (with a panel) into a temporary folder and
+"""Lint the template's own output: render a component (with a panel, releasing through pull
+requests, every GitHub CI step) into a temporary folder and
 run ruff (its rules, tools/kit/.ruff.toml through the rendered ruff.toml) and `bash -n` on its
 tasks. Run by `mise run lint`."""
 
@@ -15,6 +16,10 @@ from copier import run_copy
 ROOT = Path(__file__).resolve().parents[1]
 
 
+# every feature with code of its own in the component (the default is dev alone)
+FEATURES = ["actions", "assist", "cards", "connection", "database", "dev", "entities", "grants"]
+FEATURES += ["http", "imaging", "video", "websocket"]
+
 ZIZMOR = "zizmor==1.33.1"  # as tools/kit/scripts/kit.py
 
 
@@ -26,9 +31,24 @@ def main() -> int:
             run_copy(
                 str(ROOT),
                 out,
-                data={"domain": "demo_thing", "panel": True},
+                # every workflow the settings can write (release-on-merge, the security checks)
+                data={
+                    "domain": "demo_thing",
+                    "codeowner": "example",
+                    "panel": True,
+                    "features": FEATURES,
+                    "release": "github-pr",
+                    "ci_github_steps": [
+                        "hacs",
+                        "codeql",
+                        "dependabot",
+                        "dependency_review",
+                        "scorecard",
+                    ],
+                },
                 defaults=True,
                 quiet=True,
+                vcs_ref="HEAD",  # the template as it is here, not its newest tag
             )
         failed = 0
         for command in (["ruff", "check", "."], ["ruff", "format", "--check", "."]):

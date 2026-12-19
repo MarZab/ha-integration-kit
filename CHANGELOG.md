@@ -166,6 +166,21 @@
   tests. With `connection` the coordinator holds the store. As with every feature, one added
   later brings only its kit files.
 
+### The kit's tests in a component
+
+- **About half as many tests run in a component** (217 instead of 401 with every feature, 74
+  instead of 84 in the frontend), with more of the kit's code covered. The check of the
+  kit's files is one test, not one per file (183 of them): it still fails on a missing file
+  and warns once for each edited one. Gone are tests of Home Assistant's own elements and
+  permissions, tests that repeated another test's path, and repeated parameter values.
+- Tests that could not fail are fixed (the poster's hero frame, the motion frame count, the
+  secrets of the component's forms, the theme's light values, the dialog's events), and
+  behaviour without a test has one: ffmpeg failing or timing out, the motion window and its
+  300 frames, the limit of remembered signed URLs, secrets in subentries, a card module's new
+  version, the cache folder as an entry folder, an overridden options `schema()`, an async
+  `getStubConfig`, a card's `preview`, the theme loading with the first card, an overridden
+  `reconnected()` and `render()`.
+
 ### Docs and agent instructions
 
 - **`tools/kit/AGENTS.md` holds only the features the component has** (18 KB for a new
@@ -176,6 +191,19 @@
   existing integration, are on Start. Home Assistant versions (`kit:ha`) are on Testing. The
   imaging and video pages follow the writing guideline. The roadmap left the docs.
 - Fixed: statements that contradicted the code, on most pages.
+
+### The kit itself
+
+- **The kit runs the CI its components get.** Its `ci.yaml`, `weekly.yaml`, `codeql.yaml` and
+  `dependency-review.yaml` are written from the template's (`tools/own_ci.py`, in
+  `mise run lock`); its checks are `ci:*` and `weekly:*` tasks (`ci:lint`, `ci:test`,
+  `ci:test-full`, `ci:drift`, `weekly:drift`), which are the new required checks on `main`,
+  with `windows`. `drift.yaml` is gone.
+- The kit releases through a pull request; its tag is pushed by a job that runs nothing but
+  git.
+- Fixed: `mise run lint` linted the newest tag, not the template as it is. It renders `HEAD`
+  (with uncommitted changes) now, with every workflow the settings can write.
+- A kit test updates a component made from the newest release to the kit as it is.
 
 ## 2026.12.2.1
 

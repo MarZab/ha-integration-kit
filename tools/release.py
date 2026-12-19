@@ -1,8 +1,8 @@
 """Release the kit through a pull request.
 
 A release PR adds the `## <version>` section to CHANGELOG.md. ci.yaml runs on it like any pull
-request. When it merges to main, .github/workflows/release.yaml runs CI again on the merge commit
-and, if that version has no tag yet, tags it v<version> and pushes the tag (release.py --tag). The
+request. When it merges to main, .github/workflows/release.yaml tags the merge commit v<version>
+if that version has no tag yet (release.py --tag) and pushes the tag in a step of its own. The
 PR's CI is the gate: a release is never tagged before its tests pass. Components pick up the newest
 tag with `mise run kit:update`; there is no GitHub release to build (the kit is a template).
 
@@ -11,14 +11,15 @@ The version is the newest `## <version>` section of CHANGELOG.md. It is copier.y
 changes before the next one (v2026.12.0.1).
 
 Usage: release.py          show the pending version and whether it is released (reads only)
-       release.py --tag    on main after a merge (CI): tag v<version> if it is new, after the
-                           lock and frontend-drift checks, and push the tag
+       release.py --tag    on main after a merge (CI): tag v<version> here if it is new, after
+                           the lock and frontend-drift checks (release.yaml pushes the tag)
 
 Only release.yaml creates a tag, and only on main after CI; nothing here pushes to main.
 """
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -29,7 +30,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 
 # Files generated from Home Assistant's frontend at copier.yml's frontend_version: the release
-# (like the weekly drift workflow, .github/workflows/drift.yaml) fails when they differ from it.
+# (like the weekly:drift task) fails when they differ from it.
 DRIFT_CHECKS = ("tools/ha_theme.py", "tools/ha_elements.py")
 
 # A fresh CI checkout (actions/checkout) configures no git identity, and an annotated tag needs a
@@ -104,21 +105,32 @@ def gates(cwd: Path = ROOT) -> None:
             raise ReleaseError(f"{tool} --check: the generated files differ; run {tool}")
 
 
-def tag_and_push(tag: str, message: str, remote: str = "origin", cwd: Path = ROOT) -> None:
-    """Create the annotated tag with a CI-safe identity (a fresh checkout configures none) and
-    push it to `remote`."""
+def tag_here(tag: str, message: str, cwd: Path = ROOT) -> None:
+    """Create the annotated tag with a CI-safe identity (a fresh checkout configures none).
+    Nothing is pushed: release.yaml's push job makes the same tag and pushes it, the only job
+    with a token that can write."""
     git(*TAGGER, "tag", "--annotate", tag, "--message", message, cwd=cwd)
-    git("push", remote, tag, cwd=cwd)
+
+
+def released(tag: str, remote: str = "origin", cwd: Path = ROOT) -> bool:
+    """Whether the tag exists: here (CI fetches every tag) or on `remote` (which a checkout
+    without credentials may not reach: then here only)."""
+    if git("tag", "--list", tag, cwd=cwd):
+        return True
+    try:
+        return on_remote(remote, tag, cwd)
+    except ReleaseError:
+        return False
 
 
 def tag_release(remote: str = "origin", cwd: Path = ROOT) -> str | None:
-    """Tag the pending version on HEAD and push the tag, when `remote` does not have it yet.
-    Returns the tag created, or None when it is already released. Runs the gates first."""
-    tag, create = plan(remote, cwd)
-    if not create:
+    """Tag the pending version on HEAD, when it has no tag yet. Returns the tag created, or
+    None when it is already released. Runs the gates first."""
+    tag = f"v{pending(cwd)}"
+    if released(tag, remote, cwd):
         return None
     gates(cwd)
-    tag_and_push(tag, f"ha-integration-kit {tag[1:]}", remote, cwd)
+    tag_here(tag, f"ha-integration-kit {tag[1:]}", cwd)
     return tag
 
 
@@ -126,7 +138,12 @@ def main(argv: list[str]) -> int:
     try:
         if "--tag" in argv:
             tag = tag_release()
-            print(f"released {tag}" if tag else "already released: nothing to tag")
+            print(f"tagged {tag}" if tag else "already released: nothing to tag")
+            if output := os.environ.get("GITHUB_OUTPUT"):
+                with Path(output).open("a", encoding="utf-8") as file:
+                    file.write(f"tag={tag or ''}\ncreated={'true' if tag else 'false'}\n")
+                    if tag:
+                        file.write(f"message=ha-integration-kit {tag[1:]}\n")
             return 0
         tag = f"v{pending()}"
         try:

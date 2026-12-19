@@ -1,28 +1,75 @@
+# The workflow a component gets (template/), written by tools/own_ci.py: change it there, then
+# `mise run lock`.
 name: ci
 
+# Every ci:* task of the kit (tools/tasks/ci/), each a job of its own named as the task: the
+# first job lists them (template/tools/kit/scripts/ci_settings.py), as in a component. The
+# pull request's run is the gate of a release (release.yaml only tags).
 on:
+  push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# A newer push to a pull request stops the run of the older one. Every other run (main, a release
+# tag, by hand) is a group of its own and always finishes.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
-  test:
+  settings:
     runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.read.outputs.run }}
+      steps: ${{ steps.read.outputs.steps }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
-      - run: mise run setup -- --locked
-      - run: mise run lint
-      - run: mise run test
-      - run: mise run test:full
+        with:
+          install: false # mise only: listing the tasks needs no tools
+      - id: read
+        run: python3 template/tools/kit/scripts/ci_settings.py >> "$GITHUB_OUTPUT"
 
-  # The kit works on Windows (its tasks are Python files with a shebang that mise reads there): a
-  # generated component's setup, task list, lint, release and kit:status. Components run no
-  # Windows job: Home Assistant's test dependencies do not all build there.
+  # Each ci:* task, after `mise run setup -- --locked` (uv.lock must be as committed; a task may
+  # then change it, as a trial on another Home Assistant does, without committing). The dev Home
+  # Assistant's log when it fails (a task that started it: mise run dev:up).
+  run:
+    needs: settings
+    if: needs.settings.outputs.run != '[]'
+    name: ${{ matrix.task }}
+    strategy:
+      fail-fast: false
+      matrix:
+        task: ${{ fromJSON(needs.settings.outputs.run) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TASK: ${{ matrix.task }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - run: mise run setup -- --locked
+      - run: mise run "$TASK"
+      - if: failure()
+        name: Home Assistant log
+        run: |
+          if mise tasks info dev:logs >/dev/null 2>&1; then
+            mise run dev:logs -- --no-color --tail 300 || true
+          fi
+
+  # The kit's own, not in the template: the kit works on Windows (its tasks are Python files with
+  # a shebang that mise reads there): a generated component's setup, task list, lint, release
+  # and kit:status. Components run no Windows job: Home Assistant's test dependencies do not all
+  # build there.
   windows:
     runs-on: windows-latest
     defaults:

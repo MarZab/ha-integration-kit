@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Generated frontend files still match Home Assistant's"
+set -euo pipefail
+uv run python tools/ha_theme.py --check
+uv run python tools/ha_elements.py --check

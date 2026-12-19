@@ -1028,6 +1028,45 @@ def test_release_tag_after_the_merge(template: Path, tmp_path: Path) -> None:
     assert git(out, "tag", "--list").split() == ["v0.1.0", "v0.1.5"]
 
 
+def test_the_kit_own_ci_is_the_template(tmp_path: Path) -> None:
+    """The kit's workflows are written from the ones a component gets (tools/own_ci.py, mise run
+    lock), its checks are ci:* and weekly:* tasks as a component's, and its tag job keeps the
+    token to the last step."""
+    import own_ci
+
+    assert own_ci.main(["--check"]) == 0
+    own = ROOT / ".github" / "workflows"
+    assert sorted(p.name for p in own.iterdir()) == [
+        "ci.yaml",
+        "codeql.yaml",
+        "dependency-review.yaml",
+        "docs.yaml",
+        "release.yaml",
+        "weekly.yaml",
+    ]
+    ci = yaml.safe_load((own / "ci.yaml").read_text())
+    assert sorted(ci["jobs"]) == ["run", "settings", "windows"]
+    assert "template/tools/kit/scripts/ci_settings.py" in ci["jobs"]["settings"]["steps"][-1]["run"]
+    codeql = yaml.safe_load((own / "codeql.yaml").read_text())
+    assert codeql["jobs"]["analyze"]["strategy"]["matrix"]["language"] == [
+        "python",
+        "javascript-typescript",
+        "actions",
+    ]
+    for folder, names in (("ci", ["drift", "lint", "test", "test-full"]), ("weekly", ["drift"])):
+        tasks = sorted((ROOT / "tools" / "tasks" / folder).iterdir())
+        assert [t.name for t in tasks] == names
+        assert all(os.access(t, os.X_OK) for t in tasks)
+    jobs = yaml.safe_load((own / "release.yaml").read_text())["jobs"]
+    assert "permissions" not in jobs["tag"]
+    assert "token" not in json.dumps(jobs["tag"]).lower()
+    assert jobs["push"]["permissions"] == {"contents": "write"}
+    assert [s.get("uses", "").split("@")[0] for s in jobs["push"]["steps"]] == [
+        "actions/checkout",
+        "",
+    ]
+
+
 def test_copier_version_is_the_same_everywhere() -> None:
     """Components update with the copier the template is tested with (and the README creates)."""
     tested = re.search(r'"copier==([^"]+)"', (ROOT / "pyproject.toml").read_text())
@@ -1614,6 +1653,52 @@ def test_update_adding_cards_completes_hacs_and_the_manifest(
     manifest = json.loads((out / "custom_components/demo_thing/manifest.json").read_text())
     assert "panel_custom" in manifest["dependencies"]
     assert (out / "custom_components/demo_thing/_kit/panel.py").is_file()
+
+
+def test_update_from_the_previous_release(tmp_path: Path) -> None:
+    """A component made from the kit's newest release updates to the kit as it is here, with
+    the release's own kit:update (the one a component has when it starts the update): no
+    conflict, no kit file missing or edited, and code that still passes ruff."""
+    tags = git(ROOT, "tag", "--list", "v[0-9]*", "--sort=-v:refname", "--merged", "HEAD")
+    if not tags:
+        pytest.skip("no release tag in this checkout (a shallow clone)")
+    previous = tags.splitlines()[0]
+    src = tmp_path / "template-repo"
+    git(tmp_path, "clone", "-q", "--no-local", str(ROOT), str(src))
+    for path in git(src, "ls-files").splitlines():
+        (src / path).unlink()
+    for path in git(ROOT, "ls-files", "-co", "--exclude-standard").splitlines():
+        if (ROOT / path).is_file():
+            (src / path).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(ROOT / path, src / path)
+    git(src, "add", "-A")
+    git(src, "commit", "-q", "--allow-empty", "-m", "the kit as it is here")
+    git(src, "tag", "v9999.1.0")
+
+    out = tmp_path / "ha-demo-thing"
+    # the features both versions know: one the kit dropped since is the CHANGELOG's to explain
+    data = ANSWERS | {"features": DEFAULT_FEATURES}
+    run_copy(str(src), out, data=data, defaults=True, quiet=True, vcs_ref=previous)
+    git(out, "init", "-q", "-b", "main")
+    git(out, "add", "-A")
+    git(out, "commit", "-qm", "generated")
+    command = [sys.executable, "tools/kit/scripts/kit.py", "kit:update", "--defaults"]
+    result = subprocess.run(command, cwd=out, env=dev_machine_env(), capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "_commit: v9999.1.0" in (out / ".copier-answers.yml").read_text()
+    changed = git(out, "status", "--porcelain")
+    assert not [line for line in changed.splitlines() if line.endswith(".rej")], changed
+    assert "<<<<<<<" not in git(out, "diff")
+    kitlock = kitlock_module()
+    lock = kitlock.Lock.load(out, "demo_thing")
+    assert kitlock.edited(out, lock, kitlock.features(out)) == []
+    for check in (["check"], ["format", "--check"]):
+        ruff = subprocess.run(
+            [sys.executable, "-m", "ruff", *check, "--no-cache", str(out)],
+            capture_output=True,
+            text=True,
+        )
+        assert ruff.returncode == 0, ruff.stdout + ruff.stderr
 
 
 def test_github_ci_needs_a_repository_on_github(template: Path, tmp_path: Path) -> None:
