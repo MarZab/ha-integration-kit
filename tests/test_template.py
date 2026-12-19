@@ -456,7 +456,8 @@ def ci_settings(out: Path) -> list[str]:
         capture_output=True,
         text=True,
         check=True,
-        env=mise_env(),
+        # as on a push: in the kit's own CI the runner's event is this pull request's
+        env=mise_env() | {"GITHUB_EVENT_NAME": "push"},
     ).stdout.splitlines()
 
 
