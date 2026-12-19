@@ -151,6 +151,7 @@
     "tools/kit/lint": "b6243f8b59a4b159",
     "tools/kit/release": "07cef4aae065a644",
     "tools/kit/scripts/card_check.py": "c6f370157307fb2c",
+    "tools/kit/scripts/ci_settings.py": "d719da5e0d4b7a01",
     "tools/kit/scripts/dev_install.py": "07d541526015c142",
     "tools/kit/scripts/dev_token.py": "5d1d99f0c20c58fb",
     "tools/kit/scripts/devenv.py": "e9260bfef33c0f07",

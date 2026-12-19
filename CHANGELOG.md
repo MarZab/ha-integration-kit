@@ -1,5 +1,29 @@
 # Changelog
 
+## 2026.12.2.2
+
+### Settings
+
+- **Repository settings in `kit.toml`**, passed back to copier by `mise run kit:update`:
+  `repository` (the URL, for `manifest.json`'s links only; was `github_repo`), `release`
+  (see Releases), `[ci]` and `[ci.github]` (see CI).
+- **Moving a component to this release**: drop `next_ha` from `features` in `kit.toml` and in
+  `.copier-answers.yml` (the old `kit.py` keeps every feature, and `next_ha` is no longer one),
+  and add the settings. Its installed `kit.py` does not know them yet, so the first update
+  passes them with `-d` too. A hand-written `release-on-merge.yaml` goes first: the kit writes
+  its own. Delete `next-home-assistant.yaml` after the update (`weekly.yaml` replaces it).
+  Required checks change names: `check`, `minimum` and `hassfest` become `ci:check`,
+  `ci:oldest-ha` and `ci:hassfest`.
+- **copier asks for the owner** (`codeowner`, a GitHub user name) before the repository, with
+  no default: it was the kit author's name, which ended up in other people's `manifest.json`,
+  links and `LICENSE`. The repository's default URL follows it.
+- **A `license` question**: MIT (the default), Apache 2.0, or none (no `LICENSE` file). It is
+  written once; existing components keep their file.
+- **A new component starts with the `dev` feature alone** (and the panel when chosen), not with
+  six features its starter code never used. Add the others in `kit.toml`.
+- Fixed: `hacs.json` asked for a release zip that nothing published, with a frontend and
+  `release = "tag"` or `"none"`. The zip keys are written only with a GitHub release.
+
 ## 2026.12.2.1
 
 ### Fixed
