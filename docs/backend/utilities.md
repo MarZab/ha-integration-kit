@@ -41,9 +41,8 @@ class ExpiredJarsSensor(RefreshingEntity, SensorEntity):
 | `_async_refresh()` | working out the state and writing it |
 | `refresh_interval` | also refreshing on a timer, for a state that changes with the clock |
 
-`self._store` is the integration's own store, from `entry.runtime_data`, and its listeners are
-yours too: the kit has no store. A [database](database.md) store calls its listeners after each
-write. The sensor platform is forwarded as in any integration.
+`self._store` is the integration's own object, from `entry.runtime_data`: the kit does not
+give you one. Calling its listeners after each write is your code too. The sensor platform is forwarded as in any integration.
 
 In a test, a change within a second of the last refresh shows only after the cooldown. Move the
 clock on with `async_fire_time_changed(hass, utcnow() + timedelta(seconds=2))`.
@@ -64,17 +63,15 @@ Renames made while the integration is not loaded are not seen. If that matters, 
 stored ids against the entity registry at setup.
 
 <!-- agents entities -->
-- `_kit/entity.py`: `RefreshingEntity` is an entity refreshed from the integration's own store
-  after changes.
-- `RefreshingEntity` refreshes at once, then at most once per cooldown (a second) during a burst
-  of changes.
-- `RefreshingEntity` waits for a running refresh before the entity goes away.
-- Data polled from a device or service uses Home Assistant's `DataUpdateCoordinator`.
-- `_kit/renames.py`: `async_track_renames(hass, entry, domains, action)` calls
-  `action(old, new)` when the user renames an entity of those domains.
-- Anything that stores entity ids rewrites them in the rename action, or it points at an id that
-  no longer exists: its database, its options, and its own entities' unique ids with
-  `async_rename_unique_ids`.
+- `_kit/entity.py`: `RefreshingEntity` is for state worked out from the integration's own store;
+  data polled from a device or service uses `DataUpdateCoordinator`.
+- It refreshes at once, then at most once per `refresh_cooldown` (1 s) during a burst of changes.
+- `_kit/renames.py`: `async_track_renames(hass, entry, domains, action)` needs a coroutine
+  function `action(old, new)`; a plain function fails when it is awaited.
+- Whatever stores entity ids rewrites them in the action: its database, its options, and its own
+  entities' unique ids with `async_rename_unique_ids`.
+- Renames while the entry is not loaded are missed: check stored ids against the entity registry
+  at setup when that matters.
 <!-- /agents -->
 
 ## Errors users see
@@ -99,8 +96,7 @@ The panel, actions and Assist show the translated text.
 
 <!-- agents -->
 - Errors users see are translated: `ServiceValidationError` or `HomeAssistantError` with
-  `translation_domain=DOMAIN`, a `translation_key` from `exceptions` in `translations/en.json`
-  and `translation_placeholders`.
+  `translation_domain=DOMAIN` and a `translation_key` from `exceptions` in `translations/en.json`.
 - Repair issues use `issues.<key>`, with a title and a description.
 <!-- /agents -->
 
@@ -124,7 +120,7 @@ async def async_remove_entry(hass, entry):
 
 | What | When it goes |
 |---|---|
-| `entry_stores` | with that entry |
+| `entry_stores`, and the copies their [upgrades](store.md#versions) made | with that entry |
 | `entry_folders`, inside `.cache/<domain>/` | with that entry |
 | `stores` | with the last entry |
 | `.cache/<domain>/`, with caches and the frontend's copies | with the last entry |
@@ -149,18 +145,15 @@ Adding the integration again is a new install: `access.stored` is False again.
     **Remove** what the integration can rebuild or only it uses, such as caches.
 
 <!-- agents -->
-- `_kit/remove.py`: `async_remove_entry` calls `async_remove_data(hass, entry,
-  entry_stores=..., entry_folders=..., stores=..., kept=...)`.
-- Home Assistant asks before it deletes the integration, then calls `async_remove_entry`.
-- An entry's own Store keys and folders under `.cache/<domain>/` go with that entry.
-- `.cache/<domain>/`, `stores` and the grants go with the last entry. Ignored discoveries do not
-  count.
-- A database of people's records is `kept`, never removed. The log says where it stays.
-- A Store saved with `async_delay_save` is passed as the `Store` object (its pending save is
-  dropped), not its key.
-- Nothing outside `.storage/<domain>.*` and `.cache/<domain>/` is removed. Anything else, and a
+- `_kit/remove.py`: `async_remove_entry` calls `async_remove_data(hass, entry, entry_stores=...,
+  entry_folders=..., stores=..., kept=...)`.
+- An entry's own Store keys and `.cache/<domain>/` folders go with it; `.cache/<domain>/`, `stores`
+  and the grants go with the last entry (ignored discoveries do not count).
+- A database of people's records is `kept`: never removed, even inside `.cache/<domain>/`.
+- Pass a Store saved with `async_delay_save` as the object, not its key, or its pending save writes
+  the file again.
+- Nothing outside `.storage/<domain>.*` and `.cache/<domain>/` is removed; anything else, and a
   key with `/`, `\` or `..`, raises `ValueError`.
-- The frontend version a page still uses stays until Home Assistant restarts.
-- What the integration can rebuild or only it uses is removed: caches, its own state in
-  `.storage`, per-entry files.
+- Remove what the integration can rebuild or only it uses: caches, its own state in `.storage`,
+  per-entry files.
 <!-- /agents -->

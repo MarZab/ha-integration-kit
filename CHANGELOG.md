@@ -166,6 +166,17 @@
   tests. With `connection` the coordinator holds the store. As with every feature, one added
   later brings only its kit files.
 
+### Docs and agent instructions
+
+- **`tools/kit/AGENTS.md` holds only the features the component has** (18 KB for a new
+  component, was 53 KB) and only what the code does not say by itself: traps, decisions and
+  where things are. It points to the kit's source for the rest. `.kit-lock.json` lists it with
+  `*`: the kit's file, whatever it holds.
+- Releases and CI is rewritten and shorter. How an update follows `kit.toml`, and adopting an
+  existing integration, are on Start. Home Assistant versions (`kit:ha`) are on Testing. The
+  imaging and video pages follow the writing guideline. The roadmap left the docs.
+- Fixed: statements that contradicted the code, on most pages.
+
 ## 2026.12.2.1
 
 ### Fixed

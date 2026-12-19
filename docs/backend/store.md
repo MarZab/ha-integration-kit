@@ -48,7 +48,7 @@ the steps after its version, in order, and saves the result.
 | this version | loads as it is |
 | older | copied to `.storage/<key>.v<major>.<minor>.<time>`, then upgraded and saved |
 | a newer minor version | loads as it is; save it with `keep_unknown(loaded, data)` so the keys it added stay |
-| a newer major version | `StoreTooNew`: the integration does not start, and says which release saved it |
+| a newer major version | `StoreTooNew`: the integration does not start, and names the version that saved the file |
 
 An older release saves a newer minor file back with its own minor version. The newer release
 then runs its steps again on data already in their shape: a step must leave such data unchanged,
@@ -64,18 +64,15 @@ minor version, which finds a step that is not safe to run twice.
 
 <!-- agents -->
 - `_kit/store.py`: `VersionedStore[T]` is Home Assistant's `Store` with `VERSION`,
-  `MINOR_VERSION` and `UPGRADES: ClassVar[Upgrades] = {(major, minor): step}`; construct it with
-  `(hass, key)`.
-- A minor version only adds; a major version changes the shape. Never bump the major for an
-  addition: older releases refuse the file.
-- An upgrade copies the file to `.storage/<key>.v<major>.<minor>.<time>` first and stops when
-  the copy cannot be read back.
-- A newer major version raises `StoreTooNew` (translated `store_too_new` in
-  `translations/en.json` exceptions) and the store writes nothing.
-- A newer minor version loads unchanged: save with `keep_unknown(loaded, data)` so keys this
-  release does not know stay; do not rebuild the data from dataclasses on every load.
-- A step must leave data already in its shape unchanged (an older release saves newer data back
-  with its older minor version).
-- Each store keeps `tests/fixtures/stores/<Class>/v<major>.<minor>.json` for every version (the
-  kit's own in `tests/kit/fixtures/stores/`); `tests/kit/test_store.py` fails without them.
+  `MINOR_VERSION` and `UPGRADES = {(major, minor): step}`, constructed with `(hass, key)`.
+- A minor version only adds; never bump the major for an addition: older releases refuse the file
+  with `StoreTooNew` (needs `store_too_new` under `exceptions`).
+- `UPGRADES` is checked when the class is declared (`TypeError`): steps start at 1.2 or 2.1, none
+  is newer than the current version, and one makes the current version.
+- Save with `keep_unknown(loaded, data)` so keys of a newer minor version stay; do not rebuild the
+  data from dataclasses on every load.
+- A step leaves data already in its shape unchanged: an older release saves newer data back with
+  its older minor version.
+- Each store has `tests/fixtures/stores/<Class>/v<major>.<minor>.json` for every version, each the
+  same data in that version's shape: all must load as the newest one's (`tests/kit/test_store.py`).
 <!-- /agents -->

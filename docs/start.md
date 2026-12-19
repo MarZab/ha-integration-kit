@@ -22,8 +22,21 @@ uvx copier==9.19.1 copy gh:MarZab/ha-integration-kit ha-<name>
 cd ha-<name>
 git init -b main && mise trust && mise install
 mise run setup && mise run check
-git add -A && git commit -m "From ha-integration-kit"   # with uv.lock, which setup writes
+git add -A && git commit -m "From ha-integration-kit"   # with uv.lock and, with a frontend, package-lock.json
 ```
+
+To start from a checkout of the kit (a kit change that is not released yet), commit the kit's
+changes and give copier the checkout's absolute path:
+
+```bash
+uvx copier==9.19.1 copy --vcs-ref HEAD /path/to/ha-integration-kit ha-<name>
+```
+
+`.copier-answers.yml` then names that folder (`_src_path`) and commit (`_commit`), and
+`mise run kit:update` reads the checkout. With uncommitted kit changes copier records a commit
+that exists nowhere, and with a relative path the update cannot find the kit. Once the kit
+change is released, set `_src_path` to `gh:MarZab/ha-integration-kit` and `_commit` to the
+release's tag.
 
 copier asks these questions, among others:
 
@@ -31,7 +44,12 @@ copier asks these questions, among others:
 |---|---|
 | domain | the integration's domain: lowercase letters, digits and underscores |
 | name | the integration's name, as Home Assistant shows it |
-| GitHub repository | `owner/name` |
+| owner | your GitHub user name: `manifest.json`'s codeowner, the repository's default URL, the license's copyright line. No default |
+| repository | its URL: `manifest.json`'s documentation link (and issue tracker on GitHub) |
+| license | MIT (the default), Apache 2.0, or none: no `LICENSE` file, you add your own |
+| CI on GitHub | yes, or no CI ([CI](release.md#ci)) |
+| GitHub's features | HACS, CodeQL, Dependabot, dependency review, Scorecard; all but Scorecard by default |
+| how it is released | `tag`, `github` (a GitHub release), `github-pr` (through a pull request) or `none`; the GitHub ones need GitHub CI: see [Releasing](release.md#releasing) |
 | Home Assistant versions | the oldest one the integration supports, and the one its tests run on |
 | a sidebar panel | yes when the integration has a page of its own |
 | features | the kit's [features](features.md) it uses |
@@ -56,6 +74,40 @@ own, and their tests with them.
 
 ![The new integration in its dev Home Assistant](assets/integration.png)
 
+## An existing integration
+
+Run copier in the integration's repository, without the starter code:
+
+```bash
+uvx copier==9.19.1 copy --overwrite -d starter=false gh:MarZab/ha-integration-kit .
+```
+
+Commit first: `--overwrite` replaces the files the kit also writes.
+
+| File | What happens |
+|---|---|
+| the integration's code, `manifest.json`, translations, its tests | kept |
+| `README.md`, `CHANGELOG.md`, `AGENTS.md`, `LICENSE`, `hacs.json`, `ruff.toml` | kept when there, written when missing |
+| `pyproject.toml`, `mise.toml`, `.gitignore`, `.gitattributes` | replaced: put your own settings back from the diff |
+| `.github/workflows/ci.yaml` and the kit's other workflows | replaced; workflows under other names stay |
+| `tools/kit/`, `tests/kit/`, `_kit/`, `kit.toml`, the brand icons, `quality_scale.yaml` | added |
+
+Then run `mise run setup` and `mise run check`, and fix what the kit's tests report: they name
+each missing translation, pin and manifest key.
+
+## What you change where
+
+| To change | Edit |
+|---|---|
+| the features, the release mode, CI | `kit.toml`, then `mise run kit:update` |
+| the Home Assistant the tests run on, and the oldest supported | `mise run kit:ha -- <version> [--min <version>]` |
+| the links, the integration type, the IoT class | `manifest.json`: the kit wrote it once and it is yours |
+| the dev Home Assistant's port | `DEV_PORT` in `mise.toml` |
+
+`.copier-answers.yml` is the record of what the last update wrote, not a place to change
+anything. `repository` in `kit.toml` is used when the component is made: changing it later does
+not rewrite `manifest.json`'s links.
+
 ## Updating
 
 A fix in ha-integration-kit reaches every component with an update.
@@ -77,26 +129,29 @@ To update:
 When the update says that `package-lock.json` changed, commit it with the rest. CI fails while
 `package.json` and `package-lock.json` disagree.
 
+An update also follows `kit.toml`: the features and the [repository settings](release.md#settings)
+as they are then. It removes files only in the kit's folders (`tools/kit/`, `tests/kit/`,
+`_kit/`). A file elsewhere that the settings no longer choose, such as a workflow, stays with a
+warning for you to delete.
+
 <!-- agents -->
 - mise installs Python, uv and, with a frontend (a panel or cards), node, at the versions the
   kit pins.
-- `.copier-answers.yml` records the kit version and the answers.
-- Only `mise run kit:update` changes `.copier-answers.yml`. It is not edited by hand.
-- A change the kit needs is made in the ha-integration-kit repository.
-- `mise run kit:update` brings kit changes into the component.
-- Kit files are not patched in the component.
-- `mise run kit:update` merges the kit's changes into a clean working tree, and leaves conflicts
-  as markers or `.rej` files.
-- The update adds the files of the features `kit.toml` lists.
-- The update warns about kit files the component does not use.
+- An existing integration adopts the kit with `copier copy --overwrite -d starter=false`: its code,
+  manifest, translations, README, CHANGELOG, `hacs.json` and `ruff.toml` are kept.
+- Settings are changed in `kit.toml` (features, release, CI), with `mise run kit:ha` (Home
+  Assistant versions), in `manifest.json` (links, type) and in `mise.toml` (`DEV_PORT`).
+- `repository` in `kit.toml` is used when the component is made; changing it later does not
+  rewrite `manifest.json`.
+- `mise run kit:update` needs a clean working tree and leaves conflicts as markers or `.rej` files.
+  When it fails midway it puts the tree back as it was.
+- The update removes files only in the kit's folders (`tools/kit/`, `tests/kit/`, `_kit/`). A file
+  elsewhere that `kit.toml` no longer chooses, such as a workflow, stays with a warning.
 - With a frontend, when the kit's `package.json` names new dependencies, the update runs
   `npm install` and says that `package-lock.json` changed.
-- CI installs only what `package-lock.json` says (`npm ci`), and fails when `package.json` and
-  `package-lock.json` disagree.
-- `manifest.json` and `hacs.json` are the component's, written once by copier.
-- A feature added later may need dependencies in the manifest; `mise run kit:update` adds them.
-- With a frontend, `hacs.json` needs `zip_release` and `filename`: the built files are not in
-  git.
-- The update adds those keys and leaves the rest of `manifest.json` and `hacs.json` alone.
-- A kit test fails while one of those keys is missing.
+- `manifest.json` and `hacs.json` are the component's. The update only adds the manifest
+  `dependencies` a kit module needs (`DEPENDENCIES` in `tools/kit/scripts/kitlock.py`).
+- With a frontend, the `hacs` step and a GitHub release, the update adds `zip_release` and
+  `filename` to `hacs.json`: the built files are not in git, so HACS installs the release zip.
+- A kit test fails while one of those `manifest.json` or `hacs.json` keys is missing.
 <!-- /agents -->

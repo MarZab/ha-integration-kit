@@ -14,7 +14,7 @@ You should not have to remember which pytest flags CI uses. Every command is a
 ## Where tasks live
 
 Each executable file in `tools/kit/` or `tools/tasks/` is a task, and its folder is the prefix:
-`tools/kit/dev/up` is `dev:up`. The kit's tasks are in `tools/kit/`, the component's own in
+`tools/kit/kit/update` is `kit:update`. The kit's tasks are in `tools/kit/`, the component's own in
 `tools/tasks/`.
 
 ## One folder, two systems
@@ -57,8 +57,9 @@ The other tasks are on their own pages:
 
 3. Make it executable: `chmod +x tools/tasks/e2e/mobile.py`.
 
-mise drops `.py` from the name only when no other task has that name. A task named like one of
-the repository it is checked out in, such as `test`, has no extension.
+mise drops `.py` from the name only when no other task has that name. When the component is
+checked out inside another mise project that has a `test` task, the component's `test.py` would
+stay `test.py`: that is why the kit's own tasks have no extension.
 
 A task that needs packages of its own adds them to the shebang:
 `uv run --no-project --quiet --with <package> python`.
@@ -79,24 +80,23 @@ Name a task `check:<name>`, such as a second test suite. `mise run check` and CI
 kit's checks, with the tools from the component's `mise.toml`.
 
 <!-- agents -->
-- Every command is a mise task (`mise tasks` lists them); arguments after `--` go to the task.
-- `mise run check` is what CI runs: lint (with zizmor on the workflows), types, tests, the
-  frontend's (panel or cards) types, build and tests, and the component's own `check:<name>`
-  tasks.
-- `check:<name>` tasks run after the kit's checks, with the tools from the component's
-  `mise.toml`, such as a second test suite, a linter or `tofu validate`.
-- `mise.toml` registers two task folders: `tools/kit/` (the kit's tasks, its files) and
-  `tools/tasks/` (the component's own). The folder is the prefix: `tools/kit/dev/up` is
-  `dev:up`, `tools/tasks/e2e/mobile.py` is `e2e:mobile`.
-- The component's own tasks are executable Python files in `tools/tasks/` starting with
-  `#!/usr/bin/env -S uv run --no-project --quiet python` and `# MISE description="..."` (at
-  most 60 characters).
-- mise reads the `uv run` shebang on Windows too, so every task runs on Linux, macOS and Windows.
-- There are no `.toml` files in `tools/kit/` or `tools/tasks/`.
+- `mise run check` runs lint (with zizmor on the workflows), types, tests, the frontend's types,
+  build and tests, then the component's own `check:<name>` tasks.
+- A `check:<name>` task (`tools/tasks/check/<name>`) runs inside `mise run check`, locally and in
+  CI's `ci:check` job, with the tools from the component's `mise.toml`.
+- A task in `tools/tasks/ci/` is a CI job of its own (`ci:<name>`); `mise run check` does not run
+  it.
+- `mise.toml` registers two task folders, `tools/kit/` (the kit's) and `tools/tasks/` (the
+  component's). The folder is the prefix: `tools/tasks/e2e/mobile.py` is `e2e:mobile`.
+- The component's own tasks are executable Python files starting with
+  `#!/usr/bin/env -S uv run --no-project --quiet python`, so they run on Windows too.
+- Each task has `# MISE description="..."`, at most 60 characters.
+- `.toml` files stay out of `tools/kit/` and `tools/tasks/`: mise reads every one there as task
+  definitions.
 - mise drops `.py` from a task's name only when no other task has that name.
 - A module several tasks share has no shebang and no execute bit.
-- `tools/kit/scripts/kit.py`: `kit.run(*command)` fails on an error and finds `npm.cmd` and the
-  like on Windows. With the dev feature, `devenv` and `devha` are there too.
+- Tasks run commands with `run(*command)` from `tools/kit/scripts/kit.py`: it fails on an error
+  and finds `npm.cmd` and the like on Windows.
 - `mise.toml` sets `UV_PROJECT_ENVIRONMENT` to the component's `.venv`, unless it is already set
   when mise starts.
 <!-- /agents -->

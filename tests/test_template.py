@@ -1662,6 +1662,25 @@ def test_a_component_names_nothing_it_lacks(template: Path, tmp_path: Path, has:
     assert not found, "\n".join(found)
 
 
+def test_agent_instructions_hold_only_the_features_the_component_has(
+    template: Path, tmp_path: Path
+) -> None:
+    """tools/kit/AGENTS.md has a section and a command only for what the component has, and is
+    a kit file whatever it holds (the lock's "*")."""
+    bare = generate(template, tmp_path / "bare", features=[], release="none")
+    text = (bare / "tools/kit/AGENTS.md").read_text()
+    assert "{%" not in text
+    for absent in ("## A database", "## Grants", "## The panel", "dev:up", "# Show the version"):
+        assert absent not in text, absent
+    assert "## Testing" in text
+    full = generate(template, tmp_path / "full", panel=True, features=["database", "dev"])
+    text = (full / "tools/kit/AGENTS.md").read_text()
+    for present in ("## A database", "## The panel", "dev:panel", "# Show the version"):
+        assert present in text, present
+    assert "## Grants" not in text
+    _kit_files_match(full)
+
+
 def test_a_misspelt_feature_is_refused_in_one_line(template: Path, tmp_path: Path) -> None:
     """A feature this kit.py does not know goes to copier (a newer kit may have it); copier's
     refusal of a misspelt one is one line, and the tree is as it was."""

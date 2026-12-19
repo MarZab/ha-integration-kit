@@ -68,10 +68,11 @@ versions on the columns:
 | a table added later | created whole |
 | a column changed, such as to another type | needs SQL of its own |
 
-A `NOT NULL` column added later needs a `DEFAULT`.
+A `NOT NULL` column added later needs a `DEFAULT`. `flag` has one, 0.
 
-A user may go back a release, so an older version never misreads what a newer one wrote. The
-same goes for the integration's [other data](../release.md#going-back-a-release).
+A user may install an older version again, and it must never misread what a newer one wrote:
+it refuses a database with a newer schema version. The same goes for the integration's
+[other saved data](../release.md#saved-data-and-older-versions).
 
 ## Rows
 
@@ -80,6 +81,7 @@ conn.execute(ITEMS.upsert("id"), ITEMS.row(item))      # a dict, or a dataclass'
 ITEMS.select(conn, eq(done=False) & Q("due_at < ?", now), "due_at", limit=10)   # dicts
 ITEMS.count(conn, eq(done=True))
 ITEMS.update(conn, {"done": True, "due_at": None}, eq(id=item_id))   # rows changed
+conn.execute("DELETE FROM items WHERE id = ?", (item_id,))   # deleting is plain SQL
 ```
 
 | Call | What it does |
@@ -102,7 +104,9 @@ A whole-row write writes a missing value as NULL. A column's `DEFAULT` only fill
 | `eq(owner=x, deleted_at=None)` | each column equal to its value |
 | `one_of("kind", kinds)` | the column is one of the values |
 
-Pieces combine with `&` and `|`. Their values are converted the way the columns store them.
+Pieces combine with `&` and `|`. Their values are converted by type, not by column: a
+`datetime` to microseconds, a `date` to ISO text, a `bool` to 0/1. Anything else goes in as it
+is, so compare a `json` column with the text it stores.
 Values always go in as parameters, never into the SQL text.
 
 A query the helpers do not cover, such as one with `GROUP BY`, stays SQL. Use `cols` for the
@@ -152,7 +156,7 @@ class Database:                                      # synchronous, in the execu
         self.path = path
 
     def open(self) -> None:
-        self.conn = open_database(self.path, VERSION, schema(PLANTS), upgrades(PLANTS))
+        self.conn = open_database(self.path, SCHEMA_VERSION, schema(PLANTS), upgrades(PLANTS))
 
     def close(self) -> None:
         self.conn.close()
@@ -172,6 +176,9 @@ class PlantsStore:
     async def async_add(self, plant: Plant) -> None:
         await self.access.write(self.db.add, plant)           # a write, alone
 ```
+
+A new component with the feature starts with this in `database.py` (one example table to
+replace), opened and closed in `__init__.py`, with `backup.py` and the file kept on removal.
 
 The store lives as long as the config entry:
 
@@ -216,38 +223,32 @@ When rows are read into a dataclass, test that the dataclass and the table have 
 be stored.
 
 <!-- agents -->
-- The schema version goes up with every change older code would misread, and a test opens the
-  previous format.
-- `_kit/database.py`: `DatabaseAccess(hass, name=, path=)` is for a store with its own database
-  file.
-- `DatabaseAccess` runs every call in the executor, never in the event loop.
-- `DatabaseAccess` runs one write at a time.
-- `DatabaseAccess.close` waits for running calls.
-- `DatabaseAccess` raises disk failures, full or read-only, as Home Assistant's translated errors
-  naming `path`.
-- `_kit/backup.py`: `hold_writes_during_backup` is the integration's `backup.py`. Writes are held
-  while Home Assistant copies the files.
-- A backup waits at most 30 s for a running write, then goes ahead with a warning rather than
-  fail the user's backup.
-- An entry unloaded during a backup closes its database without waiting for the backup's end.
-  Closing lets the hold go, or the backup does not take it.
-- The backup's end releases exactly the databases it held.
+- `_kit/database.py` (`DatabaseAccess`: executor, one write at a time), `sqlite.py`
+  (`open_database`: versions, upgrades), `rows.py` (tables as Python), `backup.py` (writes wait during a backup).
+- The file is `hass.config.path(DOMAIN, "<name>.db")`, also listed in `kept` of `remove.py`.
+- A new component has `database.py` (one example table, the store, `database_path`), `backup.py`,
+  the open and close in `__init__.py`, `kept` on removal and the file's facts in diagnostics.
+- A feature added later brings none of that: write `backup.py` yourself (no test asks for it):
+  `async_pre_backup, async_post_backup = hold_writes_during_backup(DOMAIN, lambda e:
+  e.runtime_data.access)`.
+- Every database call goes through `DatabaseAccess.run` (reads) or `.write`, never in the event
+  loop.
+- The connection is autocommit: a write of several statements runs `BEGIN`/`COMMIT` in one call.
+  `writing()` holds the write lock across several `run` calls; it opens no transaction.
+- Bump the schema version for every change older code would misread (a changed or added column);
+  a new table or index needs none, as the schema runs on every open.
+- A test opens the previous format, and `upgrade_differences(tmp_path, SCHEMA_VERSION, *tables)`
+  stays `[]`.
+- A `time` column takes timezone-aware datetimes only (a naive one raises `TypeError`), also in
+  `Q` values; a `day` column loads as a `date`.
+- Values go into `Q(...)`, `eq(...)` and `one_of(...)` as parameters, never into the SQL text.
+- `SchemaTooNew` (a database from a newer release) is a plain `sqlite3.DatabaseError`: catch it and
+  raise a translated error.
+- After `close`, calls raise `DatabaseClosed`, which needs `exceptions.database_closed` in
+  `translations/en.json` (a kit test asks for it).
+- Upgrade copies (`<name>.schema<old>.<time>.db`) stay until someone deletes them: they are the way
+  back from an upgrade.
+- A backup waits at most 30 s (`HOLD_WAIT`) for a running write, then copies without the hold.
+- Keep the rollback journal, not WAL: the backup relies on the whole database being in one file.
 - Files the integration writes itself: a temp file in the same folder, then `os.replace`.
-- `_kit/rows.py` is standard library only, plain SQL underneath, as fast as SQL written by hand.
-- `_kit/rows.py` declares the tables once: `Table`, the columns `text`, `integer`, `real`,
-  `time`, `day`, `flag`, `json`, `.added(version)` and `indexes`.
-- `schema(...)` and `upgrades(...)` of the tables go to `open_database`.
-- Rows are written with `row()` and `insert` or `upsert`, changed with `update()`, and read with
-  `select()`.
-- Filters are `Q("col < ?", value)`, `eq(...)` and `one_of(...)`. Values go in as parameters,
-  never in the SQL text.
-- The tests keep `upgrade_differences(tmp_path, SCHEMA_VERSION, *tables) == []`.
-- `_kit/sqlite.py`: `open_database(path, version, schema, upgrades)` opens the integration's
-  SQLite file.
-- The schema version is in `PRAGMA user_version`.
-- An older database is copied next to it, then upgraded in one transaction.
-- A newer database is refused untouched.
-- The connection uses the rollback journal and full sync, so the whole database is always in its
-  one file.
-- `database_info` gives diagnostics and system health the file, its size and its version.
 <!-- /agents -->

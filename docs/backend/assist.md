@@ -64,13 +64,13 @@ assert result.data == {"shelf": "Jams", "jars": {"Apricot": 4, "Plum": 2, "Fig":
 ```
 
 <!-- agents assist -->
-- `_kit/llm.py`: Assist tools live in the integration's `llm.py`. Home Assistant loads it; it
-  needs no manifest dependency.
-- `@tool(DOMAIN, name, description, parameters)` makes a tool named `<domain>__<name>`.
-- A tool is read-only unless `writes=True`.
-- `access=Need(...)` answers only someone with that grant: the asking user, or without one the
-  voice satellite asked on.
-- A `HomeAssistantError` raised in a tool becomes the tool's error.
-- `exposed(hass, DOMAIN, llm_context)` is true only for an assistant the user exposed one of the
-  integration's entities to.
+- `_kit/llm.py`: `@tool(DOMAIN, name, description, parameters)` makes an Assist tool in the
+  integration's own `llm.py`, which Home Assistant loads without a manifest dependency.
+- Offer the tools only when `exposed(hass, DOMAIN, llm_context)` is true: the user exposed one of
+  the integration's entities to that assistant.
+- A tool is read-only unless `writes=True`. `title=` sets its shown title (default: `name` with
+  spaces, capitalized).
+- `access=Need(...)` answers the asking user, or without one the voice satellite (`device:<id>`).
+  A call with neither is refused: `AUTOMATIONS` does not reach a tool.
+- Raise `HomeAssistantError` for a failure: the tool answers it as its error.
 <!-- /agents -->

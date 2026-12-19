@@ -18,7 +18,7 @@ component targets.
 
 | Task | What it runs |
 |---|---|
-| `mise run test` | the tests, after building the frontend |
+| `mise run test` | the tests; with a frontend, after building it |
 | `mise run check` | the tests with coverage, and the other checks CI runs |
 
 The kit's own tests, in `tests/kit/`, run in every component. They test the kit's shared code.
@@ -32,6 +32,14 @@ Assistant release shows what broke before your users see it:
 |---|---|
 | `mypy --strict` and ruff | they catch most mistakes before a test runs |
 | a library pinned to Home Assistant's version | another version is a broken install waiting to happen |
+
+## Home Assistant versions
+
+```bash
+mise run kit:ha -- 2027.1.0                  # tests and the dev HA on another release
+mise run kit:ha -- 2027.1.0 --min 2026.12.0  # and the oldest supported (hacs.json)
+mise run kit:ha -- beta --trial              # only run the tests on the newest beta
+```
 
 ## Writing a test
 
@@ -67,24 +75,23 @@ into `hass.async_add_executor_job` rather than silence it.
   `pyproject.toml`. A kit test checks it.
 - A pin Home Assistant has too (its integrations' requirements, the frontend, its constraints) is
   the same version as Home Assistant's. A kit test checks it.
-- `tests/conftest.py` loads `tests.kit.plugin`. Custom integrations are enabled in every test
-  that uses `hass`.
-- `domain`, `config_entry` and `setup_entry` are ready. `entry_data`, `entry_options` and
-  `entry_subentries` are overridden to change the entry; `entry_subentries` is a list of
-  `subentry(type, title, data)` from `tests.kit.plugin`.
+- `tests/conftest.py` loads `tests.kit.plugin`: custom integrations are enabled in every test, and
+  `domain`, `config_entry` and `setup_entry` are ready.
+- Tests change the entry by overriding `entry_data`, `entry_options` or `entry_subentries` (a list
+  of `subentry(type, title, data)`).
+- Every config, options and subentry flow step a test shows needs its texts in
+  `translations/en.json` (`check_flow_translations`, autouse), or the test fails.
+- `hass_config_dir` is a temporary folder per test: what the integration writes with
+  `hass.config.path()` stays out of the repository.
 - Tests cover behaviour at public boundaries (the config flow, entities, actions, WebSocket
   commands, views), not internals.
-- Near-identical tests are one parametrized table.
-- Only external I/O is mocked. No test exists just for coverage.
-- Tests use no network and no sleeping.
+- Near-identical tests are one parametrized table. No test exists just for coverage.
+- Only external I/O is mocked. Tests use no network and no sleeping.
 - A bug fix starts with a failing test.
 - A test that runs over 30 seconds fails (pytest-timeout).
 - pytest runs asyncio in debug mode: a blocking call or a slow callback in the event loop is
   reported. The fix is `hass.async_add_executor_job`, not silencing it.
 - Kit tests check brand images, translations (same keys and placeholders in every language),
-  translated exceptions and repair issues, actions in `services.yaml`, pins against Home
-  Assistant's, `hacs.json`'s minimum, and `kit.toml` against the kit's files.
-- Kit tests check what the kit's files need in the component's own `manifest.json`
-  (dependencies) and, with a frontend, in `hacs.json` (`zip_release`, `filename`).
-  `mise run kit:update` adds those.
+  translated exceptions and repair issues, actions in `services.yaml` and `hacs.json`'s minimum.
+- `mise run kit:ha -- <version> [--min <version>]` moves the tests and the dev Home Assistant.
 <!-- /agents -->

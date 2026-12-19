@@ -34,6 +34,10 @@ A device's download holds that device, its entities and their states.
 
 ## What is redacted
 
+The kit has two lists of key names in `_kit/diagnostics.py`: `SECRETS` (passwords, tokens, keys)
+and `REDACT` (those, and what tells who or where the user is). `TO_REDACT` in the integration's
+`diagnostics.py` adds its own.
+
 | Redacted | How |
 |---|---|
 | `REDACT`'s keys: passwords, tokens, keys, user names, hosts, URLs, addresses, places, serial numbers, the entry's title and unique id | the value becomes `**REDACTED**`, at any depth |
@@ -60,17 +64,10 @@ assert diagnostics["data"] == {"shelves": 3, "jars": 17}
 ```
 
 <!-- agents -->
-- `_kit/diagnostics.py`: `diagnostics.py` returns `entry_diagnostics(hass, entry,
-  to_redact=TO_REDACT, data=...)` and `device_diagnostics(hass, entry, device, to_redact=TO_REDACT)`. They use Home
-  Assistant's `async_redact_data`, `device_entry_as_dict` and `entity_entry_as_dict`.
-- `data` is what the integration knows about its own state (counts, versions, the last update),
-  never the user's data. With the database feature, `_kit.sqlite.database_info` gives the file's
-  size and version.
-- Keys in `REDACT` and `TO_REDACT` are redacted at any depth; the values of keys in `SECRETS` and
-  `TO_REDACT` are replaced wherever they appear.
-- `secret_fields(schema)` lists a flow form's secret fields: password text selectors and `SECRETS`
-  keys, sections included.
-- `tests/kit/test_diagnostics.py` fails when a secret field of the config or options flow's first
-  form (each step of a menu) shows in the entry's or a device's download: add the key to
-  `TO_REDACT`.
+- `_kit/diagnostics.py`: the integration's `diagnostics.py` returns `entry_diagnostics(...)` and
+  `device_diagnostics(...)`, both with `to_redact=TO_REDACT`.
+- `data` is the integration's own state (counts, versions, the last update), never the user's
+  data; with a database, `_kit.sqlite.database_info` gives its file, size and version.
+- A secret field of the config or options flow's forms that shows in a download fails
+  `tests/kit/test_diagnostics.py`: add its key to `TO_REDACT`.
 <!-- /agents -->

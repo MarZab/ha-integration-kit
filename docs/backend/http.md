@@ -191,42 +191,27 @@ async def test_picture(hass, setup_entry, hass_client, hass_client_no_auth,
 The kit's own tests in [tests/kit/test_http.py][] show each.
 
 <!-- agents -->
-- HTTP views are only for what WebSocket cannot carry: files, pictures for `<img>`, uploads and
-  devices. Everything else is a WebSocket command.
-- `_kit/http.py` is the `http` feature. Views subclass `View`, with `url` and
-  `name = "api:<domain>:<what>"`.
-- Each view method is decorated with `@handler(schema, admin=..., access=Need(...))`.
-- `@handler` validates the query with the schema: a bad one is a 400. Without a schema a query
-  is a 400.
-- `@handler` answers refusals with 403, never 401. Home Assistant answers its own
-  `require_admin` and `Unauthorized` with 401 and counts a 401 as a failed login: a "Login
-  attempt failed" notification, and towards an IP ban.
-- `async_register_views(hass, ...)` runs once in `async_setup`. Home Assistant cannot take a view
-  away.
-- The `http` feature adds `http` to the manifest's dependencies.
-- A `HomeAssistantError` from a handler is answered as JSON `{message, code, placeholders}`:
-  `ServiceValidationError` 400, `NotFound` 404, a refusal 403, anything else 500.
-- `HttpError(status, msg)` answers any other status, untranslated.
-- `<img>` and downloads get `signed_url(hass, path)` from a WebSocket command.
-- `signed_url` gives the same URL to the same login and `lifetime` until half that lifetime
-  (one hour by default) is over. A new signature would be a new URL, and the browser would
-  download every picture again on each listing.
-- The content's version goes in a signed URL's query.
-- With `requires_auth = False`, `@handler` checks the login itself. An expired signature is a
-  403, as in Home Assistant's image view. A failed `Authorization` header is still a 401.
-- A view with `requires_auth = False` has `@handler` on every method. A kit test checks it.
-- Devices use `@handler(tokens=lambda request: ...)`. A request for something that is not
-  there is a 404 when logged in and a 403 otherwise.
-- `tokens=` with `access=` raises `ValueError`.
-- `file_response(path, name=...)` sends a file with Range requests (206), ETag and
-  Last-Modified from aiohttp, and a `Content-Disposition` with `filename*=UTF-8''...`.
-- `cached(request, etag, max_age=..., private=True)` returns ETag and Cache-Control headers and
-  raises 304 when the request's `If-None-Match` has the ETag.
-- `receive_file(request, field, folder, max_bytes=...)` streams a multipart part into a hidden
-  temporary file in the target folder, on the same file system. The integration moves or
-  deletes `.path`.
-- `receive_file` answers 413 beyond `max_bytes`, also before reading when Content-Length says
-  so. It removes the temporary file when anything fails.
+- `_kit/http.py` (`http` feature): views only for what WebSocket cannot carry (files, `<img>`,
+  uploads, devices). Everything else is a WebSocket command.
+- Every view method has `@handler(schema, admin=..., access=...)`; `async_register_views` runs
+  once in `async_setup` (a view cannot be taken away).
+- Query values arrive as strings: coerce in the schema (`probatio.Coerce(int)`). A bad query, and
+  any query to a handler without a schema, is a 400.
+- Refusals are 403, never 401 (a 401 counts as a failed login, towards an IP ban): use `admin=True`,
+  not Home Assistant's `require_admin`.
+- From a handler raise a translated `HomeAssistantError` (`ServiceValidationError` 400, `NotFound`
+  404, a refusal 403, else 500), or `HttpError(status, msg)` for another status, untranslated.
+- `<img>` and downloads get `signed_url(hass, path)` from a WebSocket command; put the content's
+  version in its query, so a change is a new URL.
+- A signature covers the path and the whole query except `width` and `height`, which `signed_url`
+  drops: add those after signing, and change nothing else.
+- A view with `requires_auth = False` has `@handler` on every method (a kit test checks); an
+  expired signature is then a 403.
+- Devices use `@handler(tokens=...)` (`?token=`); `tokens=` with `access=` raises `ValueError`.
+- `receive_file` answers 413 over `max_bytes` (also from Content-Length before reading) and 400
+  without a multipart part named `field`.
+- `receive_file` leaves a hidden temp file in `folder`: `os.replace` it to its name or delete it.
+  `Received.filename` is the browser's, never a safe path.
 - Path checks stay in the integration: which files a request may name, the names uploads get,
-  what a device token opens, and what to log.
+  what a device token opens.
 <!-- /agents -->

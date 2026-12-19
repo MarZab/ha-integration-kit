@@ -133,7 +133,7 @@
     "tests/kit/test_video.py": "2bfcb72aaf8c31ff",
     "tests/kit/test_websocket.py": "1796ad1b3e395c93",
     "tools/kit/.ruff.toml": "a8c013273e03de4a",
-    "tools/kit/AGENTS.md": "b1c2fd1df9f221ae",
+    "tools/kit/AGENTS.md": "*",
     "tools/kit/check": "15a612e1b0318eb5",
     "tools/kit/ci/check": "0da9804750e38b51",
     "tools/kit/ci/hassfest": "212fa809eaf5ac25",

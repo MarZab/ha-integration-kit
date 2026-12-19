@@ -68,8 +68,8 @@ The resource is a thing the integration names:
 | `shelf:jams` | one thing, as `kind:id` |
 | `shelf:*` | every thing of that kind |
 
-Nothing granted is refused, **admins included**. There are no deny rules. An admin who wants in
-can give themselves a grant, and that is logged.
+Without a grant the answer is no, **for admins too**. There are no deny rules: a grant only
+allows. An admin who wants in can give themselves a grant, and that is logged.
 
 To let admins in on purpose, grant `admins` (`ADMINS`), for example as a new thing's first
 grants. It follows Home Assistant's admin flag at each request. An admin without a person
@@ -153,43 +153,35 @@ client = await hass_ws_client(hass, hass_read_only_access_token)
 The kit's own tests are in [tests/kit/test_access.py][].
 
 <!-- agents -->
-- `_kit/access.py` is the `grants` feature: who may do what with the integration's own things.
-- A grant is who, a level and a resource.
-- Who is `person.<x>`, `EVERYONE`, `ADMINS`, `AUTOMATIONS` or `device:<id>`.
-- `ADMINS` reaches every user who is an admin at the time of asking.
-- `AUTOMATIONS` reaches calls without a user.
-- `device:<id>` reaches a voice satellite, when Assist is asked on it without a user.
-- The levels are `READ` < `CONTROL` < `EDIT`. A higher one includes the lower.
-- A resource is `kind:id` or `kind:*`. Its kind is one of the `kinds` given to
-  `async_setup_access`.
-- Nothing granted is refused, admins included. There are no deny rules.
-- `await async_setup_access(hass, DOMAIN, kinds=[...])` runs in `async_setup`. It loads the
-  grants and registers the editor's commands.
-- The first grants are set in `async_setup_entry` when `access.stored` is False: a new install,
-  an update from a version without grants, or the integration deleted and added again. Removing
-  every grant is stored too, and nothing puts them back.
-  `async_setup` does not run again when the integration is deleted and added again.
+- `_kit/access.py` (`grants` feature): a grant gives who (`person.<x>`, `EVERYONE`, `ADMINS`,
+  `AUTOMATIONS`, `device:<id>`) a level (`READ` < `CONTROL` < `EDIT`) on `kind:id` or `kind:*`.
+- Without a grant the answer is no, for admins too (grant `ADMINS`). There are no deny rules.
+- `await async_setup_access(hass, DOMAIN, kinds=[...])` runs once in `async_setup`; a kind is
+  lower-case letters and `_`.
+- A grant names a person, never a user id: for what the asker creates, grant the `person.*`
+  values of `access.subjects(who)`.
+- In a test a non-admin is `hass_read_only_user` with `hass_ws_client(hass,
+  hass_read_only_access_token)`, and sees nothing until a state links them:
+  `hass.states.async_set("person.x", "home", {"user_id": user.id})`.
+- Set the first grants in `async_setup_entry` when `access.stored` is False, not in `async_setup`,
+  which does not run again when the integration is deleted and added again.
+- Removing every grant is stored too: nothing puts the first grants back.
 - `access=Need(DOMAIN, level, lambda data: "kind:...")` works on `@command`, `@subscription`,
-  `@service`, `@tool` and `@handler`.
-- `access_of(hass, DOMAIN)` gives `can`, `require`, `visible` (lists), `async_set` (a new
-  thing's first grants), `async_remove_resource` (a removed thing's grants) and `async_listen`.
-- `access=` checks only the resource the request names. A handler that also reads or changes
-  other resources checks each with `access_of(hass, DOMAIN).require(who, level, resource)`, or
-  filters a list with `visible`.
-- `async_listen` also fires when who the grants reach changes: a user added, removed, made an
-  admin or no longer one, or a person linked to another user.
-- Grants are kept in `.storage/<domain>.access`.
-- Every change of the grants is logged with who made it.
-- A renamed person keeps their grants.
-- A removed person's grants are removed with it: Home Assistant gives its entity id to the next
-  person of the same name. The removal is logged.
-- Refusals use `exceptions.not_allowed` in `translations/en.json`. A bad grant sent to
-  `<domain>/access/set` uses `exceptions.invalid_grant`.
-- The kit has no grant editor. The panel draws its own with `<domain>/access/grants` and
-  `<domain>/access/set`, which answer admins and `edit` on the resource only.
-- Grants cannot protect entity states, events, files and backups, or an admin's automations.
-  Entities show only counts. Events stay short.
-- Every check goes through `Access.can()`. If Home Assistant gets per-user permissions of its
-  own, the kit can ask Home Assistant there first and keep its table only for what Home
-  Assistant cannot express.
+  `@service`, `@tool` and `@handler`, and checks only the resource the request names.
+- A handler that reads or changes other resources checks each with
+  `access_of(hass, DOMAIN).require(who, level, resource)`, or filters a list with `visible`.
+- Who asks: `who_of_connection` (WebSocket), `who_of_request` (HTTP view), `async_who_of_context`
+  (action) and `async_who_of_llm` (Assist tool).
+- `who_of_request` is `NOBODY` for a device token or a system user; `async_who_of_context` treats
+  a call without a user, or by a system user, as an automation (`AUTOMATIONS`).
+- Call `async_remove_resource` when a thing is removed. A removed person's grants go by themselves;
+  a removed device's grants stay, giving nobody anything.
+- `async_listen` fires after every change of the grants and of who they reach (users added,
+  removed, made admin or not, a person linked to another user): re-check there.
+- A refusal is `NotAllowed`, a `ServiceValidationError` with `exceptions.not_allowed`; a bad grant
+  sent to `<domain>/access/set` uses `exceptions.invalid_grant`. Both go in `translations/en.json`.
+- The kit has no grant editor: the panel builds one on `<domain>/access/grants` and
+  `<domain>/access/set`, which answer admins and `EDIT` on the resource only.
+- Grants cannot protect entity states, events, files and backups, or an admin's automations:
+  entities show only counts, events stay short.
 <!-- /agents -->

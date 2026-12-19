@@ -1,4 +1,5 @@
 ---
+feature: connection
 title: Polling
 ---
 
@@ -72,14 +73,15 @@ component's `tests/test_init.py` makes the service fail, checks that the sensor 
 and that it is back a minute later, before the next normal update.
 
 <!-- agents -->
-- `_kit/coordinator.py` (`connection` feature): `KitCoordinator[T]` is `DataUpdateCoordinator`
-  for one config entry: `KitCoordinator(hass, entry, name=, update_interval=, backoff=, quota=)`.
-- After a failure it tries again sooner (`Backoff`: 30 s doubling up to an hour, with jitter),
-  never later than the normal update, also without an interval; not after
-  `ConfigEntryAuthFailed`.
-- `UpdateFailed(retry_after=...)`, logging an outage once and its end once, and reauth on
-  `ConfigEntryAuthFailed` are Home Assistant's own.
-- `Quota(calls, per)` pauses polling when used up, keeps the entities' values, logs once per
-  window and keeps the count in `.storage/<domain>.<entry id>.quota`
-  (`quota_store_key(domain, entry_id)` for `async_remove_entry`).
+- `_kit/coordinator.py` (`connection` feature): `KitCoordinator[T]` is `DataUpdateCoordinator` for
+  one config entry, with `Backoff` and an optional `Quota`.
+- After a failure it retries sooner (30 s doubling up to an hour), never later than the normal
+  update; `UpdateFailed(retry_after=...)` sets the wait itself.
+- No backoff while the entry sets up (Home Assistant retries the setup), nor after
+  `ConfigEntryAuthFailed` or `ConfigEntryError`.
+- A quota counts the coordinator's refreshes only, not calls the integration makes itself (an
+  action, the config flow).
+- A spent quota pauses polling until the next window (a day starts at midnight UTC); the entities
+  keep their values.
+- Remove the quota's file in `async_remove_entry`: its key is `quota_store_key(domain, entry_id)`.
 <!-- /agents -->

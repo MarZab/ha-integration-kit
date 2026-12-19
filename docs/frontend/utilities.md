@@ -1,6 +1,6 @@
 ---
 title: Frontend utilities
-feature: panel
+feature: frontend
 ---
 
 # Frontend utilities
@@ -95,23 +95,59 @@ Frontend tests run in Vitest with happy-dom, in `frontend/test/`:
 
 | Helper | What it does |
 |---|---|
-| `fakeHass()` | answers `callWS` by message type |
+| `fakeHass()` | answers `callWS` by message type; `hass.subscribed` lists the running subscriptions and `hass.push(type, data)` sends them an event |
 | `mount()` | puts an element in the page, with a fake `hass` |
 | `settle()` | waits until the element has rendered |
 
 <!-- agents -->
-- Dates go through `dates.ts`. `loc(hass)` follows the user's profile: time zone, 12 or 24 hours,
-  `firstDay` for `weekStart`, the order for `formatDateNumeric`.
-- Texts go through `translator()` from `i18n.ts`, with English as the fallback for each key and
-  each language's plural forms (`clicks_one`, `clicks_two`, `clicks_few`, ...).
-- Shared looks are in `styles.ts`: `cardStyles` and `buttonStyles`.
-- Field events go through `fields.ts`: `valueOf(ev)`, `checkedOf(ev)`, and `options(list)` for a
-  `wa-select`.
-- `ev.target.value` is `null` for an empty `wa-input`; `valueOf(ev)` gives `""`.
-- `fillTheme()` (`ha-theme.ts`) sets the lacking theme variables once on any element, without
-  `ThemeController`'s per-page cache.
-- Buttons, fields, menus and dialogs are Web Awesome elements and Home Assistant's `ha-*`
-  versions of them (see the panel page and `Elements`).
-- Frontend tests are in `frontend/test/` (Vitest, happy-dom), using `fakeHass()`, `mount()` and
+- The kit's `ha-*` elements: `button`, `icon-button`, `switch`, `checkbox`, `slider`, `input`,
+  `select`, `dropdown(-item)`, `tab-group(-tab)`, `dialog(-footer)`, `split-panel`, `tooltip`.
+- A kit `ha-*` element is imported from `./kit/ha/<name>.js` without `ha-`: `<ha-button>` from
+  `./kit/ha/button.js`. Use it where the kit has one.
+- Every other element is Web Awesome's (`<wa-select>`), imported one by one from
+  `@home-assistant/webawesome/dist/components/<name>/<name>.js`.
+- Native `<input>` is not used. A native `<button>` takes `buttonStyles`.
+- `ha-select` does not set its own `value`: on `selected`, set `.value` from `ev.detail.value`.
+- `ha-dropdown` fires Web Awesome's `wa-select`; the chosen `<ha-dropdown-item>` is
+  `ev.detail.item`.
+- `ha-dialog` opens with `open`. On `closed` set the bound `open` back to `false`, or the dialog
+  does not open again.
+- With an `ha-dialog` open, Home Assistant's toasts stay behind it: show an action's result in the
+  dialog, or close it first.
+- The build renames every `wa-*` and kit `ha-*` element to the integration's own name
+  (`<pantry-ha-button>` in `pantry`): write the plain tag names, literally.
+- `"wa-" + name` and a name right after `${...}` are not renamed. The build fails when a plain name
+  is left in a tag, a lookup (`querySelector`) or a registration.
+- Events keep their names (`@wa-show`), and so do Home Assistant's other `ha-*` elements
+  (`ha-card`, `ha-menu-button`). Tests use the plain names.
+- Styles go in `css` blocks, where names are renamed. In plain-string CSS (`unsafeCSS(TEXT)`, a
+  `<style>`'s text) they are not, and the build warns: select by class there.
+- Icons are `@mdi/js` paths: `<wa-icon .path=${mdiX}>`, with `wa-icon` imported as Web Awesome's.
+  Icon names as strings are not used.
+- Colours come from Home Assistant's theme variables (`var(--primary-text-color)`) and
+  `cardStyles` / `buttonStyles` from `styles.ts`.
+- A Lit element that is not a `KitPanel` or `KitCard` gets the theme variables an older or newer
+  Home Assistant lacks with `new ThemeController(this, () => this.hass?.themes)`.
+- In `dates.ts` a date is a `"YYYY-MM-DD"` string (`formatDate(date, this.loc)`), not a `Date`;
+  only an instant (`formatDateTime`) takes a `Date`.
+- Dates go through `dates.ts`: `loc(hass)` follows the user's profile (time zone, 12 or 24 hours,
+  `firstDay` for `weekStart`, the order for `formatDateNumeric`).
+- Texts go through `translator()` from `i18n.ts`: English is the fallback for each key, and plural
+  forms are keys (`clicks_one`, `clicks_few`, ...).
+- An empty `wa-input`'s `value` is `null`: read field events with `valueOf(ev)` (gives `""`) and
+  `checkedOf(ev)` from `fields.ts`.
+- Each `frontend/src/*.ts` is built into a module of its own: shared code goes in a subfolder
+  (`frontend/src/pantry/`).
+- `custom_components/<domain>/frontend/` is the build's output, emptied on every build and not
+  committed. Static files go in `frontend/public/`, copied as they are.
+- A built file's URL comes from `module_url()` (`_kit/frontend.py`). `unversioned=True` also serves
+  the files uncached at `/<domain>_static/<file>`, a URL that stays the same.
+- `async_serve_frontend` and `async_setup_cards` raise `FrontendMissing` when the build is missing;
+  `async_setup_entry` turns it into a `ConfigEntryError` (`exceptions.frontend_missing`).
+- The frontend tasks run `npm install` when `package-lock.json` is missing or behind
+  `package.json`; commit the changed lock. CI runs `npm ci` and fails when the two disagree.
+- Frontend tests are in `frontend/test/` (Vitest, happy-dom), with `fakeHass()`, `mount()` and
   `settle()` from `frontend/test/kit/`.
+- A test of live updates reads `hass.subscribed` and sends an event with
+  `hass.push("<domain>/subscribe", data)`.
 <!-- /agents -->

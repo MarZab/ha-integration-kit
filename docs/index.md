@@ -26,7 +26,7 @@ way, the way Home Assistant's core integrations do.
 | It is deleted, and must leave no clutter but keep people's records | [Cleanup on delete](backend/utilities.md#when-the-integration-is-deleted) |
 | It is checked | [Tasks](tasks.md) |
 | It is tried before a release | [A dev Home Assistant](dev.md) |
-| It is released | [Releases](release.md) |
+| It is released | [Releases and CI](release.md) |
 
 Smaller pieces are on the utility pages of the [backend](backend/utilities.md) and the
 [frontend](frontend/utilities.md).
