@@ -1334,6 +1334,28 @@ LACKING = {
 }
 
 
+def test_the_oldest_home_assistant_without_hacs_json(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ci:oldest-ha (kit:ha minimum): hacs.json's homeassistant, and without a hacs.json (no
+    HACS step, no GitHub CI) the min_ha_version answer."""
+    import importlib.util
+
+    path = ROOT / "template" / "tools" / "kit" / "scripts" / "ha_upgrade.py"
+    spec = importlib.util.spec_from_file_location("ha_upgrade_under_test", path)
+    assert spec
+    assert spec.loader
+    ha_upgrade = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ha_upgrade)
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(SystemExit, match="no oldest Home Assistant"):
+        ha_upgrade.hacs_minimum()
+    (tmp_path / ".copier-answers.yml").write_text("domain: demo\nmin_ha_version: 2026.11.0\n")
+    assert ha_upgrade.hacs_minimum() == "2026.11.0"
+    (tmp_path / "hacs.json").write_text('{"homeassistant": "2026.12.0"}')
+    assert ha_upgrade.hacs_minimum() == "2026.12.0"
+
+
 def _release_repo(
     template: Path, tmp_path: Path, **settings: object
 ) -> tuple[Path, dict[str, str]]:

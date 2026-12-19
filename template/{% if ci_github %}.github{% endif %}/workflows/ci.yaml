@@ -1,0 +1,81 @@
+# From ha-integration-kit: `mise run kit:update` rewrites this file.
+name: ci
+
+# Every ci:* task (the kit's, kit.toml's [ci] checks, and the component's in tools/tasks/ci/),
+# each a job of its own named as the task, and HACS's validation ([ci.github] steps: hacs).
+# The first job lists them (tools/kit/scripts/ci_settings.py); a job with nothing to run is
+# skipped, which counts as passed where a check is required.
+# Run it by hand (Actions, Run workflow) to check against new hassfest or HACS rules without a push.
+# release.yaml runs it on a release tag before anything is published.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+# A newer push to a pull request stops the run of the older one. Every other run (main, a release
+# tag, by hand) is a group of its own and always finishes.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  settings:
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.read.outputs.run }}
+      steps: ${{ steps.read.outputs.steps }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          install: false # mise only: listing the tasks needs no tools
+      - id: read
+        run: python3 tools/kit/scripts/ci_settings.py >> "$GITHUB_OUTPUT"
+
+  # Each ci:* task, after `mise run setup -- --locked` (uv.lock must be as committed; a task may
+  # then change it, as a trial on another Home Assistant does, without committing). The dev Home
+  # Assistant's log when it fails (a task that started it: mise run dev:up).
+  run:
+    needs: settings
+    if: needs.settings.outputs.run != '[]'
+    name: ${{ matrix.task }}
+    strategy:
+      fail-fast: false
+      matrix:
+        task: ${{ fromJSON(needs.settings.outputs.run) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TASK: ${{ matrix.task }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - run: mise run setup -- --locked
+      - run: mise run "$TASK"
+      - if: failure()
+        name: Home Assistant log
+        run: |
+          if mise tasks info dev:logs >/dev/null 2>&1; then
+            mise run dev:logs -- --no-color --tail 300 || true
+          fi
+
+  # HACS's validation of the repository (the `hacs` step, which also brings hacs.json). It
+  # follows its branch on purpose: the rules are HACS's current ones.
+  hacs:
+    needs: settings
+    if: contains(fromJSON(needs.settings.outputs.steps), 'hacs')
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - uses: hacs/action@main # zizmor: ignore[unpinned-uses]
+        with:
+          category: integration

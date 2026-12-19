@@ -1,7 +1,5 @@
 {
   "files": {
-    ".github/workflows/ci.yaml": "719c5c4dbfb929e5",
-    ".github/workflows/next-home-assistant.yaml": "d8116eb1d9ddf6ff",
     ".github/workflows/release.yaml": "7a304aefed894b17",
     "custom_components/{domain}/_kit/__init__.py": "e85057fddd1a57b0",
     "custom_components/{domain}/_kit/access.py": "7a0085c40fced75a",
@@ -127,7 +125,10 @@
     "tests/kit/test_websocket.py": "9f600fee24f2de79",
     "tools/kit/.ruff.toml": "a8c013273e03de4a",
     "tools/kit/AGENTS.md": "b1c2fd1df9f221ae",
-    "tools/kit/check": "2f25249826f15192",
+    "tools/kit/check": "15a612e1b0318eb5",
+    "tools/kit/ci/check": "0da9804750e38b51",
+    "tools/kit/ci/hassfest": "212fa809eaf5ac25",
+    "tools/kit/ci/oldest-ha": "0bba745ddcb29dd6",
     "tools/kit/clean": "a9201488797d8f32",
     "tools/kit/compose.yaml": "49981f629b98e816",
     "tools/kit/dev/card": "e664cdb82d58497a",
@@ -171,6 +172,8 @@
     "tools/kit/setup": "9613d53aaa29e748",
     "tools/kit/test": "796b7d2fbfe04c00",
     "tools/kit/type": "9124ca0d8374c735",
+    "tools/kit/weekly/beta": "06a304f38485acdc",
+    "tools/kit/weekly/stable": "c986e231cf07311b",
     "tsconfig.json": "a272e4a8797e1047",
     "vite.config.ts": "af1f6e512aeb8665"
   },
@@ -190,6 +193,15 @@
       "tests/kit/test_cards.py",
       "tools/kit/dev/card",
       "tools/kit/scripts/card_check.py"
+    ],
+    "ci_check": [
+      "tools/kit/ci/check"
+    ],
+    "ci_hassfest": [
+      "tools/kit/ci/hassfest"
+    ],
+    "ci_oldest_ha": [
+      "tools/kit/ci/oldest-ha"
     ],
     "connection": [
       "custom_components/{domain}/_kit/connection.py",
@@ -326,9 +338,6 @@
       "custom_components/{domain}/_kit/imaging.py",
       "tests/kit/test_imaging.py"
     ],
-    "next_ha": [
-      ".github/workflows/next-home-assistant.yaml"
-    ],
     "panel": [
       "custom_components/{domain}/_kit/panel.py",
       "tests/kit/test_panel.py",
@@ -346,6 +355,12 @@
     "websocket": [
       "custom_components/{domain}/_kit/websocket.py",
       "tests/kit/test_websocket.py"
+    ],
+    "weekly_beta": [
+      "tools/kit/weekly/beta"
+    ],
+    "weekly_stable": [
+      "tools/kit/weekly/stable"
     ]
   }
 }

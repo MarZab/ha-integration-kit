@@ -24,6 +24,24 @@
 - Fixed: `hacs.json` asked for a release zip that nothing published, with a frontend and
   `release = "tag"` or `"none"`. The zip keys are written only with a GitHub release.
 
+### CI
+
+- **CI checks are tasks.** `[ci]` in `kit.toml` has `checks` and `weekly`: the kit's
+  `ci:check`, `ci:oldest-ha`, `ci:hassfest`, `weekly:stable` and `weekly:beta` (all by default).
+  CI runs every `ci:*` task and weekly every `weekly:*` task, each a job named as the task; a
+  component adds its own in `tools/tasks/ci/` or `tools/tasks/weekly/` (such as e2e, which was
+  a fixed job). `weekly.yaml` replaces `next-home-assistant.yaml` and the `next_ha` feature.
+- **`[ci.github]`: CI on GitHub**; no block: no `.github/`. Its `steps`, each on its own:
+  `hacs`, `codeql` (Python, TypeScript and the workflows), `dependabot` (security updates
+  only), `dependency_review`, `scorecard` (not by default: it grades review habits a
+  one-person repository cannot meet). It needs a repository on github.com: with another
+  host's URL it is off by default, and asking for it is refused.
+- A newer push to a pull request stops its older CI run; other runs always finish.
+- Fixed: `ci:oldest-ha` always failed without a `hacs.json`. It reads `min_ha_version` from
+  `.copier-answers.yml` then.
+- Fixed: `weekly.yaml` ran `setup` without `--locked` and printed no dev Home Assistant log,
+  unlike `ci.yaml`.
+
 ## 2026.12.2.1
 
 ### Fixed
