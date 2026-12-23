@@ -20,7 +20,8 @@ dev = [
 test = [
   # Home Assistant's own test package: it pins homeassistant (and pytest) to the version the
   # tests run on{% if dev %}; the dev HA runs the same{% endif %}.
-  "pytest-homeassistant=={{ ha_version }}",
+  # Its bluetooth extra pins habluetooth, which its fixtures patch; without it uv takes the newest.
+  "pytest-homeassistant[bluetooth]=={{ ha_version }}",
   "pytest-cov",  # mise run check's coverage
   "pytest-timeout",  # a hung test fails instead of blocking CI
 {%- if frontend %}

@@ -2,6 +2,10 @@
 
 ## 2026.12.2.3
 
+- Fixed: every test of a newly generated component failed at setup. Nothing pinned `habluetooth`,
+  so a new `uv.lock` took a version that Home Assistant's test package does not work with. The
+  test group has `pytest-homeassistant[bluetooth]` now, which pins the right one. An existing
+  component adds `[bluetooth]` in its `pyproject.toml` before it renews `uv.lock`.
 - `jdx/mise-action` 5.6.0 in every workflow (was 5.5.0).
 - Fixed: reads of a component's database at the same time could get each other's rows, such as an
   empty list or a missing value. `DatabaseAccess` now runs one call at a time. A component with a

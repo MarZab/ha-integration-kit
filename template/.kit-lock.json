@@ -166,7 +166,7 @@
     "tools/kit/scripts/dev_token.py": "5d1d99f0c20c58fb",
     "tools/kit/scripts/devenv.py": "e9260bfef33c0f07",
     "tools/kit/scripts/devha.py": "9a097e44f5a2fe2f",
-    "tools/kit/scripts/ha_upgrade.py": "372bd674a00db2f8",
+    "tools/kit/scripts/ha_upgrade.py": "48d07e02ea20785f",
     "tools/kit/scripts/kit.py": "2e092ac7b731a913",
     "tools/kit/scripts/kit_status.py": "c13bb7520fd0c5ce",
     "tools/kit/scripts/kitlock.py": "2bc9207a847148a4",
