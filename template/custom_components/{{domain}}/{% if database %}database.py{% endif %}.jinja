@@ -1,8 +1,8 @@
 {%- set cls = domain | replace('_', ' ') | title | replace(' ', '') -%}
 """{{ name }}'s database: its tables, and the store the rest of the integration calls.
 
-`Database` is plain synchronous code on one connection. `{{ cls }}Store` runs each of its calls
-in the executor, one write at a time (_kit/database.py). The table here is the starter's:
+`Database` is plain synchronous code on one connection. `{{ cls }}Store` runs its calls
+in the executor, one at a time (_kit/database.py). The table here is the starter's:
 replace it with the integration's own."""
 
 from __future__ import annotations

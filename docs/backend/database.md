@@ -144,7 +144,7 @@ misreads newer data.
 ## Reading and writing
 
 A store has two halves. The database's own calls are plain synchronous Python on one
-connection. `DatabaseAccess` runs each of them in the executor and writes one at a time:
+connection. `DatabaseAccess` runs them in the executor, one at a time:
 
 ```python
 from ._kit.database import DatabaseAccess
@@ -179,6 +179,10 @@ class PlantsStore:
 
 A new component with the feature starts with this in `database.py` (one example table to
 replace), opened and closed in `__init__.py`, with `backup.py` and the file kept on removal.
+
+Calls wait for each other because they share the connection: Python's `sqlite3` mixes up the rows
+of two threads that run the same query on one connection. A slow query holds up the others, so
+keep network requests and other slow work out of `run`.
 
 The store lives as long as the config entry:
 
@@ -223,7 +227,7 @@ When rows are read into a dataclass, test that the dataclass and the table have 
 be stored.
 
 <!-- agents -->
-- `_kit/database.py` (`DatabaseAccess`: executor, one write at a time), `sqlite.py`
+- `_kit/database.py` (`DatabaseAccess`: executor, one call at a time), `sqlite.py`
   (`open_database`: versions, upgrades), `rows.py` (tables as Python), `backup.py` (writes wait during a backup).
 - The file is `hass.config.path(DOMAIN, "<name>.db")`, also listed in `kept` of `remove.py`.
 - A new component has `database.py` (one example table, the store, `database_path`), `backup.py`,
@@ -232,7 +236,8 @@ be stored.
   `async_pre_backup, async_post_backup = hold_writes_during_backup(DOMAIN, lambda e:
   e.runtime_data.access)`.
 - Every database call goes through `DatabaseAccess.run` (reads) or `.write`, never in the event
-  loop.
+  loop. Never use the connection around it, such as with `hass.async_add_executor_job`: two threads
+  on one connection get each other's rows. Slow work beside the database does not go into `run`.
 - The connection is autocommit: a write of several statements runs `BEGIN`/`COMMIT` in one call.
   `writing()` holds the write lock across several `run` calls; it opens no transaction.
 - Bump the schema version for every change older code would misread (a changed or added column);

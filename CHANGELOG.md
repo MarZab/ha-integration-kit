@@ -3,6 +3,10 @@
 ## 2026.12.2.3
 
 - `jdx/mise-action` 5.6.0 in every workflow (was 5.5.0).
+- Fixed: reads of a component's database at the same time could get each other's rows, such as an
+  empty list or a missing value. `DatabaseAccess` now runs one call at a time. A component with a
+  lock of its own around the connection was not affected.
+- Fixed: a write or a close could start while a read whose caller was cancelled still ran.
 
 ## 2026.12.2.2
 
