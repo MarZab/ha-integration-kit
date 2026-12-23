@@ -1,6 +1,10 @@
 # Changelog
 
-## 2026.12.2.3
+## 2026.12.3
+
+Built for Home Assistant 2026.12.3 (frontend 20261125.7), the release the tests and the dev
+Home Assistant run on; still supports 2026.12.0 and up. A component moves its own tests and
+dev Home Assistant with `mise run kit:ha -- 2026.12.3`.
 
 - Fixed: every test of a newly generated component failed at setup. Nothing pinned `habluetooth`,
   so a new `uv.lock` took a version that Home Assistant's test package does not work with. The
