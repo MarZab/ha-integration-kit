@@ -1881,6 +1881,30 @@ def test_the_oldest_home_assistant_without_hacs_json(
     assert ha_upgrade.hacs_minimum() == "2026.12.0"
 
 
+def test_kit_ha_moves_a_pin_with_an_extra(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The template pins pytest-homeassistant[bluetooth]: kit:ha reads and moves it, and the "]"
+    of the extra does not end the test group, so the pins after it are still relaxed."""
+    import importlib.util
+
+    path = ROOT / "template" / "tools" / "kit" / "scripts" / "ha_upgrade.py"
+    spec = importlib.util.spec_from_file_location("ha_upgrade_under_test", path)
+    assert spec
+    assert spec.loader
+    ha_upgrade = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ha_upgrade)
+    monkeypatch.chdir(tmp_path)
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_text(
+        'test = [\n  "pytest-homeassistant[bluetooth]==2026.12.2",\n  "ha-ffmpeg==3.2.2",\n]\n'
+    )
+    assert ha_upgrade.tested() == "2026.12.2"
+    ha_upgrade.set_pins({"pytest-homeassistant": "2026.12.3"})
+    assert ha_upgrade.relax_pins({"pytest-homeassistant"}) == ["ha-ffmpeg"]
+    assert pyproject.read_text() == (
+        'test = [\n  "pytest-homeassistant[bluetooth]==2026.12.3",\n  "ha-ffmpeg",\n]\n'
+    )
+
+
 def _release_repo(
     template: Path, tmp_path: Path, **settings: object
 ) -> tuple[Path, dict[str, str]]:

@@ -71,7 +71,8 @@ def set_pins(pins: dict[str, str]) -> None:
     pyproject = Path("pyproject.toml")
     text = pyproject.read_text()
     for name, version in pins.items():
-        text = re.sub(rf'"{re.escape(name)}==[^"]*"', f'"{name}=={version}"', text)
+        # with its extras, if any: "pytest-homeassistant[bluetooth]==..."
+        text = re.sub(rf'"({re.escape(name)}(?:\[[^\]]*\])?)==[^"]*"', rf'"\g<1>=={version}"', text)
     pyproject.write_text(text)
 
 
@@ -98,7 +99,7 @@ def relax_pins(keep: set[str]) -> list[str]:
         return f'"{name}"'
 
     start = text.find("test = [")
-    end = text.find("]", start)
+    end = text.find("\n]", start)  # not the "]" of an extra
     if start < 0:
         return relaxed
     group = re.sub(r'"([A-Za-z0-9_.\-]+)==[^"]*"', relax, text[start:end])
@@ -108,7 +109,9 @@ def relax_pins(keep: set[str]) -> list[str]:
 
 def tested() -> str | None:
     """The pytest-homeassistant version pyproject.toml pins (the release the tests run on)."""
-    found = re.search(r'"pytest-homeassistant==([^"]+)"', Path("pyproject.toml").read_text())
+    found = re.search(
+        r'"pytest-homeassistant(?:\[[^\]]*\])?==([^"]+)"', Path("pyproject.toml").read_text()
+    )
     return found.group(1) if found else None
 
 
