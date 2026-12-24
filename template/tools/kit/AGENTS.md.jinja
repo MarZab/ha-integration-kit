@@ -329,10 +329,15 @@ More: https://marzab.github.io/ha-integration-kit/backend/http/
 - The XMP crop applies only with `use_crop=True`; the EXIF orientation always.
 - `ImageError(key, **placeholders)` is a translation key: map it to a translated Home Assistant
   error, with each key it surfaces under `exceptions` in `translations/en.json`.
-- Every cache file is `<64 hex>.jpg`, MP4s too: the content type comes from the caller.
+- Every cache file is `<64 hex>.jpg`, MP4s too: the content type comes from the caller. Take the file
+  from `variant.path`, not from the folder and key; it can be `None`, or evicted before it is opened.
 - Keep the cache under `.cache/<domain>/`: backups skip it and removing the integration clears it.
 - A budget below the working set makes a repeating scan all misses; a budget of 0 turns it off.
 - Bump imaging's `VERSION` when `render()` output changes; video's variants in the cache stay.
+- Public for an editor of JPEG metadata: `jpeg_segments`, `is_exif`, `is_xmp`,
+  `STANDALONE_MARKERS`, `crs_prefix`, `valid_orientation` and `picture_unreadable`. A `_kit` name
+  that starts with an underscore can change in any release.
+- `crs_prefix` returns the prefix as the packet has it: a pattern needs `re.escape` around it.
 - HEIC: add `pillow-heif` to the manifest (pinned in the `test` group) and call
   `pillow_heif.register_heif_opener()` once at setup, or a HEIC is `picture_unreadable`.
 

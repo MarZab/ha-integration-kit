@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026.12.3.1
+
+- **A variant has the path of its file**, `variant.path`, for serving a video in parts. Use it
+  rather than building the file's name from the key.
+- **What an editor of JPEG metadata needs is public**, and on the
+  [Pictures](https://marzab.github.io/ha-integration-kit/backend/imaging/) page. In
+  `_kit/imaging.py`: `jpeg_segments`, `is_exif`, `is_xmp`, `valid_orientation` (these had a leading
+  underscore), `STANDALONE_MARKERS` (was `_NO_LENGTH`) and `crs_prefix` (was `_xmp_prefix`; it
+  returns the prefix as written, no longer escaped for a regular expression). In
+  `_kit/variants.py`: `picture_unreadable` (was `_unreadable`).
+
 ## 2026.12.3
 
 Built for Home Assistant 2026.12.3 (frontend 20261125.7), the release the tests and the dev
