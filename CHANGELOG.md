@@ -23,6 +23,8 @@
 - Fixed: `mise run hassfest` failed with a `FileNotFoundError` when the Python of its cached
   environment was gone, as in a folder used on a Mac and in a sandbox. It makes the environment
   again.
+- `jdx/mise-action` 5.6.2 in every workflow (was 5.6.0): it checks the mise it downloads more
+  strictly. In a workflow of the component's own, change it yourself.
 - **A poster can keep the video's shape**: `poster(..., fit="contain")`, as `render()` does with a
   picture. Drop your own code that works the size out from `inspect()`. Another `fit` is the new
   error `video_invalid_fit` (`fit`, `allowed`): add it to `exceptions` in the translations.

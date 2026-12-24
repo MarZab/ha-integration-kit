@@ -1,13 +1,13 @@
 {
   "files": {
     ".github/dependabot.yml": "589b585cbcb68f6f|90d011578ae803e9",
-    ".github/workflows/ci.yaml": "51d9181359f5959a",
+    ".github/workflows/ci.yaml": "81363876f13ea06b",
     ".github/workflows/codeql.yaml": "e6a01ffca6eeda79|941778789bed3367|c43778ec7b5f33ad|60b69e4451822ab9",
     ".github/workflows/dependency-review.yaml": "8c7a3a9529de7695|276418c65198301f",
-    ".github/workflows/release-on-merge.yaml": "d8908b7c5a6dfa01",
-    ".github/workflows/release.yaml": "f5b8b956b98c797d",
+    ".github/workflows/release-on-merge.yaml": "a9498f64901f8c0f",
+    ".github/workflows/release.yaml": "faef9b0ba4ccabf4",
     ".github/workflows/scorecard.yaml": "542e526ae2ae1795",
-    ".github/workflows/weekly.yaml": "274d108f075bd5f9",
+    ".github/workflows/weekly.yaml": "d375650519334855",
     "custom_components/{domain}/_kit/__init__.py": "e85057fddd1a57b0",
     "custom_components/{domain}/_kit/access.py": "0e14f38024a2b05a",
     "custom_components/{domain}/_kit/backup.py": "5b59ac4791a59834",
