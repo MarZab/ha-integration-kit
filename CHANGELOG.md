@@ -2,6 +2,14 @@
 
 ## 2026.12.3.1
 
+- **Toasts with an action, such as Undo**: `this.showToast({ text, action, error })` on a
+  `KitPanel`, `showToast(this, {...})` in any other element. Unlike Home Assistant's toasts, its
+  button also works while a panel's `ha-dialog` is open, and in another modal, such as a
+  `wa-drawer`, that says it is open with `setModalOpen()`. On the
+  [Panel](https://marzab.github.io/ha-integration-kit/frontend/panel/) page.
+- A `KitPanel` has the attribute `narrow` on narrow screens, for styles: `:host([narrow])`.
+- Fixed: a panel or card did not load until Home Assistant restarted, when the integration was
+  deleted while its files were being set up, such as when it is added again at once.
 - Fixed: `::part(wa-input)` on an `ha-input` styled nothing in a production build. The build renamed
   the part's name in the css like an element's, but the element still exports `wa-input`. Names
   inside `::part()` now stay as they are.

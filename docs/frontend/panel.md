@@ -148,16 +148,61 @@ Events keep their names, such as `@wa-show`. Tests use the plain names.
 
 The elements, layout classes and icons, with code for each, are on [Elements](elements.md).
 
-### Dialogs and toasts
+### Toasts
 
-Home Assistant's toasts, such as "Saved", do not work with a panel's `ha-dialog` open:
+Source: [frontend/src/kit/toast.ts][] · tests: [frontend/test/kit/toast.test.ts][]
 
-| The toast is shown | What happens |
+A toast is a short message at the bottom of the panel, such as what was just done:
+
+```ts
+this.showToast({
+  text: "Deleted plum jam",
+  action: { label: "Undo", run: () => this.restore(id) },
+});
+```
+
+| Field | What it does |
 |---|---|
-| before the dialog opened | it stays behind the dialog |
-| while the dialog is open | it shows above the dialog, but its buttons do not respond until the dialog closes |
+| `text` | the message |
+| `action` | a button; using it closes the toast. An error that `run` throws, or its promise rejects with, is shown as a toast, after a newer one if there is one |
+| `error` | the error colour, read out at once by screen readers, shown for 10 seconds |
+| `duration` | how long it is shown, in milliseconds; 6 seconds by default |
 
-Show what a dialog's action did inside the dialog, or close the dialog before showing a toast.
+One toast is shown at a time: a new one takes its place. Its time stops while it is pointed at or
+focused, and then starts again. Without an action it has a close button. It outlives a dialog it was
+shown in, also when the panel removes that dialog in the same step, and goes when its panel does.
+
+An element that is not a `KitPanel` calls `showToast(this, {...})` from `./kit/toast.js`. The toast
+belongs to the panel that element is in. The element has to be on the page: when the change can
+remove it, such as a row of a list, give the panel instead of `this`.
+`closeToast()` closes the toast early. A panel with a bar at the bottom moves toasts above it with
+`--kit-toast-bottom`, the distance from the bottom:
+
+```ts
+static styles = [KitPanel.styles, css`:host([narrow]) { --kit-toast-bottom: 84px; }`];
+```
+
+`--kit-toast-top` puts them at the top instead, that far from the edge, for example over a camera
+view whose controls are at the bottom.
+
+While an `ha-dialog` is open the toast is inside it, because the browser makes everything outside
+a modal inert. Any other modal element, such as a `wa-drawer`, has to say when it is open, or the
+toast's button does not respond:
+
+```ts
+html`<wa-drawer
+  @wa-show=${(e: Event) => e.target === e.currentTarget && setModalOpen(e.currentTarget as HTMLElement, true)}
+  @wa-after-hide=${(e: Event) => e.target === e.currentTarget && setModalOpen(e.currentTarget as HTMLElement, false)}
+></wa-drawer>`;
+```
+
+One that is already open when it is first drawn, such as after a reload at its address, sends no
+`wa-show`. Call `setModalOpen(drawer, true)` for it once the panel's `updateComplete` resolves:
+before that it is not on the page yet, and the call does nothing.
+
+Use this rather than Home Assistant's own toasts (`hass-notification`), which do not work with a
+panel's `ha-dialog` open. One shown before the dialog stays behind it. One shown while it is open
+is above it, but its buttons do not respond.
 
 ## Styles
 
