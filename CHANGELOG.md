@@ -2,6 +2,19 @@
 
 ## 2026.12.3.1
 
+- Fixed: `::part(wa-input)` on an `ha-input` styled nothing in a production build. The build renamed
+  the part's name in the css like an element's, but the element still exports `wa-input`. Names
+  inside `::part()` now stay as they are.
+- `npx vite build` works without mise: when `DOMAIN` is not set, the build takes the only
+  integration in `custom_components/`.
+- Fixed: `mise run kit:update` left `uv.lock` behind when it changed the pins in `pyproject.toml`,
+  and `kit:ha` kept a component on kit commits after a newer kit release was out. `kit:ha` now also
+  names the files an update left conflicts in. The scripts a component has do the update, so coming
+  to this release, run `uv lock` yourself after `kit:update`, and use
+  `mise run kit:ha 2026.12.3 --vcs-ref v2026.12.3.1` when the component is on kit commits.
+- Fixed: `mise run hassfest` failed with a `FileNotFoundError` when the Python of its cached
+  environment was gone, as in a folder used on a Mac and in a sandbox. It makes the environment
+  again.
 - **A poster can keep the video's shape**: `poster(..., fit="contain")`, as `render()` does with a
   picture. Drop your own code that works the size out from `inspect()`. Another `fit` is the new
   error `video_invalid_fit` (`fit`, `allowed`): add it to `exceptions` in the translations.
@@ -37,8 +50,8 @@ dev Home Assistant with `mise run kit:ha -- 2026.12.3`.
 
 - Fixed: every test of a newly generated component failed at setup. Nothing pinned `habluetooth`,
   so a new `uv.lock` took a version that Home Assistant's test package does not work with. The
-  test group has `pytest-homeassistant[bluetooth]` now, which pins the right one. An existing
-  component adds `[bluetooth]` in its `pyproject.toml` before it renews `uv.lock`.
+  test group has `pytest-homeassistant[bluetooth]` now, which pins the right one. `kit:update`
+  brings it to an existing component: renew `uv.lock` afterwards.
 - `jdx/mise-action` 5.6.0 in every workflow (was 5.5.0).
 - Fixed: reads of a component's database at the same time could get each other's rows, such as an
   empty list or a missing value. `DatabaseAccess` now runs one call at a time. A component with a

@@ -102,7 +102,7 @@
     "frontend/test/kit/wa-icon.test.ts": "8e89741dabfab192",
     "frontend/test/kit/webawesome-css.test.ts": "f39b4175853fcbfa",
     "frontend/test/kit/webawesome-styles.test.ts": "6269833f7ebffc5e",
-    "frontend/test/kit/webawesome.test.ts": "7dc44e34562462c8",
+    "frontend/test/kit/webawesome.test.ts": "81b437916a85cf09",
     "tests/kit/__init__.py": "9118b693327dc7c7",
     "tests/kit/fixtures/stores/AccessStore/v1.1.json": "b7a2cccd835c2b7e",
     "tests/kit/fixtures/stores/QuotaStore/v1.1.json": "0f6561297a63d0ea",
@@ -166,8 +166,8 @@
     "tools/kit/scripts/dev_token.py": "5d1d99f0c20c58fb",
     "tools/kit/scripts/devenv.py": "e9260bfef33c0f07",
     "tools/kit/scripts/devha.py": "9a097e44f5a2fe2f",
-    "tools/kit/scripts/ha_upgrade.py": "48d07e02ea20785f",
-    "tools/kit/scripts/kit.py": "2e092ac7b731a913",
+    "tools/kit/scripts/ha_upgrade.py": "538e31ef068c7812",
+    "tools/kit/scripts/kit.py": "74dccfa355d6856f",
     "tools/kit/scripts/kit_status.py": "c13bb7520fd0c5ce",
     "tools/kit/scripts/kitlock.py": "2bc9207a847148a4",
     "tools/kit/scripts/panel_check.py": "4ad90e86427aa6fd",
@@ -177,14 +177,14 @@
     "tools/kit/scripts/release_notes.py": "010d01e290da36db",
     "tools/kit/scripts/release_zip.py": "2738fce42987b8e2",
     "tools/kit/scripts/screenshot.py": "e3cdeb5bdba12f54",
-    "tools/kit/scripts/webawesome.ts": "771a4fa6789bbd10",
+    "tools/kit/scripts/webawesome.ts": "bb53ce72b3da6f1b",
     "tools/kit/setup": "9613d53aaa29e748",
     "tools/kit/test": "796b7d2fbfe04c00",
     "tools/kit/type": "9124ca0d8374c735",
     "tools/kit/weekly/beta": "06a304f38485acdc",
     "tools/kit/weekly/stable": "c986e231cf07311b",
     "tsconfig.json": "a272e4a8797e1047",
-    "vite.config.ts": "af1f6e512aeb8665"
+    "vite.config.ts": "2db40dd3ac7eceaf"
   },
   "needs": {
     "actions": [
