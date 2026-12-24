@@ -1996,7 +1996,9 @@ def test_kit_ha_stops_at_conflicts_and_names_the_files(
     git(tmp_path, "checkout", "-q", "main")
     pyproject.write_text("a = 3\n")
     git(tmp_path, "commit", "-qam", "own")
-    subprocess.run(["git", "merge", "-q", "kit"], capture_output=True, check=False)
+    with pytest.raises(subprocess.CalledProcessError):
+        git(tmp_path, "merge", "-q", "kit")
+    assert ha_upgrade.conflicted() == ["pyproject.toml"]
     (tmp_path / "hacs.json.rej").write_text("")  # copier's --conflict rej
     real, ran = subprocess.run, []
 
