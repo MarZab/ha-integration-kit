@@ -112,8 +112,9 @@ Frontend tests run in Vitest with happy-dom, in `frontend/test/`:
   `ev.detail.item`.
 - `ha-dialog` opens with `open`. On `closed` set the bound `open` back to `false`, or the dialog
   does not open again.
-- With an `ha-dialog` open, Home Assistant's toasts stay behind it: show an action's result in the
-  dialog, or close it first.
+- A message such as "Deleted", with or without Undo, is `this.showToast({ text, action, error })` on
+  a `KitPanel`, or `showToast(this, {...})` from `./kit/toast.js`. Not Home Assistant's
+  `hass-notification`: with an `ha-dialog` open its buttons do not respond.
 - The build renames every `wa-*` and kit `ha-*` element to the integration's own name
   (`<pantry-ha-button>` in `pantry`): write the plain tag names, literally.
 - `"wa-" + name` and a name right after `${...}` are not renamed. The build fails when a plain name

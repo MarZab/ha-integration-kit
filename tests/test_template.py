@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import tomllib
+from typing import Any
 
 from copier import run_copy, run_update
 import pytest
@@ -1494,6 +1495,57 @@ def test_npm_installs_when_the_lock_is_behind_package_json(
     assert calls == ["ci"]
 
 
+def test_hassfest_makes_its_environment_again_when_its_python_is_dead(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A folder used on a Mac and in a sandbox: the cached environment is complete, but its
+    python links to an interpreter the other machine has."""
+    kit = kit_module()
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("HASSFEST_VERSION", "2026.12.3")
+    monkeypatch.setenv("DOMAIN", "demo_thing")
+    monkeypatch.setattr(kit, "python_runs", lambda path: path.exists())
+    cache = tmp_path / ".cache" / "hassfest"
+    (cache / "core-2026.12.3").mkdir(parents=True)
+    venv = cache / "venv-2026.12.3"
+    python = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    calls: list[str] = []
+
+    def run(*command: object, **_: object) -> None:
+        args = [str(part) for part in command]
+        if args[:2] == ["uv", "venv"]:
+            calls.append("venv")
+            python.parent.mkdir(parents=True)
+            shutil.copy(sys.executable, python)
+        elif "script.hassfest" in args:
+            calls.append("hassfest")
+
+    monkeypatch.setattr(kit, "run", run)
+    assert kit.hassfest([]) == 0
+    assert kit.hassfest([]) == 0
+    assert calls == ["venv", "hassfest", "hassfest"]  # kept while its python runs
+
+    python.unlink()
+    python.symlink_to(tmp_path / "gone" / "python3.14")
+    assert kit.hassfest([]) == 0
+    assert calls[3:] == ["venv", "hassfest"]
+    assert python.exists()
+
+
+def test_a_python_that_does_not_start_does_not_run(tmp_path: Path) -> None:
+    kit = kit_module()
+    assert kit.python_runs(Path(sys.executable))
+    assert not kit.python_runs(tmp_path / "missing")
+    dead = tmp_path / "dead"
+    dead.symlink_to(tmp_path / "gone")
+    assert not kit.python_runs(dead)
+    if os.name != "nt":
+        other = tmp_path / "other-system"  # a binary of another system
+        other.write_bytes(b"\xcf\xfa\xed\xfe" + bytes(64))
+        other.chmod(0o755)
+        assert not kit.python_runs(other)
+
+
 def kitlock_module():  # type: ignore[no-untyped-def]
     """The template's tools/kit/scripts/kitlock.py, loaded on its own."""
     import importlib.util
@@ -1879,6 +1931,113 @@ def test_the_oldest_home_assistant_without_hacs_json(
     assert ha_upgrade.hacs_minimum() == "2026.11.0"
     (tmp_path / "hacs.json").write_text('{"homeassistant": "2026.12.0"}')
     assert ha_upgrade.hacs_minimum() == "2026.12.0"
+
+
+@pytest.mark.parametrize(
+    ("commit", "newest", "stays"),
+    [
+        ("v2026.12.2.2-2-ga4debee", "v2026.12.2.2", True),  # commits after the newest release
+        ("v2026.12.2.2-2-ga4debee", None, True),  # the kit cannot be reached
+        ("v2026.12.2.2-2-ga4debee", "v2026.12.3.1", False),  # a release came since
+        ("v2026.12.2.2", "v2026.12.3.1", False),
+    ],
+)
+def test_kit_ha_goes_to_a_newer_kit_release(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, commit: str, newest: str | None, stays: bool
+) -> None:
+    """A component on kit commits after a release stays on them only until a newer release."""
+    monkeypatch.syspath_prepend(str(ROOT / "template" / "tools" / "kit" / "scripts"))
+    ha_upgrade, kit_status = (importlib.import_module(m) for m in ("ha_upgrade", "kit_status"))
+    monkeypatch.setattr(kit_status, "newest_tag", lambda src: newest)
+    answers = f"_commit: {commit}\n_src_path: gh:MarZab/ha-integration-kit\n"
+    assert ha_upgrade.kit_version(answers) == (["--vcs-ref", commit] if stays else [])
+
+
+def test_kit_ha_gives_copier_its_arguments_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.syspath_prepend(str(ROOT / "template" / "tools" / "kit" / "scripts"))
+    ha_upgrade = importlib.import_module("ha_upgrade")
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".copier-answers.yml").write_text("_commit: v2026.12.2\npanel: false\n")
+    ran: list[list[str]] = []
+
+    def run(args: list[str], **_: object) -> subprocess.CompletedProcess[str]:
+        ran.append(args)
+        return subprocess.CompletedProcess(args, 1)  # it stops there
+
+    monkeypatch.setattr(ha_upgrade, "published", lambda version: True)
+    monkeypatch.setattr(ha_upgrade.subprocess, "run", run)
+    assert ha_upgrade.main(["2026.12.3", "--defaults", "--vcs-ref", "v2026.12.3.1"]) == 1
+    update = ["mise", "run", "kit:update", "--", "--defaults", "--data", "ha_version=2026.12.3"]
+    assert ran == [[*update, "--vcs-ref", "v2026.12.3.1"]]
+
+
+def test_kit_ha_stops_at_conflicts_and_names_the_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """uv lock on a file with conflict markers blames a pin. Text that only looks like a marker,
+    in a file of the component's own, is not a conflict."""
+    monkeypatch.syspath_prepend(str(ROOT / "template" / "tools" / "kit" / "scripts"))
+    ha_upgrade = importlib.import_module("ha_upgrade")
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".copier-answers.yml").write_text("_commit: v2026.12.2\npanel: false\n")
+    (tmp_path / "notes.md").write_text("<<<<<<< HEAD\nhow to solve one\n")
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_text("a = 1\n")
+    git(tmp_path, "init", "-q", "-b", "main")
+    git(tmp_path, "add", "-A")
+    git(tmp_path, "commit", "-qm", "base")
+    assert ha_upgrade.conflicted() == []
+
+    git(tmp_path, "checkout", "-q", "-b", "kit")
+    pyproject.write_text("a = 2\n")
+    git(tmp_path, "commit", "-qam", "kit")
+    git(tmp_path, "checkout", "-q", "main")
+    pyproject.write_text("a = 3\n")
+    git(tmp_path, "commit", "-qam", "own")
+    with pytest.raises(subprocess.CalledProcessError):
+        git(tmp_path, "merge", "-q", "kit")
+    assert ha_upgrade.conflicted() == ["pyproject.toml"]
+    (tmp_path / "hacs.json.rej").write_text("")  # copier's --conflict rej
+    real, ran = subprocess.run, []
+
+    def run(args: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if args[0] == "git":
+            return real(args, **kwargs)
+        ran.append(args[0])
+        return subprocess.CompletedProcess(args, 0)
+
+    monkeypatch.setattr(ha_upgrade, "published", lambda version: True)
+    monkeypatch.setattr(ha_upgrade.subprocess, "run", run)
+    assert ha_upgrade.main(["2026.12.3"]) == 1
+    assert ran == ["mise"]  # the update, no uv lock
+    assert "conflicts in pyproject.toml, hacs.json.rej:" in capsys.readouterr().err
+
+
+def test_an_update_renews_uv_lock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The kit's pins in pyproject.toml change with an update: uv.lock follows, or CI's
+    `uv sync --locked` fails."""
+    monkeypatch.syspath_prepend(str(ROOT / "template" / "tools" / "kit" / "scripts"))
+    kit_mod = importlib.import_module("kit")
+    monkeypatch.chdir(tmp_path)
+    project = '[project]\nname = "demo"\nversion = "1"\nrequires-python = ">=3.14"\n'
+    pyproject, lock = tmp_path / "pyproject.toml", tmp_path / "uv.lock"
+    pyproject.write_text(project)
+    kit_mod.renew_uv_lock(b"")
+    assert not lock.exists()  # a component without one gets none
+    subprocess.run(["uv", "lock", "--quiet"], check=True)
+    pyproject.write_text(project.replace('"1"', '"2"'))
+    kit_mod.renew_uv_lock(pyproject.read_bytes())  # as it was before the update
+    assert 'version = "1"' in lock.read_text()
+    kit_mod.renew_uv_lock(project.encode())
+    assert 'version = "2"' in lock.read_text()
+    assert not capsys.readouterr().err
+    pyproject.write_text(project + 'dependencies = ["demo-a==1", "demo-a==2"]\n')
+    kit_mod.renew_uv_lock(project.encode())  # the update itself is done: only say so
+    assert "run `uv lock`" in capsys.readouterr().err
 
 
 def test_kit_ha_moves_a_pin_with_an_extra(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -70,9 +70,14 @@ variant = render_variant(cache, path, 480, 480, "contain")   # rendered once, th
 response = web.Response(body=variant.data, content_type="image/jpeg")
 ```
 
-`render_variant()` takes `render()`'s arguments after the cache. A variant has `.data`, `.key`
-and `.hit`. `.key` changes when the original or the arguments change, so it can serve as an
-ETag.
+`render_variant()` takes `render()`'s arguments after the cache. A variant has:
+
+| Field | What it is |
+|---|---|
+| `.data` | the bytes |
+| `.key` | changes when the original or the arguments change, so it can serve as an ETag |
+| `.hit` | whether it came from the cache |
+| `.path` | its file in the cache, for serving a video in parts; `None` when it is not stored. The cache can remove the file at any time: fall back to `.data` |
 
 | Call | What it does |
 |---|---|
@@ -124,6 +129,32 @@ After that `render()` reads a HEIC like any other format. On upload, read its si
 and store the original. Render the JPEG for the full view and the thumbnail on demand. Without the
 opener, a HEIC raises `picture_unreadable`.
 
+## Editing a JPEG's metadata
+
+The kit reads a picture's orientation and crop, and writes neither. An editor that turns or crops
+a JPEG without encoding it again is your own code. It takes the file apart with these, changes a
+metadata segment, and copies the image data as it is:
+
+```python
+from ._kit.imaging import EXIF_HEADER, is_exif, jpeg_segments
+
+segments, start = jpeg_segments(data)   # [(marker, payload), ...], and where the image data starts
+exif = [payload[len(EXIF_HEADER):] for marker, payload in segments if is_exif((marker, payload))]
+image_data = data[start:]               # goes back unchanged after the segments
+```
+
+| Name | What it is |
+|---|---|
+| `jpeg_segments(data)` | the segments before the image data, and the offset where that starts |
+| `is_exif(segment)`, `is_xmp(segment)` | whether a segment is the EXIF or the XMP one; its payload starts with `EXIF_HEADER` or `XMP_HEADER` |
+| `STANDALONE_MARKERS` | the markers written without a length and a payload |
+| `crs_prefix(xmp)` | the namespace prefix the XMP uses for the crop's fields (`CROP_FIELDS`), or `None`; escape it in a regular expression |
+| `valid_orientation(value)` | an EXIF orientation from 1 to 8; anything else is 1 |
+| `get_orientation(path)`, `get_crop(path)` | the orientation, and the crop in fractions of the stored picture or `None` |
+| `rotated(orientation, degrees)` | the orientation after a turn clockwise, by a multiple of 90 |
+| `shown_point(orientation, x, y)`, `stored_point(orientation, x, y)` | a point of the stored picture in the shown one, and back |
+| `picture_unreadable(path, err)` | the `ImageError` for a file you cannot read, without its full path (in [_kit/variants.py][]) |
+
 ## Errors
 
 `render()`, `prepare()` and the cache raise `ImageError(key, **placeholders)`. `key` names a
@@ -136,6 +167,8 @@ integration's own errors are caught:
 | `picture_too_large` | over `MAX_PIXELS` | `name`, `megapixels`, `limit` |
 | `picture_invalid_fit` | a `fit` that is not `cover` or `contain` | `fit`, `allowed` |
 | `picture_invalid_size` | a width or height that is not positive | `width`, `height` |
+| `not_jpeg`, `damaged_jpeg` | only from `jpeg_segments()`: not a JPEG, or one cut short | |
+| `rotate_by_90` | only from `rotated()`: a turn that is not a multiple of 90 | |
 
 Give each key an `exceptions` entry in `translations/en.json`, and in the other languages.
 
@@ -173,10 +206,15 @@ limit and the cache.
 - The XMP crop applies only with `use_crop=True`; the EXIF orientation always.
 - `ImageError(key, **placeholders)` is a translation key: map it to a translated Home Assistant
   error, with each key it surfaces under `exceptions` in `translations/en.json`.
-- Every cache file is `<64 hex>.jpg`, MP4s too: the content type comes from the caller.
+- Every cache file is `<64 hex>.jpg`, MP4s too: the content type comes from the caller. Take the file
+  from `variant.path`, not from the folder and key; it can be `None`, or evicted before it is opened.
 - Keep the cache under `.cache/<domain>/`: backups skip it and removing the integration clears it.
 - A budget below the working set makes a repeating scan all misses; a budget of 0 turns it off.
 - Bump imaging's `VERSION` when `render()` output changes; video's variants in the cache stay.
+- Public for an editor of JPEG metadata: `jpeg_segments`, `is_exif`, `is_xmp`,
+  `STANDALONE_MARKERS`, `crs_prefix`, `valid_orientation` and `picture_unreadable`. A `_kit` name
+  that starts with an underscore can change in any release.
+- `crs_prefix` returns the prefix as the packet has it: a pattern needs `re.escape` around it.
 - HEIC: add `pillow-heif` to the manifest (pinned in the `test` group) and call
   `pillow_heif.register_heif_opener()` once at setup, or a HEIC is `picture_unreadable`.
 <!-- /agents -->

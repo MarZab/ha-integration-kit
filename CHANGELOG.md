@@ -1,5 +1,57 @@
 # Changelog
 
+## 2026.12.3.1
+
+- **Toasts with an action, such as Undo**: `this.showToast({ text, action, error })` on a
+  `KitPanel`, `showToast(this, {...})` in any other element. Unlike Home Assistant's toasts, its
+  button also works while a panel's `ha-dialog` is open, and in another modal, such as a
+  `wa-drawer`, that says it is open with `setModalOpen()`. On the
+  [Panel](https://marzab.github.io/ha-integration-kit/frontend/panel/) page.
+- A `KitPanel` has the attribute `narrow` on narrow screens, for styles: `:host([narrow])`.
+- Fixed: a panel or card did not load until Home Assistant restarted, when the integration was
+  deleted while its files were being set up, such as when it is added again at once.
+- Fixed: `::part(wa-input)` on an `ha-input` styled nothing in a production build. The build renamed
+  the part's name in the css like an element's, but the element still exports `wa-input`. Names
+  inside `::part()` now stay as they are.
+- `npx vite build` works without mise: when `DOMAIN` is not set, the build takes the only
+  integration in `custom_components/`.
+- Fixed: `mise run kit:update` left `uv.lock` behind when it changed the pins in `pyproject.toml`,
+  and `kit:ha` kept a component on kit commits after a newer kit release was out. `kit:ha` now also
+  names the files an update left conflicts in. The scripts a component has do the update, so coming
+  to this release, run `uv lock` yourself after `kit:update`, and use
+  `mise run kit:ha 2026.12.3 --vcs-ref v2026.12.3.1` when the component is on kit commits.
+- Fixed: `mise run hassfest` failed with a `FileNotFoundError` when the Python of its cached
+  environment was gone, as in a folder used on a Mac and in a sandbox. It makes the environment
+  again.
+- `jdx/mise-action` 5.6.2 in every workflow (was 5.6.0): it checks the mise it downloads more
+  strictly. In a workflow of the component's own, change it yourself.
+- **A poster can keep the video's shape**: `poster(..., fit="contain")`, as `render()` does with a
+  picture. Drop your own code that works the size out from `inspect()`. Another `fit` is the new
+  error `video_invalid_fit` (`fit`, `allowed`): add it to `exceptions` in the translations.
+- **A variant has the path of its file**, `variant.path`, for serving a video in parts. Use it
+  rather than building the file's name from the key.
+- Fixed: posters and motion frames of an odd width or height came out a pixel smaller than asked.
+- Fixed: posters and motion frames of a video whose pixels are not square, such as a widescreen
+  DVD's, were stretched.
+- Fixed: `transcode()` scaled a video smaller than `long_edge` up.
+- Fixed: the errors of `_kit/video.py` could name the full path of a file on the host. They name the
+  file only. An ffmpeg that cannot be run is a `VideoError` too.
+- Fixed: `motion(count=...)` covered only the first 30 s of a longer clip. A filmstrip now spans the
+  whole window, with a seek per frame where the frames are far apart. `fps` keeps its 30 s limit.
+  With `ignore_editlist` and no `duration` it spans the untrimmed clip, not the trimmed length.
+  `VIDEO_VERSION` is `video2`, so every cached poster, transcode and motion run is made again once.
+- Fixed: `still_image_time()` could take gigabytes of memory for a corrupt file, or raise
+  `MemoryError`. A sample table that does not fit its box or the file is now `None`, and what is
+  read is bounded for the whole file.
+- Fixed: `inspect()` gave a duration of weeks for a file that marks its duration as unknown. It now
+  gives the video track's length, or 0 when that is unknown too.
+- **What an editor of JPEG metadata needs is public**, and on the
+  [Pictures](https://marzab.github.io/ha-integration-kit/backend/imaging/) page. In
+  `_kit/imaging.py`: `jpeg_segments`, `is_exif`, `is_xmp`, `valid_orientation` (these had a leading
+  underscore), `STANDALONE_MARKERS` (was `_NO_LENGTH`) and `crs_prefix` (was `_xmp_prefix`; it
+  returns the prefix as written, no longer escaped for a regular expression). In
+  `_kit/variants.py`: `picture_unreadable` (was `_unreadable`).
+
 ## 2026.12.3
 
 Built for Home Assistant 2026.12.3 (frontend 20261125.7), the release the tests and the dev
@@ -8,8 +60,8 @@ dev Home Assistant with `mise run kit:ha -- 2026.12.3`.
 
 - Fixed: every test of a newly generated component failed at setup. Nothing pinned `habluetooth`,
   so a new `uv.lock` took a version that Home Assistant's test package does not work with. The
-  test group has `pytest-homeassistant[bluetooth]` now, which pins the right one. An existing
-  component adds `[bluetooth]` in its `pyproject.toml` before it renews `uv.lock`.
+  test group has `pytest-homeassistant[bluetooth]` now, which pins the right one. `kit:update`
+  brings it to an existing component: renew `uv.lock` afterwards.
 - `jdx/mise-action` 5.6.0 in every workflow (was 5.5.0).
 - Fixed: reads of a component's database at the same time could get each other's rows, such as an
   empty list or a missing value. `DatabaseAccess` now runs one call at a time. A component with a

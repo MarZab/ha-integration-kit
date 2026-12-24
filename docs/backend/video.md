@@ -30,7 +30,7 @@ info.content_type   # "video/quicktime" or "video/mp4"
 info.brand          # the ftyp major brand, e.g. "qt  ", "mp42"
 info.codec          # the video sample format: "avc1" (H.264), "hvc1"/"hev1" (HEVC), or None
 info.width, info.height   # display pixels (swapped for a 90/270 rotation)
-info.duration       # seconds
+info.duration       # seconds, or 0 when the file does not say
 info.created        # a timezone-aware datetime (UTC), or None
 info.rotation       # display rotation in degrees: 0, 90, 180 or 270
 ```
@@ -76,12 +76,15 @@ Every result goes through the cache, so a second request for the same output rea
 
 ```python
 variant = poster(cache, source, binary, 320, 180)   # at=None: the hero frame, else the midpoint
-variant.data      # a baseline JPEG, exactly 320 x 180 (cover)
+variant.data      # a baseline JPEG, exactly 320 x 180
+
+poster(cache, source, binary, 1280, 1280, "contain")   # the whole picture, 1280 px on the long edge
 ```
 
 | Argument | What it does |
 |---|---|
-| `width`, `height` | the still's size; it fills the size exactly and the overhang is cut |
+| `width`, `height` | the still's size |
+| `fit` | `"cover"` (the default) fills the size exactly and cuts the overhang; `"contain"` fits the whole picture inside it, in the shape the video is shown in, and scales a small video up |
 | `at` | the time to grab, in seconds; by default the hero frame, else the clip's midpoint |
 | `store=False` | makes the still without storing it |
 | `ignore_editlist=True` | reads `at` on the untrimmed clip, so an editor reaches frames a trim hides |
@@ -98,7 +101,7 @@ variant.data      # a faststart H.264 MP4; serve it as video/mp4
 
 | Argument | What it does | Range |
 |---|---|---|
-| `long_edge` | the long edge is scaled down to at most this, never up | 144 to 2160 px |
+| `long_edge` | the long edge, in stored pixels, is scaled down to at most this, never up | 144 to 2160 px |
 | `crf` | libx264 quality: lower is better and larger | 0 to 51 |
 | `maxrate` | an optional bitrate cap in kilobits, such as `"700k"` | |
 | `store=False` | makes the copy without storing it | |
@@ -106,6 +109,17 @@ variant.data      # a faststart H.264 MP4; serve it as video/mp4
 A value outside its range is moved to the nearest end. Each transcode encodes the whole clip
 again, so pick few sizes. The copy is faststart: a browser starts playing before the whole file
 arrives.
+
+A browser asks for a video in parts (Range requests), so serve the copy's file, `variant.path`. It
+is `None` when the cache is off, and the cache can remove the file at any time, so keep the bytes as
+the fallback:
+
+```python
+path = variant.path
+if path and await hass.async_add_executor_job(path.is_file):
+    return web.FileResponse(path, headers={"Content-Type": "video/mp4"})
+return web.Response(body=variant.data, content_type="video/mp4")   # no Range: no seeking
+```
 
 `transcode_tier()` takes a preset from `TIERS` by name:
 
@@ -132,12 +146,16 @@ one of `fps` or `count`:
 | `fps` | frames per second over the window: a real-time loop | above 0, at most 30 |
 | `count` | that many frames, evenly spaced over the window: a filmstrip | 1 to 240 |
 | `start` | where the window starts, in seconds | 0 or more |
-| `duration` | the window's length; by default the rest of the clip | above 0, at most 30 s |
+| `duration` | the window's length; by default the rest of the clip | above 0; with `fps` at most 30 s |
 | `store=False` | makes the frames without storing them | |
 | `ignore_editlist=True` | samples the untrimmed clip | |
 
-A run has at most 300 frames. In `count` mode without `duration`, the frames are spaced over the
-rest of the clip, up to 30 s of it.
+A run has at most 300 frames. A filmstrip can cover a clip of up to 24 hours. Each frame is the one
+on show in the middle of its part of the window. There are fewer than `count` frames when the
+window goes on after the picture ends.
+
+Give `duration` for a file whose length `inspect()` cannot read, such as an MKV. Without it, the
+filmstrip is the first `count` frames of the clip.
 
 You get frames, not a GIF or one video. A small display fetches them one at a time with
 `m.frame(i)`. ESPHome's `online_image`, for one, decodes JPEG but not GIF.
@@ -162,6 +180,7 @@ integration's runtime:
 | `video_unreadable` | the file is missing, or not a video the kit can read | `name`, `error` |
 | `video_too_large` | over `MAX_BYTES` (2 GiB) | `name`, `limit` (in MiB) |
 | `video_transcode_failed` | ffmpeg failed or timed out for a poster, transcode or motion run, or `maxrate` is not kilobits (`"700k"`) | `name`, `error` |
+| `video_invalid_fit` | a `poster` fit that is not `cover` or `contain` | `fit`, `allowed` |
 | `video_invalid_tier` | a `transcode_tier` preset name not in `TIERS` | `tier`, `allowed` |
 | `video_invalid_size` | a poster width or height that is not positive | `width`, `height` |
 | `video_invalid_motion` | `motion` not given exactly one of `fps` and `count`, or an `fps` or `duration` that is not positive | `reason` |
@@ -193,6 +212,11 @@ when ffmpeg is missing.
   `transcode`.
 - `motion` takes exactly one of `fps` (a loop) or `count` (a filmstrip). A `Motion` is a frame
   sequence, never a container (GIF, MJPEG).
+- In `count` mode over a window longer than 30 s, frames 2 s or more apart are each a seek of
+  their own; all of them share the 600 s. A seek decodes from the keyframe before it.
+- When an MP4 or MOV says its keyframes are more than two frame distances apart on average, one run
+  decodes the whole window instead. A long clip in another container with few keyframes is slow,
+  and can reach the 600 s.
 - `poster`, `transcode` and `motion` raise only `VideoError`: each `video_*` key in the module
   docstring goes under `exceptions` in `translations/en.json`.
 - Bump `VIDEO_VERSION` when a video output changes; imaging's variants in the cache stay.
