@@ -2,8 +2,26 @@
 
 ## 2026.12.3.1
 
+- **A poster can keep the video's shape**: `poster(..., fit="contain")`, as `render()` does with a
+  picture. Drop your own code that works the size out from `inspect()`. Another `fit` is the new
+  error `video_invalid_fit` (`fit`, `allowed`): add it to `exceptions` in the translations.
 - **A variant has the path of its file**, `variant.path`, for serving a video in parts. Use it
   rather than building the file's name from the key.
+- Fixed: posters and motion frames of an odd width or height came out a pixel smaller than asked.
+- Fixed: posters and motion frames of a video whose pixels are not square, such as a widescreen
+  DVD's, were stretched.
+- Fixed: `transcode()` scaled a video smaller than `long_edge` up.
+- Fixed: the errors of `_kit/video.py` could name the full path of a file on the host. They name the
+  file only. An ffmpeg that cannot be run is a `VideoError` too.
+- Fixed: `motion(count=...)` covered only the first 30 s of a longer clip. A filmstrip now spans the
+  whole window, with a seek per frame where the frames are far apart. `fps` keeps its 30 s limit.
+  With `ignore_editlist` and no `duration` it spans the untrimmed clip, not the trimmed length.
+  `VIDEO_VERSION` is `video2`, so every cached poster, transcode and motion run is made again once.
+- Fixed: `still_image_time()` could take gigabytes of memory for a corrupt file, or raise
+  `MemoryError`. A sample table that does not fit its box or the file is now `None`, and what is
+  read is bounded for the whole file.
+- Fixed: `inspect()` gave a duration of weeks for a file that marks its duration as unknown. It now
+  gives the video track's length, or 0 when that is unknown too.
 - **What an editor of JPEG metadata needs is public**, and on the
   [Pictures](https://marzab.github.io/ha-integration-kit/backend/imaging/) page. In
   `_kit/imaging.py`: `jpeg_segments`, `is_exif`, `is_xmp`, `valid_orientation` (these had a leading
