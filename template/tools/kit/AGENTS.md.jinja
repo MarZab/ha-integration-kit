@@ -334,8 +334,8 @@ More: https://marzab.github.io/ha-integration-kit/backend/http/
 - Keep the cache under `.cache/<domain>/`: backups skip it and removing the integration clears it.
 - A budget below the working set makes a repeating scan all misses; a budget of 0 turns it off.
 - Bump imaging's `VERSION` when `render()` output changes; video's variants in the cache stay.
-- Public for an editor of JPEG metadata: `jpeg_segments`, `is_exif`, `is_xmp`,
-  `STANDALONE_MARKERS`, `crs_prefix`, `valid_orientation` and `picture_unreadable`. A `_kit` name
+- Public for reading a picture's metadata: `jpeg_segments`, `is_xmp`, `STANDALONE_MARKERS`,
+  `crs_prefix`, `valid_orientation` and `picture_unreadable`. The kit writes none. A `_kit` name
   that starts with an underscore can change in any release.
 - `crs_prefix` returns the prefix as the packet has it: a pattern needs `re.escape` around it.
 - HEIC: add `pillow-heif` to the manifest (pinned in the `test` group) and call
@@ -357,7 +357,7 @@ More: https://marzab.github.io/ha-integration-kit/backend/imaging/
   `video_transcode_failed`.
 - `still_image_time` never raises: `None` means no hero frame was found, never an error.
 - A transcode's MP4 sits in a file named `.jpg`: the caller sets `video/mp4`.
-- Use `transcode_tier` with a `TIERS` preset (`preview`, `full`); a one-off size goes to
+- Use `transcode_tier` with a `TIERS` preset (`540p`, `720p`, `1080p`); another size goes to
   `transcode`.
 - `motion` takes exactly one of `fps` (a loop) or `count` (a filmstrip). A `Motion` is a frame
   sequence, never a container (GIF, MJPEG).

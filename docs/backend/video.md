@@ -95,7 +95,7 @@ A still at another time or size is another cache entry. Any positive size works.
 
 ```python
 variant = transcode(cache, source, binary, long_edge=720, crf=23)   # any size and quality
-variant = transcode_tier(cache, source, binary, "preview")          # or a preset
+variant = transcode_tier(cache, source, binary, "720p")             # or a preset
 variant.data      # a faststart H.264 MP4; serve it as video/mp4
 ```
 
@@ -125,8 +125,13 @@ return web.Response(body=variant.data, content_type="video/mp4")   # no Range: n
 
 | Preset | Long edge | Quality | For |
 |---|---|---|---|
-| `preview` | ≤ 480 px | CRF 30, ~0.7 Mbit/s cap | a small, low-bitrate copy to scrub through or show first |
-| `full` | ≤ 1080 px | CRF 23 | a faithful browser copy |
+| `540p` | ≤ 960 px | CRF 23, at most 2 Mbit/s | a phone, short clips, many on one page |
+| `720p` | ≤ 1280 px | CRF 23, at most 3 Mbit/s | most panels |
+| `1080p` | ≤ 1920 px | CRF 23, at most 6 Mbit/s | full screen on a computer or a TV |
+
+These are the standard sizes, capped at bitrates
+[Apple recommends](https://developer.apple.com/documentation/http-live-streaming/hls-authoring-specification-for-apple-devices).
+Every copy is H.264 with AAC sound, which plays on iPhones and in every common browser.
 
 ### `motion()`: sampled frames
 
@@ -208,7 +213,7 @@ when ffmpeg is missing.
   `video_transcode_failed`.
 - `still_image_time` never raises: `None` means no hero frame was found, never an error.
 - A transcode's MP4 sits in a file named `.jpg`: the caller sets `video/mp4`.
-- Use `transcode_tier` with a `TIERS` preset (`preview`, `full`); a one-off size goes to
+- Use `transcode_tier` with a `TIERS` preset (`540p`, `720p`, `1080p`); another size goes to
   `transcode`.
 - `motion` takes exactly one of `fps` (a loop) or `count` (a filmstrip). A `Motion` is a frame
   sequence, never a container (GIF, MJPEG).

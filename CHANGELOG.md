@@ -5,6 +5,8 @@
 ### Moving a component
 
 - Remove your own `async_remove_panel()` for a disabled entry from `async_unload_entry`.
+- Name a video preset in every `transcode_tier` call. The nearest to `preview` is `540p`, to `full`
+  `720p`. The old names are refused, also in a URL.
 
 ### Added
 
@@ -12,6 +14,12 @@
   `addressChanged()`. Use them instead of `history.pushState()`.
 - [`upload()`](https://marzab.github.io/ha-integration-kit/frontend/utilities/): sends a file, and says
   why it failed.
+
+### Changed
+
+- Video presets are `540p`, `720p` and `1080p`, with a bitrate cap.
+- Removed from `_kit/imaging.py`: `shown_point`, `stored_point`, `rotated`, `is_exif`, `EXIF_HEADER`
+  and the error `rotate_by_90`.
 
 ### Fixed
 
