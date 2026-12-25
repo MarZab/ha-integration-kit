@@ -1,6 +1,6 @@
 // Tests of the kit's KitPanel (do not edit, `mise run kit:update` replaces this folder).
 
-import { html } from "lit";
+import { css, html } from "lit";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { errorText, KitPanel } from "../../src/kit/index.js";
@@ -92,6 +92,25 @@ class KitLayoutPanel extends KitPanel {
   }
 }
 customElements.define("kit-layout-panel", KitLayoutPanel);
+
+class KitFillPanel extends KitLayoutPanel {
+  static fill = true;
+  static styles = css`:host { color: red; }`; // none of KitPanel's
+}
+customElements.define("kit-fill-panel", KitFillPanel);
+
+class KitBottomPanel extends KitPanel {
+  static fill = true;
+
+  protected renderContent() {
+    return html`content`;
+  }
+
+  protected renderBottom() {
+    return html`<button>Add</button>`;
+  }
+}
+customElements.define("kit-bottom-panel", KitBottomPanel);
 
 const panelInfo = { component_name: "custom", url_path: "kit", title: "Kit", icon: null, config: {} };
 
@@ -315,6 +334,47 @@ describe("KitPanel", () => {
       el.navigate("/day");
       expect([where(), moves]).toEqual(["/kit", []]);
     });
+  });
+
+  it("fills the screen over the space Home Assistant leaves for the notch, when it asks for it", async () => {
+    document.body.innerHTML = `<div style="padding: 47px 1px 34px 2px"></div>`;
+    const around = document.body.firstElementChild as HTMLElement;
+    const el = document.createElement("kit-fill-panel");
+    around.append(el);
+    expect(el.hasAttribute("fill")).toBe(true);
+    expect(getComputedStyle(el).display).toBe("flex");
+    expect(el.style.margin).toBe("-47px -1px -34px -2px");
+    around.style.padding = "0px 47px 21px 47px"; // the phone was turned
+    window.dispatchEvent(new Event("resize"));
+    expect(el.style.margin).toBe("0px -47px -21px");
+
+    const plain = document.createElement("kit-layout-panel");
+    around.append(plain);
+    expect(plain.hasAttribute("fill")).toBe(false);
+    expect(plain.style.margin).toBe("");
+  });
+
+  it("has a row at the bottom, when it gives one", async () => {
+    const plain = await mount("kit-layout-panel", { hass: fakeHass() });
+    expect(plain.shadowRoot!.querySelector(".bottom")).toBeNull();
+    const el = await mount("kit-bottom-panel", { hass: fakeHass() });
+    expect(el.shadowRoot!.querySelector("main.above + .bottom")!.textContent).toBe("Add");
+  });
+
+  it("keeps the page still while it is shown, when it fills the screen", async () => {
+    const page = () => getComputedStyle(document.documentElement).overscrollBehavior;
+    const before = page();
+    const plain = await mount("kit-layout-panel", { hass: fakeHass() });
+    expect(page()).toBe(before);
+    plain.remove();
+
+    const el = await mount("kit-fill-panel", { hass: fakeHass() });
+    expect(page()).toBe("none");
+    const next = await mount("kit-fill-panel", { hass: fakeHass() }); // shown before the other goes
+    el.remove();
+    expect(page()).toBe("none");
+    next.remove();
+    expect(page()).toBe(before);
   });
 
   it("fills the theme variables the page lacks", async () => {

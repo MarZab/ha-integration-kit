@@ -13,6 +13,10 @@
 
 ### Added
 
+- [Phones](https://marzab.github.io/ha-integration-kit/frontend/phones/): full-screen panels
+  (`static fill`, `renderBottom()`), `<ha-adaptive-dialog>`, `<ha-bottom-sheet>`, `swipeRow()`,
+  `hold()`. The phone's keyboard no longer covers a `KitPanel`'s dialogs, sheets and bars; other
+  elements use `KeyboardController`.
 - [Panel](https://marzab.github.io/ha-integration-kit/frontend/panel/): `navigate()`, `address` and
   `addressChanged()`. Use them instead of `history.pushState()`.
 - [`upload()`](https://marzab.github.io/ha-integration-kit/frontend/utilities/): sends a file, and says

@@ -38,7 +38,7 @@ Source: [frontend/src/kit/theme-controller.ts][], [frontend/src/kit/ha-theme.ts]
 [frontend/test/kit/theme-controller.test.ts][]
 
 `ThemeController` sets on an element the theme variables the page lacks, as `KitPanel` does:
-[dark mode and phones](panel.md#dark-mode-and-phones). `fillTheme()` does it once for any
+[dark mode](panel.md#dark-mode). `fillTheme()` does it once for any
 element, without the per-page cache.
 
 ## Dates and times
@@ -127,7 +127,8 @@ Frontend tests run in Vitest with happy-dom, in `frontend/test/`:
 
 <!-- agents -->
 - The kit's `ha-*` elements: `button`, `icon-button`, `switch`, `checkbox`, `slider`, `input`,
-  `select`, `dropdown(-item)`, `tab-group(-tab)`, `dialog(-footer)`, `split-panel`, `tooltip`.
+  `select`, `dropdown(-item)`, `tab-group(-tab)`, `dialog(-footer)`,
+  `adaptive-dialog`, `bottom-sheet`, `split-panel`, `tooltip`.
 - A kit `ha-*` element is imported from `./kit/ha/<name>.js` without `ha-`: `<ha-button>` from
   `./kit/ha/button.js`. Use it where the kit has one.
 - Every other element is Web Awesome's (`<wa-select>`), imported one by one from
@@ -161,9 +162,9 @@ Frontend tests run in Vitest with happy-dom, in `frontend/test/`:
   `firstDay` for `weekStart`, the order for `formatDateNumeric`).
 - Texts go through `translator()` from `i18n.ts`: English is the fallback for each key, and plural
   forms are keys (`clicks_one`, `clicks_few`, ...).
-- An empty `wa-input`'s `value` is `null`: read field events with `valueOf(ev)` (gives `""`) and
 - A file is sent with `upload(hass, path, fileOrForm)` from `upload.ts`, not `fetchWithAuth`: its
   `UploadError` has a `message` to show and `why` (`lost`, `refused`, `blocked`).
+- An empty `wa-input`'s `value` is `null`: read field events with `valueOf(ev)` (gives `""`) and
   `checkedOf(ev)` from `fields.ts`.
 - Each `frontend/src/*.ts` is built into a module of its own: shared code goes in a subfolder
   (`frontend/src/pantry/`).

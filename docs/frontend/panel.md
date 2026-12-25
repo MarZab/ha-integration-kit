@@ -212,8 +212,8 @@ static styles = [KitPanel.styles, css`:host([narrow]) { --kit-toast-bottom: 84px
 `--kit-toast-top` puts them at the top instead, that far from the edge, for example over a camera
 view whose controls are at the bottom.
 
-While an `ha-dialog` is open the toast is inside it, because the browser makes everything outside
-a modal inert. Any other modal element, such as a `wa-drawer`, has to say when it is open, or the
+While an `ha-dialog` or a bottom sheet is open the toast is inside it, because the browser makes
+everything outside a modal inert. Any other modal element, such as a `wa-drawer`, has to say when it is open, or the
 toast's button does not respond:
 
 ```ts
@@ -249,7 +249,7 @@ frontend/src/pantry/shelf.ts:12: wa-input as a CSS selector in a plain string ..
 
 Select by class instead, or move the rule into a `css` block.
 
-## Dark mode and phones
+## Dark mode
 
 Use Home Assistant's theme variables, such as `var(--primary-text-color)`, and the panel follows
 the user's theme. The kit's `cardStyles` is built on them. The kit fills in the variables an older
@@ -265,6 +265,8 @@ class PantryList extends LitElement {
 
 ![The same panel in dark mode](../assets/panel-dark.png){ .shot style="--ratio: 1.58" }
 ![On a phone](../assets/panel-phone.png){ .shot style="--ratio: 0.51" }
+
+On a phone a panel can fill the screen, and has sheets, swipes and long presses: [Phones](phones.md).
 
 ## Trying it
 
@@ -303,11 +305,11 @@ Smaller helpers, such as dates and texts, are in the [frontend utilities](utilit
   caught and shown with `this.showError(err)`.
 - Live updates use `this.subscribe<T>(msg, onData)` in `firstHass()`, not
   `hass.connection.subscribeMessage`: it follows the panel on and off the page, one per message.
-- Styles are `` static styles = [KitPanel.styles, css`...`] ``. Dates and texts take `this.loc`
-  and `this.language`.
 - The address changes only through `this.navigate(path, replace?)`. What it says is shown from
   `addressChanged(address)`, called at the start and on each change; not from `route`, which does
   not change with the query. `this.address` is `null` on another page's address.
+- Styles are `` static styles = [KitPanel.styles, css`...`] ``. Dates and texts take `this.loc`
+  and `this.language`.
 - Home Assistant's `ha-*` elements other than the kit's are loaded only where its own pages need
   them: a panel uses the kit's.
 - `mise run dev:panel` (after `mise run dev:install`) saves light, dark and phone screenshots in

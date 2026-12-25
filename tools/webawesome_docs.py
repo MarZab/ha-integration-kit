@@ -190,6 +190,37 @@ HA_EXAMPLES = {
   dialog.nextElementSibling.addEventListener('click', () => (dialog.open = true));
 </script>""",
     ),
+    "ha-adaptive-dialog": (
+        "dialog",
+        """\
+<ha-adaptive-dialog header-title="Plum jam" id="ha-adaptive-dialog-overview">
+  <p>Two jars left. A dialog on a large screen, a sheet at the bottom of a phone's.</p>
+  <ha-dialog-footer slot="footer">
+    <ha-button slot="primaryAction" data-dialog="close">Close</ha-button>
+  </ha-dialog-footer>
+</ha-adaptive-dialog>
+
+<ha-button appearance="filled">Open adaptive dialog</ha-button>
+
+<script>
+  const adaptive = document.querySelector('#ha-adaptive-dialog-overview');
+  adaptive.nextElementSibling.addEventListener('click', () => (adaptive.open = true));
+</script>""",
+    ),
+    "ha-bottom-sheet": (
+        "drawer",
+        """\
+<ha-bottom-sheet id="ha-bottom-sheet-overview">
+  <p style="padding: 24px 24px 8px">Swipe it down to close it.</p>
+</ha-bottom-sheet>
+
+<ha-button appearance="filled">Open bottom sheet</ha-button>
+
+<script>
+  const sheet = document.querySelector('#ha-bottom-sheet-overview');
+  sheet.nextElementSibling.addEventListener('click', () => (sheet.open = true));
+</script>""",
+    ),
     "ha-input": (
         "input",
         """\

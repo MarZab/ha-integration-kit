@@ -28,8 +28,8 @@ way, the way Home Assistant's core integrations do.
 | It is tried before a release | [A dev Home Assistant](dev.md) |
 | It is released | [Releases and CI](release.md) |
 
-Smaller pieces are on the utility pages of the [backend](backend/utilities.md) and the
-[frontend](frontend/utilities.md).
+Sheets, swipes and the keyboard are on [Phones](frontend/phones.md). Smaller pieces are on the
+utility pages of the [backend](backend/utilities.md) and the [frontend](frontend/utilities.md).
 
 ## Try it
 
