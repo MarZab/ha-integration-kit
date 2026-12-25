@@ -21,8 +21,8 @@ release = "{{ release }}"
 # requests and every release; every weekly:* task weekly.
 #   checks: the kit's ci:* tasks: "check" (mise run check), "oldest-ha" (the tests on the
 #     oldest Home Assistant), "hassfest". Your own go in tools/tasks/ci/.
-#   weekly: the kit's weekly:* tasks: "stable", "beta" (the tests on the newest Home Assistant
-#     release, beta). Your own go in tools/tasks/weekly/.
+#   weekly: the kit's weekly:* tasks: "stable", "beta" (the tests, and hassfest when in checks, on
+#     the newest Home Assistant release or beta). Your own go in tools/tasks/weekly/.
 # One block per CI service. No block: no CI (`mise run --jobs 1 "ci:*"` here).
 # [ci.github]: GitHub Actions; steps: GitHub's own features, each on its own: "hacs" (hacs.json
 #   and its validation), "codeql", "dependabot" (security updates only), "dependency_review",

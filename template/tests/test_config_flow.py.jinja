@@ -24,6 +24,7 @@ from custom_components.{{ domain }}.const import (
     DEFAULT_REFRESH_MINUTES,
     DOMAIN,
 )
+from tests.kit.plugin import entry_version
 {%- else %}
 
 from custom_components.{{ domain }}.const import DOMAIN, TITLE
@@ -70,8 +71,11 @@ async def test_user_step_shows_what_failed(
 
 
 def _account_entry(hass: HomeAssistant) -> MockConfigEntry:
+    version, minor_version = entry_version(DOMAIN)
     entry = MockConfigEntry(
         domain=DOMAIN,
+        version=version,
+        minor_version=minor_version,
         title=ACCOUNT["name"],
         unique_id=ACCOUNT["id"],
         data={CONF_HOST: HOST, CONF_API_TOKEN: "old-token"},

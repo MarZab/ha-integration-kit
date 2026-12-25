@@ -34,14 +34,14 @@ Extra files of a release, and other files that carry the version, are named in
 build = "release:assets"   # a task the release workflow runs
 assets = ["dist/*.zip"]    # attached next to <domain>.zip; a missing one fails the release
 stamp = [                  # the version written into these, in the release commit
-  { path = "worker/src/version.ts", pattern = 'VERSION = "([^"]*)"' },
+  { path = "custom_components/pantry/const.py", pattern = 'VERSION = "([^"]*)"' },
 ]
 ```
 
 ## Releasing
 
 1. Add a `## X.Y.Z` section to `CHANGELOG.md`; it may stay uncommitted.
-2. `mise run release patch` writes the version into `manifest.json` and the [stamps](#settings),
+2. `mise run release X.Y.Z` writes the version into `manifest.json` and the [stamps](#settings),
    commits `Release vX.Y.Z`, then:
 
 | `release` | Then | Published |
@@ -55,11 +55,11 @@ stamp = [                  # the version written into these, in the release comm
 commit and the tag and keeps the `CHANGELOG.md` edit. With `github-pr`, the branch and its commit
 stay here: push the branch again.
 
-A new component is at 0.1.0 and not released yet: `mise run release 0.1.0` releases it.
-`--dry-run` prints what would happen and changes nothing.
+How versions are numbered is up to you: the task takes any version newer than the current one, with
+three or four numbers. Pre-releases are in Home Assistant's style (`1.2.0b1`, `1.2.0rc1`). A new
+component is at 0.1.0 and not released yet: `mise run release 0.1.0` releases it.
 
-Targets: a version, `patch`, `minor`, `major`, `beta`, `rc`, `final`. Pre-releases are in Home
-Assistant's style (`1.2.0b1`); from a stable version, `beta` and `rc` start the next minor.
+`--dry-run` prints what would happen and changes nothing.
 Options: `--dry-run`, `--yes` (needed without a terminal), `--branch`. `mise run release` alone shows the version.
 
 It refuses, changing nothing, when:
@@ -120,7 +120,11 @@ The kit's tasks are chosen by `[ci]`, all of them by default:
 | `checks`: `check` | `ci:check` | `mise run check` |
 | `checks`: `oldest-ha` | `ci:oldest-ha` | the tests on the oldest Home Assistant supported: `hacs.json`'s, or copier's answer without one |
 | `checks`: `hassfest` | `ci:hassfest` | `mise run hassfest` |
-| `weekly`: `stable`, `beta` | `weekly:stable`, `weekly:beta` | the tests on the newest Home Assistant release and beta |
+| `weekly`: `stable`, `beta` | `weekly:stable`, `weekly:beta` | the tests, and hassfest when `checks` has it, on the newest Home Assistant release and beta |
+
+A push is checked with the Home Assistant your tests run on, so a new release never fails a change
+it has nothing to do with. What a newer one breaks shows in the weekly run: fix it when you move,
+with [`kit:ha`](testing.md#home-assistant-versions).
 
 Add your own checks as tasks in `tools/tasks/ci/` or `tools/tasks/weekly/`, such as
 `tools/tasks/ci/e2e` running `mise run dev:up` and `mise run e2e`. `mise run --jobs 1 "ci:*"`
@@ -177,7 +181,7 @@ When a release changes saved data:
   `scorecard`, `windows` (the last two off by default). `hacs`, `codeql` and
   `dependency_review` run on pushes to `main`, and on pull requests only when `pull_request`
   names them.
-- `mise run release <target>` is the only way the version changes. It starts on the default
+- `mise run release <version>` is the only way the version changes. It starts on the default
   branch, up to date with origin, and needs the `## X.Y.Z` section in `CHANGELOG.md`.
 - `release`:
   - `tag` and `github` push the commit and the tag;

@@ -44,6 +44,8 @@ test = [
 package = false
 
 default-groups = ["dev"]
+# The versions Home Assistant fixes, of the packages in uv.lock: `mise run kit:lock` writes them.
+constraint-dependencies = []
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
@@ -91,6 +93,6 @@ implicit_reexport = true
 # assets = ["dist/*.zip"]    # attached to the GitHub release next to <domain>.zip
 {%- endif %}
 # stamp = [                  # `mise run release` writes the version into these, same commit
-#   { path = "worker/src/version.ts", pattern = 'VERSION = "([^"]*)"' },
+#   { path = "custom_components/{{ domain }}/const.py", pattern = 'VERSION = "([^"]*)"' },
 # ]
 {%- endif %}

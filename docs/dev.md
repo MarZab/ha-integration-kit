@@ -100,7 +100,7 @@ Run such a script as a [task](tasks.md) in `tools/tasks/`, or with `mise exec --
 
 <!-- agents -->
 - The dev Home Assistant (`.dev/`, Docker from `tools/kit/compose.yaml`) is the only one the tasks
-  touch. Hosts get the integration through their own tooling.
+  touch.
 - `mise run dev:install` adds the integration through its config flow, with the answers in
   `tools/dev-flow.json`.
 - Users: dev/dev (owner, admin) and user/user (not an admin, `person.user`). `--user user` works on

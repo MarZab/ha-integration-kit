@@ -233,7 +233,7 @@ def test_renders_a_component(template: Path, tmp_path: Path, panel: bool) -> Non
         "**Demo Thing** (`demo_thing`): Demo Thing for Home Assistant. A"
         in (out / "AGENTS.md").read_text()
     )
-    assert "## 0.1.0" in (out / "CHANGELOG.md").read_text()
+    assert "## 0.1.0\n" in (out / "CHANGELOG.md").read_text()
     assert (out / "CLAUDE.md").read_text() == "@AGENTS.md\n@tools/kit/AGENTS.md\n"
     assert (out / "tools" / "kit" / "AGENTS.md").is_file()
     assert "DemoThingConfigFlow" in (comp / "config_flow.py").read_text()
@@ -782,6 +782,28 @@ def test_generated_component_passes_its_check(
         assert size < 40_000, f"the cards module loads {size} bytes on every page"
 
 
+@pytest.mark.beta
+def test_generated_component_works_on_the_newest_beta(template: Path, tmp_path: Path) -> None:
+    """What the next Home Assistant breaks in the kit shows here, weeks before a component moves."""
+    features = [*DEFAULT_FEATURES, "connection", "http", "imaging", "video", "cards"]
+    out = generate(template, tmp_path / "ha-demo-thing", panel=True, features=features)
+    # as an entry of a component that has raised its version since
+    flow = out / "custom_components" / "demo_thing" / "config_flow.py"
+    text = flow.read_text()
+    assert text.count("    VERSION = 1\n") == 1
+    flow.write_text(text.replace("    VERSION = 1\n", "    VERSION = 2\n"))
+    setup = out / "custom_components" / "demo_thing" / "__init__.py"
+    setup.write_text(
+        setup.read_text()
+        + "\n\nasync def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:\n"
+        + "    hass.config_entries.async_update_entry(entry, version=2)\n    return True\n"
+    )
+    env = mise_env()
+    subprocess.run(["mise", "trust", "-q"], cwd=out, check=True, env=env)
+    for task in ("setup", "weekly:beta"):
+        subprocess.run(["mise", "run", task], cwd=out, check=True, env=env)
+
+
 @pytest.mark.tooling
 @pytest.mark.parametrize("panel", [False, True])
 def test_generated_component_tooling_runs(template: Path, tmp_path: Path, panel: bool) -> None:
@@ -908,7 +930,7 @@ def _release(out: Path, env: dict[str, str], *args: str) -> subprocess.Completed
 
 
 def test_release_opens_a_release_branch_with_the_stamps(template: Path, tmp_path: Path) -> None:
-    """With release = "github-pr", `mise run release patch` pushes the branch release-X.Y.Z with the
+    """With release = "github-pr", `mise run release X.Y.Z` pushes the branch release-X.Y.Z with the
     version (manifest.json, the stamps) and CHANGELOG.md, for a pull request: no tag, nothing
     pushed to main."""
     out, env = _release_repo(template, tmp_path, release="github-pr")
@@ -929,7 +951,11 @@ def test_release_opens_a_release_branch_with_the_stamps(template: Path, tmp_path
     assert "worker/version.ts says 0.0.0, not 0.1.0" in shown.stdout
     assert "mise run release 0.1.0" in shown.stdout  # no `--` needed
     # the CHANGELOG section is the release's text: required
-    refused = release("patch", "--dry-run")
+    git(out, "tag", "v0.1.0")
+    git(out, "push", "-q", "origin", "v0.1.0")
+    git(out, "tag", "-d", "v0.1.0")  # CI made it on origin, and it is not fetched yet
+    assert "0.1.0 is not newer than 0.1.0" in release("0.1.0", "--dry-run").stderr
+    refused = release("0.1.1", "--dry-run")
     assert refused.returncode == 1
     assert "CHANGELOG.md has no '## 0.1.1' section" in refused.stderr
     # written but not committed: it goes into the release commit
@@ -937,12 +963,12 @@ def test_release_opens_a_release_branch_with_the_stamps(template: Path, tmp_path
     changelog.write_text(
         changelog.read_text().replace("## 0.1.0", "## 0.1.1\n\nA fix.\n\n## 0.1.0")
     )
-    plan = release("patch", "--dry-run")
+    plan = release("0.1.1", "--dry-run")
     assert plan.returncode == 0, plan.stderr
     assert "branch release-0.1.1 off main" in plan.stdout
     assert "worker/version.ts: the version written as 0.1.1" in plan.stdout
     assert "through a pull request (release: github-pr)" in plan.stdout
-    done = release("patch", "--yes")
+    done = release("0.1.1", "--yes")
     assert done.returncode == 0, done.stderr
     assert git(out, "rev-parse", "--abbrev-ref", "HEAD").strip() == "release-0.1.1"
     assert not git(out, "status", "--porcelain").strip()
@@ -956,7 +982,7 @@ def test_release_opens_a_release_branch_with_the_stamps(template: Path, tmp_path
     origin = tmp_path / "origin.git"
     assert git(origin, "rev-parse", "release-0.1.1") == git(out, "rev-parse", "HEAD")
     assert git(origin, "rev-parse", "main") == main_before  # main is the pull request's
-    assert not git(origin, "tag", "--list").strip()  # tagged only after the merge
+    assert git(origin, "tag", "--list").split() == ["v0.1.0"]  # tagged only after the merge
     assert not git(out, "tag", "--list").strip()
 
     # the branch is open: a second release of the version is refused
@@ -985,7 +1011,7 @@ def test_release_opens_a_release_branch_with_the_stamps(template: Path, tmp_path
     # a stamp that does not match once stops the release before anything changes
     (out / "worker" / "version.ts").write_text("nothing\n")
     git(out, "commit", "-qam", "broken stamp")
-    refused = release("patch", "--yes")
+    refused = release("0.1.1", "--yes")
     assert refused.returncode == 1
     assert "matches 0 times" in refused.stderr
     assert '"version": "0.1.0"' in (out / "custom_components/demo_thing/manifest.json").read_text()
@@ -1063,7 +1089,7 @@ def test_the_kit_own_ci_is_the_template(tmp_path: Path) -> None:
         "javascript-typescript",
         "actions",
     ]
-    for folder, names in (("ci", ["lint", "test", "test-full"]), ("weekly", ["drift"])):
+    for folder, names in (("ci", ["lint", "test", "test-full"]), ("weekly", ["beta", "drift"])):
         tasks = sorted((ROOT / "tools" / "tasks" / folder).iterdir())
         assert [t.name for t in tasks] == names
         assert all(os.access(t, os.X_OK) for t in tasks)
@@ -1532,6 +1558,81 @@ def test_hassfest_makes_its_environment_again_when_its_python_is_dead(
     assert python.exists()
 
 
+@pytest.mark.parametrize(
+    ("asked", "version", "python"),
+    [
+        (None, "2026.12.3", "3.14"),
+        ("2027.4.0", "2027.4.0", "3.15"),
+        ("beta", "2027.5.0b1", "3.14"),
+    ],
+)
+def test_hassfest_is_of_the_home_assistant_the_tests_run_on(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, asked: str | None, version: str, python: str
+) -> None:
+    """Not of the newest. Its environment has the Python that Home Assistant asks for, without the
+    component's version constraints."""
+    kit = kit_module()
+    import ha_upgrade  # kit_module() made it importable
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("DOMAIN", "demo_thing")
+    monkeypatch.delenv("HASSFEST_VERSION", raising=False)
+    if asked:
+        monkeypatch.setenv("HASSFEST_VERSION", asked)
+    monkeypatch.setattr(ha_upgrade, "newest", lambda channel: {"beta": "2027.5.0b1"}[channel])
+    (tmp_path / "pyproject.toml").write_text('test = ["pytest-homeassistant[x]==2026.12.3"]')
+    core = tmp_path / ".cache" / "hassfest" / f"core-{version}"
+    core.mkdir(parents=True)
+    if python != "3.14":
+        (core / ".python-version").write_text(f"{python}.2\n")
+    calls: list[list[str]] = []
+
+    def run(*command: object, **_: object) -> None:
+        calls.append([str(part) for part in command])
+        core.with_name(f"venv-{version}").mkdir(exist_ok=True)
+
+    monkeypatch.setattr(kit, "run", run)
+    assert kit.hassfest([]) == 0
+    venv, install, _ = calls
+    assert venv[venv.index("--python") + 1] == python
+    assert f"homeassistant=={version}" in install
+    assert "--no-config" in install
+
+
+def test_hassfest_without_a_pinned_home_assistant_says_so(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    kit = kit_module()
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("HASSFEST_VERSION", raising=False)
+    (tmp_path / "pyproject.toml").write_text('test = ["pytest-homeassistant"]')
+    with pytest.raises(kit.TaskError, match="pytest-homeassistant"):
+        kit.hassfest([])
+
+
+@pytest.mark.parametrize("failed", [3, -9])
+@pytest.mark.parametrize("with_hassfest", [True, False])
+def test_weekly_runs_the_tests_and_hassfest_of_the_newer_home_assistant(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, with_hassfest: bool, failed: int
+) -> None:
+    kit = kit_module()
+    monkeypatch.chdir(tmp_path)
+    if with_hassfest:  # kit.toml's [ci] checks has it
+        (tmp_path / "tools/kit/ci").mkdir(parents=True)
+        (tmp_path / "tools/kit/ci/hassfest").touch()
+    calls: list[tuple[object, ...]] = []
+
+    def run(*command: str, env: dict[str, str] | None = None) -> None:
+        calls.append((command[2], env))
+        if command[2] == "kit:ha":
+            raise SystemExit(failed)
+
+    monkeypatch.setattr(kit, "run", run)
+    assert kit.TASKS["weekly:beta"]([]) == failed  # hassfest still ran
+    hassfest = [("hassfest", {"HASSFEST_VERSION": "beta"})] if with_hassfest else []
+    assert calls == [("kit:ha", None), *hassfest]
+
+
 def test_a_python_that_does_not_start_does_not_run(tmp_path: Path) -> None:
     kit = kit_module()
     assert kit.python_runs(Path(sys.executable))
@@ -1892,6 +1993,140 @@ def test_an_update_says_when_the_kit_checkout_is_not_there(template: Path, tmp_p
     assert git(out, "status", "--porcelain") == ""
 
 
+def script_module(name: str, folder: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
+    """A module of tools/kit/scripts/ with its neighbours, named as a component has them."""
+    scripts = folder / "kit-scripts"
+    scripts.mkdir()
+    for path in (ROOT / "template" / "tools" / "kit" / "scripts").iterdir():
+        if path.is_file():
+            shutil.copy(path, scripts / re.sub(r"\{%.*?%\}", "", path.name))
+    monkeypatch.syspath_prepend(str(scripts))
+    spec = importlib.util.spec_from_file_location("script_under_test", scripts / name)
+    assert spec
+    assert spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.mark.parametrize(
+    ("current", "target", "released", "refused"),
+    [
+        ("0.7.2", "0.8.0", True, None),
+        ("0.7.2", "2026.12.3", True, None),
+        ("2026.12.3", "2026.12.3.1", True, None),
+        ("1.2.0", "1.3.0b1", True, None),
+        ("1.3.0b1", "1.3.0", True, None),
+        ("0.1.0", "0.1.0", False, None),  # a new component's first release
+        ("0.1.0", "0.1.0", True, "is not newer"),
+        ("1.3.0", "1.3.0b1", True, "is not newer"),
+        ("1.2.0", "patch", True, "is not a version"),
+        ("1.2.0", "1.3", True, "is not like"),  # the release workflow would refuse the tag
+        ("1.2.0", "1.3.0.1.1", True, "is not like"),
+    ],
+)
+def test_a_release_names_a_newer_version(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    current: str,
+    target: str,
+    released: bool,
+    refused: str | None,
+) -> None:
+    manifest = tmp_path / "custom_components" / "demo" / "manifest.json"
+    _write_json(manifest, {"name": "Demo", "version": current})
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("DOMAIN", "demo")
+    module = script_module("release.py", tmp_path, monkeypatch)
+    if refused:
+        with pytest.raises(module.ReleaseError, match=refused):
+            module.next_version(current, target, released=released)
+    else:
+        assert module.next_version(current, target, released=released) == target
+
+
+@pytest.mark.parametrize(
+    ("version", "channel"),
+    [
+        ("2026.12.3", "latest"),
+        ("2026.12.3.1", "latest"),
+        ("2026.12.3b1", "prerelease"),
+        ("2026.12.3.1rc2", "prerelease"),
+        ("2026.12.3.1.1", None),
+        ("next", None),
+    ],
+)
+def test_the_release_workflow_knows_the_versions(
+    tmp_path: Path, version: str, channel: str | None
+) -> None:
+    script = "template/tools/kit/scripts/{% if github_release %}release_channel.sh{% endif %}"
+    _write_json(tmp_path / "manifest.json", {"version": version})
+    done = subprocess.run(
+        ["bash", str(ROOT / script), f"v{version}", str(tmp_path / "manifest.json")],
+        capture_output=True,
+        text=True,
+        env=os.environ | {"DOMAIN": "demo"},
+    )
+    assert (done.stdout.strip() or None, done.returncode) == (channel, 0 if channel else 1)
+
+
+def test_the_lock_takes_home_assistants_versions(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """kit:lock: the packages in uv.lock that Home Assistant names get its versions, also after an
+    upgrade and with another Home Assistant; the rest stays uv's choice."""
+    ha_lock = script_module("ha_lock.py", tmp_path, monkeypatch)
+    fixed = {
+        "1": [
+            "idna==3.7\ncertifi>=2021.5.30\n# x\ntyping==1000000000.0.0\n",
+            "-r requirements.txt\n",
+        ],
+        "2": ["idna==3.10\n", "Sniffio[extra]==1.3.0\n"],
+    }
+    monkeypatch.setattr(ha_lock, "home_assistant", lambda version: ha_lock.parse(*fixed[version]))
+    monkeypatch.chdir(tmp_path)
+    head = '[project]\nname = "demo"\nversion = "1"\nrequires-python = ">=3.14"\n'
+    project = head + 'dependencies = ["idna", "certifi", "sniffio"]\n\n[tool.uv]\npackage = false\n'
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_text(project)
+
+    def versions() -> dict[str, str]:
+        packages = tomllib.loads((tmp_path / "uv.lock").read_text())["package"]
+        return {p["name"]: p["version"] for p in packages}
+
+    def constraints() -> list[str]:
+        return tomllib.loads(pyproject.read_text())["tool"]["uv"]["constraint-dependencies"]
+
+    ha_lock.lock("1")
+    assert constraints() == ["certifi>=2021.5.30", "idna==3.7"]  # only what is in uv.lock
+    assert versions()["idna"] == "3.7"
+    subprocess.run(["uv", "lock", "--quiet", "--upgrade"], check=True)  # also by hand
+    assert versions()["idna"] == "3.7"
+
+    ha_lock.lock("2")
+    assert constraints() == ["idna==3.10", "sniffio==1.3.0"]
+    assert (versions()["idna"], versions()["sniffio"]) == ("3.10", "1.3.0")
+
+    # every pin that differs is named at once, except the integration's own in a trial
+    good = pyproject.read_text()
+    tests = '\n[dependency-groups]\ntest = ["idna==3.7", "Sniffio==1.2.0", "certifi==2020.1.1"]\n'
+    pyproject.write_text(good + tests)
+    with pytest.raises(ha_lock.LockError) as refused:
+        ha_lock.lock("2")
+    assert "idna==3.7: Home Assistant has 3.10\n" in str(refused.value)
+    assert "Sniffio==1.2.0: Home Assistant has 1.3.0" in str(refused.value)
+    pyproject.write_text(good + tests.replace(', "Sniffio==1.2.0", "certifi==2020.1.1"', ""))
+    ha_lock.lock("2", own=["idna"])
+    assert versions()["idna"] == "3.7"
+
+    # a list of the component's own is not taken for the kit's, nor what follows it
+    own = project + 'constraint-dependencies = ["idna<4"]\n\n[tool.demo]\nlist = [\n  "x",\n]\n'
+    pyproject.write_text(own)
+    with pytest.raises(ha_lock.LockError, match="constraint-dependencies of its own"):
+        ha_lock.lock("2")
+    assert pyproject.read_text() == own
+
+
 def test_a_new_component_with_a_database_opens_and_backs_it_up(
     template: Path, tmp_path: Path
 ) -> None:
@@ -2022,6 +2257,9 @@ def test_an_update_renews_uv_lock(
     `uv sync --locked` fails."""
     monkeypatch.syspath_prepend(str(ROOT / "template" / "tools" / "kit" / "scripts"))
     kit_mod = importlib.import_module("kit")
+    ha_lock = importlib.import_module("ha_lock")
+    monkeypatch.setattr(ha_lock, "home_assistant", lambda version: {})
+    monkeypatch.setattr(ha_lock, "tested", lambda: "2026.12.3")
     monkeypatch.chdir(tmp_path)
     project = '[project]\nname = "demo"\nversion = "1"\nrequires-python = ">=3.14"\n'
     pyproject, lock = tmp_path / "pyproject.toml", tmp_path / "uv.lock"
@@ -2037,7 +2275,7 @@ def test_an_update_renews_uv_lock(
     assert not capsys.readouterr().err
     pyproject.write_text(project + 'dependencies = ["demo-a==1", "demo-a==2"]\n')
     kit_mod.renew_uv_lock(project.encode())  # the update itself is done: only say so
-    assert "run `uv lock`" in capsys.readouterr().err
+    assert "run `mise run kit:lock`" in capsys.readouterr().err
 
 
 def test_kit_ha_moves_a_pin_with_an_extra(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -2057,6 +2295,11 @@ def test_kit_ha_moves_a_pin_with_an_extra(tmp_path: Path, monkeypatch: pytest.Mo
         'test = [\n  "pytest-homeassistant[bluetooth]==2026.12.2",\n  "ha-ffmpeg==3.2.2",\n]\n'
     )
     assert ha_upgrade.tested() == "2026.12.2"
+    _write_json(
+        tmp_path / "custom_components" / "demo" / "manifest.json",
+        {"requirements": ["Some_Lib>=1.2", "aiohue[x]==4.9.2", "idna == 3.7"]},
+    )
+    assert ha_upgrade.own_requirements() == {"some-lib", "aiohue", "idna"}
     ha_upgrade.set_pins({"pytest-homeassistant": "2026.12.3"})
     assert ha_upgrade.relax_pins({"pytest-homeassistant"}) == ["ha-ffmpeg"]
     assert pyproject.read_text() == (
@@ -2129,9 +2372,11 @@ def test_release_directly(template: Path, tmp_path: Path) -> None:
     git(out, "push", "-q", "origin", "main")
     origin = tmp_path / "origin.git"
     changelog = out / "CHANGELOG.md"
+    git(out, "tag", "v0.1.0")
+    git(out, "push", "-q", "origin", "v0.1.0")
     notes = changelog.read_text().replace("## 0.1.0", "## 0.1.1\n\nA fix.\n\n## 0.1.0")
     changelog.write_text(notes)
-    plan = _release(out, env, "patch", "--dry-run")
+    plan = _release(out, env, "0.1.1", "--dry-run")
     assert plan.returncode == 0, plan.stderr
     assert "directly (release: github)" in plan.stdout
     assert "push main and v0.1.1 to origin" in plan.stdout
@@ -2140,11 +2385,11 @@ def test_release_directly(template: Path, tmp_path: Path) -> None:
     hook.write_text("#!/bin/sh\necho refused >&2\nexit 1\n")
     hook.chmod(0o755)
     head = git(out, "rev-parse", "HEAD").strip()
-    failed = _release(out, env, "patch", "--yes")
+    failed = _release(out, env, "0.1.1", "--yes")
     assert failed.returncode == 1
     assert "nothing changed" in failed.stderr
     assert git(out, "rev-parse", "HEAD").strip() == head
-    assert not git(out, "tag", "--list").strip()
+    assert git(out, "tag", "--list").split() == ["v0.1.0"]
     assert changelog.read_text() == notes  # the notes are kept
     status = git(out, "status", "--porcelain").splitlines()
     assert [line.strip() for line in status] == ["M CHANGELOG.md"]  # the version is not
@@ -2157,7 +2402,7 @@ def test_release_directly(template: Path, tmp_path: Path) -> None:
     (shim / "git").write_text(f'#!/bin/sh\necho "$@" >> "{tmp_path}/git.log"\nexec "{real}" "$@"\n')
     (shim / "git").chmod(0o755)
     counted = env | {"PATH": f"{shim}{os.pathsep}{env['PATH']}"}
-    done = _release(out, counted, "patch", "--yes")
+    done = _release(out, counted, "0.1.1", "--yes")
     assert done.returncode == 0, done.stderr
     calls = (tmp_path / "git.log").read_text().splitlines()
     remote = [c for c in calls if c.split()[0] in ("ls-remote", "push", "fetch", "pull")]
