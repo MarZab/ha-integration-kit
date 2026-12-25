@@ -13,6 +13,7 @@
 // sidebar on narrow screens), calls firstHass() once when hass is first set, reloads (reconnected())
 // when the connection comes back after a drop, shows errors, keeps subscribe()'s live updates
 // while it is on the page, and sets the theme variables the page lacks (ThemeController).
+// navigate() changes the address, only while it is the panel's; addressChanged() gets each one.
 //
 // The toolbar, left to right: renderToolbarStart() (the menu button; override it for a back
 // button, or add after super.renderToolbarStart()), heading() (text or a template), then
@@ -206,14 +207,64 @@ export abstract class KitPanel extends LitElement {
     this._subscriptions.remove(msg);
   }
 
+  /** The panel's address, such as "/pantry". */
+  protected get base(): string {
+    return this.route?.prefix || `/${this.panel?.url_path ?? ""}`;
+  }
+
+  /** The address within the panel, such as "/shelf/jams?sort=name", encoded. null once the browser is
+   * at another page's, which is before Home Assistant removes the panel. */
+  protected get address(): string | null {
+    const { pathname, search } = window.location;
+    return this._within(pathname) ? pathname.slice(this.base.length) + search : null;
+  }
+
+  private _within(pathname: string): boolean {
+    return pathname === this.base || pathname.startsWith(`${this.base}/`);
+  }
+
+  /** Called with each new address: when the panel opens, and after navigate(), a link or the back
+   * button. */
+  protected addressChanged(_address: string): void {}
+
+  private _addressTold: string | null = null;
+
+  private readonly _tellAddress = (): void => {
+    const { address } = this;
+    if (address === null || address === this._addressTold) return;
+    this._addressTold = address;
+    this.addressChanged(address);
+  };
+
+  /** Go to an address in the panel; `replace` replaces the current step in the browser's history.
+   * Does nothing once the user has left the panel. */
+  navigate(path: string, replace = false): void {
+    if (!this.isConnected || this.address === null) return;
+    const to = new URL(this.base + (/^[/?]|^$/.test(path) ? path : `/${path}`), window.location.origin);
+    if (!this._within(to.pathname) || to.href === window.location.href) return;
+    const url = to.pathname + to.search + to.hash;
+    // as Home Assistant's navigate(), which reads the previous page from the history's state
+    const { history, location } = window;
+    const { root, from } = (history.state ?? {}) as { root?: boolean; from?: string };
+    const kept = { ...(root ? { root } : {}), ...(from === undefined ? {} : { from }) };
+    if (replace) history.replaceState(Object.keys(kept).length ? kept : null, "", url);
+    else history.pushState({ from: location.pathname + location.search }, "", url);
+    window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace } }));
+  }
+
   connectedCallback(): void {
     super.connectedCallback();
+    window.addEventListener("location-changed", this._tellAddress);
+    window.addEventListener("popstate", this._tellAddress);
+    this._tellAddress();
     if (this._started) this._watchConnection(); // re-attached after a disconnect
     this._subscriptions.connected();
   }
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
+    window.removeEventListener("location-changed", this._tellAddress);
+    window.removeEventListener("popstate", this._tellAddress);
     this._offReady?.();
     this._offReady = undefined;
     this._subscriptions.disconnected();

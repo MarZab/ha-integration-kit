@@ -1,7 +1,7 @@
 // Tests of the kit's KitPanel (do not edit, `mise run kit:update` replaces this folder).
 
 import { html } from "lit";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { errorText, KitPanel } from "../../src/kit/index.js";
 import { fakeHass, mount, settle } from "./fake-hass.js";
@@ -18,6 +18,16 @@ class KitTestPanel extends KitPanel {
 
   protected renderContent() {
     return html`<span id="value">${this.value ?? "…"}</span>`;
+  }
+
+  shown: string[] = [];
+
+  protected addressChanged(address: string) {
+    this.shown.push(address);
+  }
+
+  get address_() {
+    return this.address;
   }
 
   get lang_() {
@@ -219,6 +229,92 @@ describe("KitPanel", () => {
     expect(root.querySelector("#layout > #value")!.textContent).toBe("content");
     expect(root.querySelector(".toolbar")).toBeNull();
     expect(root.querySelector("main")).toBeNull();
+  });
+
+  describe("its address", () => {
+    const route = { prefix: "/kit", path: "" };
+    const moves: unknown[] = [];
+    const moved = (ev: Event) => moves.push((ev as CustomEvent).detail);
+    const where = () => window.location.pathname + window.location.search;
+
+    beforeEach(() => {
+      moves.length = 0;
+      window.addEventListener("location-changed", moved);
+      window.history.replaceState(null, "", "/kit");
+    });
+    afterEach(() => {
+      window.removeEventListener("location-changed", moved);
+      window.history.replaceState(null, "", "/");
+    });
+
+    it("changes as a new step or in place, and tells Home Assistant", async () => {
+      const el = await mount<KitTestPanel>("kit-test-panel", { hass: fakeHass(), route });
+      expect(el.address_).toBe("");
+      const steps = window.history.length;
+      el.navigate("/shelf/jams?sort=name");
+      expect([where(), el.address_]).toEqual(["/kit/shelf/jams?sort=name", "/shelf/jams?sort=name"]);
+      expect(window.history.length).toBe(steps + 1);
+      expect(window.history.state).toEqual({ from: "/kit" }); // as Home Assistant's own pages
+
+      el.navigate("shelf/spices", true);
+      expect(where()).toBe("/kit/shelf/spices");
+      expect(window.history.length).toBe(steps + 1);
+      expect(window.history.state).toEqual({ from: "/kit" });
+      el.navigate("/shelf/spices"); // there already
+      expect(moves).toEqual([{ replace: false }, { replace: true }]);
+
+      el.navigate("");
+      expect(where()).toBe("/kit");
+    });
+
+    it("hears of each address once, also when only the query changes", async () => {
+      window.history.replaceState(null, "", "/kit/day");
+      const el = await mount<KitTestPanel>("kit-test-panel", { hass: fakeHass(), route });
+      expect(el.shown).toEqual(["/day"]); // where it is opened
+      el.navigate("/day?sort=name");
+      window.history.replaceState(null, "", "/kit/week"); // as the browser's back button
+      window.dispatchEvent(new PopStateEvent("popstate"));
+      window.dispatchEvent(new CustomEvent("location-changed")); // the same one
+      window.history.replaceState(null, "", "/energy");
+      window.dispatchEvent(new CustomEvent("location-changed")); // leaving
+      expect(el.shown).toEqual(["/day", "/day?sort=name", "/week"]);
+      el.remove();
+      window.history.replaceState(null, "", "/kit");
+      window.dispatchEvent(new CustomEvent("location-changed"));
+      expect(el.shown).toHaveLength(3);
+    });
+
+    it("goes to a name that needs encoding once, and never out of the panel", async () => {
+      const el = await mount<KitTestPanel>("kit-test-panel", { hass: fakeHass(), route });
+      const steps = window.history.length;
+      el.navigate("/shelf/češnje in slive");
+      el.navigate("/shelf/češnje in slive");
+      expect(window.history.length).toBe(steps + 1);
+      expect(decodeURIComponent(el.address_!)).toBe("/shelf/češnje in slive");
+      el.navigate("/../energy");
+      expect(moves).toHaveLength(1);
+    });
+
+    it("knows its address without a route", async () => {
+      const el = await mount<KitTestPanel>("kit-test-panel", { hass: fakeHass(), panel: panelInfo });
+      el.navigate("day");
+      expect(where()).toBe("/kit/day");
+    });
+
+    it.each(["/energy", "/kitchen", "/kit-other/day"])("leaves another page's alone: %s", async (page) => {
+      const el = await mount<KitTestPanel>("kit-test-panel", { hass: fakeHass(), route });
+      window.history.replaceState(null, "", page);
+      el.navigate("/day");
+      el.navigate("/day", true);
+      expect([where(), el.address_, moves]).toEqual([page, null, []]);
+    });
+
+    it("stays as it is once the panel is gone", async () => {
+      const el = await mount<KitTestPanel>("kit-test-panel", { hass: fakeHass(), route });
+      el.remove();
+      el.navigate("/day");
+      expect([where(), moves]).toEqual(["/kit", []]);
+    });
   });
 
   it("fills the theme variables the page lacks", async () => {

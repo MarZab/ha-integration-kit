@@ -512,7 +512,8 @@ More: https://marzab.github.io/ha-integration-kit/backend/utilities/#when-the-in
 - `__init__.py` defines `PANEL = Panel(domain=DOMAIN, element=..., title=..., icon=...)`;
   `async_setup_entry` runs `async_serve_frontend(hass, PANEL)`, then `async_register_panel`.
 - The panel stays registered across a reload: `async_remove_panel` goes in `async_remove_entry`
-  (or where the panel is turned off), not in `async_unload_entry`.
+  (or where the panel is turned off), not in `async_unload_entry`. Disabling the integration
+  removes it without any code: `async_register_panel` watches for it.
 - `Panel.url_path` changes the panel's URL (default: the domain); `PANEL_PATH` in `mise.toml`
   then tells `mise run dev:panel` the same path.
 - `Panel.config` reaches the element as `this.panel.config`, next to the `version` the kit adds.
@@ -530,6 +531,9 @@ More: https://marzab.github.io/ha-integration-kit/backend/utilities/#when-the-in
   `hass.connection.subscribeMessage`: it follows the panel on and off the page, one per message.
 - Styles are `` static styles = [KitPanel.styles, css`...`] ``. Dates and texts take `this.loc`
   and `this.language`.
+- The address changes only through `this.navigate(path, replace?)`. What it says is shown from
+  `addressChanged(address)`, called at the start and on each change; not from `route`, which does
+  not change with the query. `this.address` is `null` on another page's address.
 - Home Assistant's `ha-*` elements other than the kit's are loaded only where its own pages need
   them: a panel uses the kit's.
 - `mise run dev:panel` (after `mise run dev:install`) saves light, dark and phone screenshots in

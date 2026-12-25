@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026.12.3.2
+
+### Moving a component
+
+- Remove your own `async_remove_panel()` for a disabled entry from `async_unload_entry`.
+
+### Added
+
+- [Panel](https://marzab.github.io/ha-integration-kit/frontend/panel/): `navigate()`, `address` and
+  `addressChanged()`. Use them instead of `history.pushState()`.
+
+### Fixed
+
+- A disabled integration's panel stayed in the sidebar until a restart.
+
 ## 2026.12.3.1
 
 - **Toasts with an action, such as Undo**: `this.showToast({ text, action, error })` on a
