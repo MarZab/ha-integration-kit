@@ -605,6 +605,8 @@ More: https://marzab.github.io/ha-integration-kit/frontend/cards/
 - Texts go through `translator()` from `i18n.ts`: English is the fallback for each key, and plural
   forms are keys (`clicks_one`, `clicks_few`, ...).
 - An empty `wa-input`'s `value` is `null`: read field events with `valueOf(ev)` (gives `""`) and
+- A file is sent with `upload(hass, path, fileOrForm)` from `upload.ts`, not `fetchWithAuth`: its
+  `UploadError` has a `message` to show and `why` (`lost`, `refused`, `blocked`).
   `checkedOf(ev)` from `fields.ts`.
 - Each `frontend/src/*.ts` is built into a module of its own: shared code goes in a subfolder
   (`frontend/src/pantry/`).

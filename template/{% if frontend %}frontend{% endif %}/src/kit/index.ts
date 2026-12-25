@@ -11,3 +11,4 @@ export { Subscriptions } from "./subscriptions.js";
 export { forgetTheme, lackingTheme, ThemeController } from "./theme-controller.js";
 export { closeToast, showToast, type Toast } from "./toast.js";
 export type { HassEntity, HassEntityEntry, HassUser, HomeAssistant, PanelInfo, WsMessage } from "./types.js";
+export { upload, UploadError, type UploadFailure } from "./upload.js";

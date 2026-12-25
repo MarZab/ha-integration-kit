@@ -10,6 +10,8 @@
 
 - [Panel](https://marzab.github.io/ha-integration-kit/frontend/panel/): `navigate()`, `address` and
   `addressChanged()`. Use them instead of `history.pushState()`.
+- [`upload()`](https://marzab.github.io/ha-integration-kit/frontend/utilities/): sends a file, and says
+  why it failed.
 
 ### Fixed
 
