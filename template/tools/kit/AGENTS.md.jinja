@@ -202,7 +202,15 @@ More: https://marzab.github.io/ha-integration-kit/backend/actions/
 
 - `_kit/database.py` (`DatabaseAccess`: executor, one call at a time), `sqlite.py`
   (`open_database`: versions, upgrades), `rows.py` (tables as Python), `backup.py` (writes wait during a backup).
-- The file is `hass.config.path(DOMAIN, "<name>.db")`, also listed in `kept` of `remove.py`.
+- The file is `data_folder(hass, DOMAIN) / "<name>.db"` (`remove.py`: `.storage/<domain>/`), also
+  listed in `kept`. Other records go there too; what can be made again goes into `.cache/<domain>/`.
+- Never name a Store just `<domain>`: its file would be where the folder goes.
+- Files kept elsewhere move in `async_setup_entry`, before the database opens: rename the whole
+  folder, stop with a `ConfigEntryError` when it is a link, both places have files or the rename
+  fails, then raise the entry's version. It needs the flow's `VERSION` raised and an
+  `async_migrate_entry` that returns True for the old one and leaves it. The old folder is missing
+  only when `iterdir()` raises `FileNotFoundError`, not when `exists()` is False. With more than one
+  entry, check and rename under one lock.
 - A new component has `database.py` (one example table, the store, `database_path`), `backup.py`,
   the open and close in `__init__.py`, `kept` on removal and the file's facts in diagnostics.
 - A feature added later brings none of that: write `backup.py` yourself (no test asks for it):
@@ -497,7 +505,8 @@ More: https://marzab.github.io/ha-integration-kit/backend/utilities/#errors-user
   entry_folders=..., stores=..., kept=...)`.
 - An entry's own Store keys and `.cache/<domain>/` folders go with it; `.cache/<domain>/`, `stores`
   and the grants go with the last entry (ignored discoveries do not count).
-- A database of people's records is `kept`: never removed, even inside `.cache/<domain>/`.
+- A database of people's records is in `data_folder(hass, DOMAIN)` (`.storage/<domain>/`) and `kept`:
+  never removed.
 - Pass a Store saved with `async_delay_save` as the object, not its key, or its pending save writes
   the file again.
 - Nothing outside `.storage/<domain>.*` and `.cache/<domain>/` is removed; anything else, and a

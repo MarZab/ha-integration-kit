@@ -10,6 +10,8 @@
 - Remove your own `async_remove_panel()` for a disabled entry from `async_unload_entry`.
 - Name a video preset in every `transcode_tier` call. The nearest to `preview` is `540p`, to `full`
   `720p`. The old names are refused, also in a URL.
+- Optional: [move your database](https://marzab.github.io/ha-integration-kit/backend/database/#moving-a-file-from-somewhere-else)
+  to `.storage/<domain>/`.
 
 ### Added
 
@@ -30,6 +32,7 @@
 
 - `hassfest` uses the Home Assistant the tests run on, not the newest. `weekly:stable` and
   `weekly:beta` run it on newer ones, when `checks` has it.
+- New components keep their files in `.storage/<domain>/` (`data_folder()`).
 - Video presets are `540p`, `720p` and `1080p`, with a bitrate cap.
 - `mise run release` takes a version, such as `1.2.0` or `1.2.0.1`, no longer `patch`, `minor`, `major`,
   `beta`, `rc` or `final`.

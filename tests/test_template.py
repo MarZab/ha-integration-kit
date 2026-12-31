@@ -2137,6 +2137,7 @@ def test_a_new_component_with_a_database_opens_and_backs_it_up(
     init = (component / "__init__.py").read_text()
     assert "await store.async_open()" in init
     assert "kept=[database_path(hass, entry)]" in init
+    assert "return data_folder(hass, DOMAIN) /" in (component / "database.py").read_text()
     assert "hold_writes_during_backup" in (component / "backup.py").read_text()
     assert "database_info" in (component / "diagnostics.py").read_text()
     assert "database_too_new" in (component / "translations" / "en.json").read_text()

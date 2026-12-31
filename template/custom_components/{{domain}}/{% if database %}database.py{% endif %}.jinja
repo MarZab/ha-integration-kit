@@ -15,6 +15,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
 from ._kit.database import DatabaseAccess
+from ._kit.remove import data_folder
 from ._kit.rows import Table, schema, text, time, upgrades
 from ._kit.sqlite import open_database
 from .const import DOMAIN
@@ -33,12 +34,12 @@ NOTES = Table(
 
 
 def database_path(hass: HomeAssistant, entry: ConfigEntry) -> Path:
-    """The entry's database file, in <config>/{{ domain }}/: the user's records. Home Assistant's
-    backups hold it, and deleting the integration keeps it (`kept` in __init__.py)."""
+    """The entry's database, in .storage/{{ domain }}/. It is in Home Assistant's backups, and
+    deleting the integration keeps it (`kept` in __init__.py)."""
 {%- if connection %}
-    return Path(hass.config.path(DOMAIN, f"{entry.entry_id}.db"))
+    return data_folder(hass, DOMAIN) / f"{entry.entry_id}.db"
 {%- else %}
-    return Path(hass.config.path(DOMAIN, f"{DOMAIN}.db"))
+    return data_folder(hass, DOMAIN) / f"{DOMAIN}.db"
 {%- endif %}
 
 
