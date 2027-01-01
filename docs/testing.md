@@ -43,6 +43,10 @@ mise run kit:ha -- beta --trial              # only run the tests on the newest 
 HASSFEST_VERSION=beta mise run hassfest      # its hassfest (without: that of the tests' version)
 ```
 
+hassfest's copy of Home Assistant is about 1 GB for each version. All your components share it, in
+your cache folder (`KIT_HASSFEST_CACHE` names another one). A version nobody used for two weeks is
+deleted.
+
 ## Writing a test
 
 These fixtures are ready in every test:

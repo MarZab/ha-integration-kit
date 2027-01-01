@@ -170,9 +170,10 @@ def python_runs(python: Path) -> bool:
 def hassfest(args: list[str]) -> int:
     """hassfest of the Home Assistant the tests run on, so a new release does not fail an unchanged
     component; HASSFEST_VERSION picks another: a release, `stable` or `beta`. The core checkout and
-    its venv are cached in .cache/hassfest/."""
+    its venv are shared by all components on this machine (hassfest_cache.py)."""
     import ha_lock  # next to this file
     import ha_upgrade
+    import hassfest_cache
 
     try:
         version = os.environ.get("HASSFEST_VERSION") or ha_lock.tested()
@@ -182,10 +183,46 @@ def hassfest(args: list[str]) -> int:
         version = ha_upgrade.newest(version)
     print(f"hassfest of Home Assistant {version}", flush=True)
     repo = Path.cwd()
-    cache = repo / ".cache" / "hassfest"
-    core, venv = cache / f"core-{version}", cache / f"venv-{version}"
+    with hassfest_cache.version(
+        version, hassfest_ready, lambda home: make_hassfest(home, version)
+    ) as home:
+        python = venv_python(home / "venv")
+        bins = [python.parent, repo / ".venv" / ("Scripts" if os.name == "nt" else "bin")]
+        path = os.pathsep.join([*map(str, bins), os.environ.get("PATH", "")])
+        run(
+            python,
+            "-m",
+            "script.hassfest",
+            "--action",
+            "validate",
+            "--integration-path",
+            repo / "custom_components" / domain(),
+            *args,
+            env={"PATH": path},
+            cwd=home / "core",
+        )
+    if deleted := hassfest_cache.delete_unused(version):
+        print(f"deleted hassfest of Home Assistant {', '.join(deleted)}: not used any more")
+    return 0
+
+
+def venv_python(venv: Path) -> Path:
+    return venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+
+
+def hassfest_ready(home: Path) -> bool:
+    """.complete marks a finished install: a failed one is made again on the next run, and so is
+    one whose Python is gone."""
+    venv = home / "venv"
+    made = (home / "core").is_dir() and (venv / ".complete").is_file()
+    return made and python_runs(venv_python(venv))
+
+
+def make_hassfest(home: Path, version: str) -> None:
+    """Home Assistant's code, which has hassfest, and an environment to run it in."""
+    core, venv = home / "core", home / "venv"
     if not core.is_dir():
-        partial = cache / f"core-{version}.tmp"
+        partial = home / "core.tmp"
         shutil.rmtree(partial, ignore_errors=True)
         run(
             "git",
@@ -201,38 +238,19 @@ def hassfest(args: list[str]) -> int:
             partial,
         )
         partial.rename(core)
-    python = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-    if not (venv / ".complete").is_file() or not python_runs(python):
-        # .complete marks a finished install: a failed one is made again on the next run, and so
-        # is one whose python is another machine's (a folder shared by a Mac and a sandbox)
-        shutil.rmtree(venv, ignore_errors=True)
-        # a newer Home Assistant may need a newer Python: 3.15 of 3.15.2, which uv may not know yet
-        wants = core / ".python-version"
-        wanted = wants.read_text().strip() if wants.is_file() else "3.14"
-        wanted = ".".join(wanted.split(".")[:2])
-        run("uv", "venv", "--quiet", "--python", wanted, venv)
-        packages = [f"homeassistant=={version}", "infrared_protocols", "pipdeptree", "tqdm"]
-        if (core / "packages" / "hassfest").is_dir():  # a package of its own since 2026.11
-            packages.append(str(core / "packages" / "hassfest"))
-        # --no-config: the component's constraint-dependencies may be another Home Assistant's
-        run("uv", "pip", "install", "--no-config", "--quiet", "--python", python, *packages)
-        (venv / ".complete").touch()
-    bins = [python.parent, repo / ".venv" / ("Scripts" if os.name == "nt" else "bin")]
-    path = os.pathsep.join([*map(str, bins), os.environ.get("PATH", "")])
-    integration = repo / "custom_components" / domain()
-    run(
-        python,
-        "-m",
-        "script.hassfest",
-        "--action",
-        "validate",
-        "--integration-path",
-        integration,
-        *args,
-        env={"PATH": path},
-        cwd=core,
-    )
-    return 0
+    shutil.rmtree(venv, ignore_errors=True)
+    # a newer Home Assistant may need a newer Python: 3.15 of 3.15.2, which uv may not know yet
+    wants = core / ".python-version"
+    wanted = wants.read_text().strip() if wants.is_file() else "3.14"
+    wanted = ".".join(wanted.split(".")[:2])
+    run("uv", "venv", "--quiet", "--python", wanted, venv)
+    packages = [f"homeassistant=={version}", "infrared_protocols", "pipdeptree", "tqdm"]
+    if (core / "packages" / "hassfest").is_dir():  # a package of its own since 2026.11
+        packages.append(str(core / "packages" / "hassfest"))
+    # --no-config: the component's constraint-dependencies may be another Home Assistant's
+    python = venv_python(venv)
+    run("uv", "pip", "install", "--no-config", "--quiet", "--python", python, *packages)
+    (venv / ".complete").touch()
 
 
 # --- the frontend ---------------------------------------------------------------------------
