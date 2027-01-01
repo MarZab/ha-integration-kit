@@ -1,6 +1,8 @@
 # Changelog
 
-## 2026.12.3.2
+## 2026.12.4
+
+Built and tested with Home Assistant 2026.12.4.
 
 ### Moving a component
 
