@@ -1,6 +1,6 @@
 // Home Assistant's <ha-adaptive-dialog> for panels (from ha-integration-kit; do not edit, `mise run
 // kit:update` replaces frontend/src/kit/).
-// Copied by the kit's tools/ha_elements.py from Home Assistant frontend 20261125.7,
+// Copied by the kit's tools/ha_elements.py from Home Assistant frontend 20261230.0,
 // src/components/ha-adaptive-dialog.ts (Apache-2.0, https://github.com/home-assistant/frontend):
 // its own code, with decorators applied as calls, the kit's import paths and the integration's
 // element names.
@@ -123,6 +123,13 @@ export class HaAdaptiveDialog extends LitElement {
   public hideCloseButton = false;
 
   public flexContent = false;
+
+  /**
+   * As a bottom sheet, the content reaches the sides and the bottom of the
+   * screen, under a notch, a status bar or the home indicator there, and
+   * keeps clear of them itself.
+   */
+  public edgeToEdge = false;
 
   public mode: DialogSheetMode = "dialog";
 
@@ -265,6 +272,13 @@ export class HaAdaptiveDialog extends LitElement {
             0 var(--ha-space-6) var(--ha-space-6) var(--ha-space-6)
           );
         }
+        :host([edge-to-edge]) ha-bottom-sheet {
+          --ha-bottom-sheet-padding: 0;
+        }
+        :host([edge-to-edge]) ha-dialog-header {
+          padding-left: var(--safe-area-inset-left);
+          padding-right: var(--safe-area-inset-right);
+        }
       `,
     ];
   }
@@ -283,6 +297,7 @@ decorate([property({ type: Boolean, attribute: "allow-mode-change" })], HaAdapti
 decorate([property({ type: Boolean, attribute: "without-header" })], HaAdaptiveDialog.prototype, "withoutHeader");
 decorate([property({ type: Boolean, attribute: "hide-close-button" })], HaAdaptiveDialog.prototype, "hideCloseButton");
 decorate([property({ type: Boolean, reflect: true, attribute: "flexcontent" })], HaAdaptiveDialog.prototype, "flexContent");
+decorate([property({ type: Boolean, reflect: true, attribute: "edge-to-edge" })], HaAdaptiveDialog.prototype, "edgeToEdge");
 decorate([provide({ context: adaptiveDialogModeContext }), state()], HaAdaptiveDialog.prototype, "mode");
 decorate([state(), consume({ context: internationalizationContext, subscribe: true })], HaAdaptiveDialog.prototype, "_i18n");
 if (!customElements.get(`${__KIT_WA_PREFIX__}ha-adaptive-dialog`)) customElements.define(`${__KIT_WA_PREFIX__}ha-adaptive-dialog`, HaAdaptiveDialog);

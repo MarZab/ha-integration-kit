@@ -1,6 +1,6 @@
 // Home Assistant's resources/styles.ts, which the kit's elements use (from ha-integration-kit; do
 // not edit, `mise run kit:update` replaces frontend/src/kit/).
-// Copied by the kit's tools/ha_elements.py from Home Assistant frontend 20261125.7,
+// Copied by the kit's tools/ha_elements.py from Home Assistant frontend 20261230.0,
 // src/resources/styles.ts (Apache-2.0, https://github.com/home-assistant/frontend): its own code,
 // with decorators applied as calls, the kit's import paths and the integration's element names.
 
@@ -184,9 +184,7 @@ export const haStyleDialog = css`
       --mdc-dialog-min-width: 100vw;
       --mdc-dialog-max-width: 100vw;
       --mdc-dialog-min-height: 100vh;
-      --mdc-dialog-min-height: 100svh;
       --mdc-dialog-max-height: 100vh;
-      --mdc-dialog-max-height: 100svh;
       --dialog-container-padding: 0px;
       --dialog-surface-padding: var(--safe-area-inset-top, 0)
         var(--safe-area-inset-right, 0) var(--safe-area-inset-bottom, 0)
@@ -214,23 +212,10 @@ export const haStyleDialogFixedTop = css`
           0px
         )
     );
-    --mdc-dialog-max-height: calc(
-      100svh - var(--dialog-surface-margin-top) - var(--ha-space-2) - var(
-          --safe-area-inset-y,
-          0px
-        )
-    );
     --ha-dialog-max-height: calc(
-      100vh - var(--dialog-surface-margin-top) - var(--ha-space-2) - var(
-          --safe-area-inset-y,
-          0px
-        )
-    );
-    --ha-dialog-max-height: calc(
-      100svh - var(--dialog-surface-margin-top) - var(--ha-space-2) - var(
-          --safe-area-inset-y,
-          0px
-        )
+      var(--ha-small-viewport-height) - var(--dialog-surface-margin-top) - var(
+          --ha-space-2
+        ) - var(--safe-area-inset-y, 0px)
     );
   }
 
@@ -240,11 +225,8 @@ export const haStyleDialogFixedTop = css`
       /* When in fullscreen, dialog should be attached to top */
       --dialog-surface-margin-top: 0px;
       --mdc-dialog-min-height: 100vh;
-      --mdc-dialog-min-height: 100svh;
       --mdc-dialog-max-height: 100vh;
-      --mdc-dialog-max-height: 100svh;
-      --ha-dialog-max-height: 100vh;
-      --ha-dialog-max-height: 100svh;
+      --ha-dialog-max-height: var(--ha-small-viewport-height);
     }
   }
 `;

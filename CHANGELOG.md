@@ -1,5 +1,24 @@
 # Changelog
 
+## 2027.1.0b0
+
+Built and tested with Home Assistant 2027.1.0b0, which is also the oldest it supports.
+
+### Moving a component
+
+- Your users need Home Assistant 2027.1 before they install the next release of your component.
+- `mise run kit:ha -- 2027.1.0b0 --min 2027.1.0b0` moves it, and the oldest version in `hacs.json`.
+
+### Changed
+
+- The elements, the theme and Web Awesome (3.15.0-ha.1) are those of Home Assistant 2027.1.
+  `<ha-split-panel>` has Home Assistant's new divider: a menu to resize with, arrow keys, and
+  `default-position` for a double click.
+
+### Fixed
+
+- `<ha-split-panel>` put its halves below each other unless `--ha-split-panel-min` was set.
+
 ## 2026.12.4
 
 Built and tested with Home Assistant 2026.12.4.

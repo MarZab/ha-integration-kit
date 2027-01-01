@@ -253,6 +253,8 @@ export function plainCssNames(
       .replace(/\\[nrtf]/g, "  ");
     for (const m of text.matchAll(name)) {
       if (!selector.test(text.slice(m.index + m[0].length))) continue;
+      // `${__KIT_WA_PREFIX__}ha-button.x`: has the integration's prefix already
+      if (!m.index && code.slice(0, s.start).endsWith("${__KIT_WA_PREFIX__}")) continue;
       const line = code.slice(0, s.start + m.index).split("\n").length;
       found.push({ name: m[1], line });
     }

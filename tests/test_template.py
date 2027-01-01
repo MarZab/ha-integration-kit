@@ -2473,10 +2473,10 @@ def test_the_docs_script_shows_panel_code_from_the_page() -> None:
 def test_the_docs_build_installs_exact_versions_without_scripts() -> None:
     import webawesome_docs
 
-    package = webawesome_docs.docs_package("3.14.0-ha.2", "7.4.47")
+    package = webawesome_docs.docs_package("3.15.0-ha.1", "7.4.47")
     versions = package["dependencies"].values()
     assert all(re.fullmatch(r"\d+\.\d+\.\d+(-[\w.]+)?", v) for v in versions), versions
-    assert package["dependencies"]["@home-assistant/webawesome"] == "3.14.0-ha.2"
+    assert package["dependencies"]["@home-assistant/webawesome"] == "3.15.0-ha.1"
     assert "--ignore-scripts" in webawesome_docs.NPM_INSTALL
 
 

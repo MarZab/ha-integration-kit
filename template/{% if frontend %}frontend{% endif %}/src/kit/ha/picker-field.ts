@@ -1,6 +1,6 @@
 // Home Assistant's <ha-picker-field> for panels (from ha-integration-kit; do not edit, `mise run
 // kit:update` replaces frontend/src/kit/).
-// Copied by the kit's tools/ha_elements.py from Home Assistant frontend 20261125.7,
+// Copied by the kit's tools/ha_elements.py from Home Assistant frontend 20261230.0,
 // src/components/ha-picker-field.ts (Apache-2.0, https://github.com/home-assistant/frontend): its
 // own code, with decorators applied as calls, the kit's import paths and the integration's element
 // names.
@@ -216,9 +216,9 @@ export class HaPickerField extends PickerMixin(LitElement) {
           height: 1px;
           width: 100%;
           background-color: var(--ha-color-border-neutral-loud);
-          transform:
-            height 180ms ease-in-out,
-            background-color 180ms ease-in-out;
+          transition:
+            height var(--wa-transition-normal) ease-in-out,
+            background-color var(--wa-transition-normal) ease-in-out;
         }
 
         .field:focus-within:after {
@@ -246,6 +246,20 @@ export class HaPickerField extends PickerMixin(LitElement) {
           width: 32px;
           flex: none;
           color: var(--secondary-text-color);
+        }
+
+        .value-with-icon {
+          display: flex;
+          align-items: center;
+          gap: var(--ha-space-2);
+        }
+        .value-with-icon ha-svg-icon {
+          flex: none;
+          --mdc-icon-size: 20px;
+        }
+        .value-with-icon span {
+          overflow: hidden;
+          text-overflow: ellipsis;
         }
 
         .placeholder {

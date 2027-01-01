@@ -1,6 +1,6 @@
 // Home Assistant's <ha-svg-icon> for panels (from ha-integration-kit; do not edit, `mise run
 // kit:update` replaces frontend/src/kit/).
-// Copied by the kit's tools/ha_elements.py from Home Assistant frontend 20261125.7,
+// Copied by the kit's tools/ha_elements.py from Home Assistant frontend 20261230.0,
 // src/components/ha-svg-icon.ts (Apache-2.0, https://github.com/home-assistant/frontend): its own
 // code, with decorators applied as calls, the kit's import paths and the integration's element
 // names.
@@ -12,6 +12,14 @@ import { decorate } from "./internal/decorate.js";
 
 declare const __KIT_WA_PREFIX__: string;
 
+/**
+ * @element ha-svg-icon
+ *
+ * @cssprop --icon-primary-opacity - Opacity of the primary path. Defaults to `1`.
+ * @cssprop --icon-secondary-opacity - Opacity of the secondary path. Defaults to `0.5`.
+ * @cssprop --icon-primary-opactity - Deprecated, misspelled. Use `--icon-primary-opacity`. Still read as a fallback.
+ * @cssprop --icon-secondary-opactity - Deprecated, misspelled. Use `--icon-secondary-opacity`. Still read as a fallback.
+ */
 export class HaSvgIcon extends LitElement {
   public path?: string;
 
@@ -61,11 +69,14 @@ export class HaSvgIcon extends LitElement {
       display: block;
     }
     path.primary-path {
-      opacity: var(--icon-primary-opactity, 1);
+      opacity: var(--icon-primary-opacity, var(--icon-primary-opactity, 1));
     }
     path.secondary-path {
       fill: var(--icon-secondary-color, currentcolor);
-      opacity: var(--icon-secondary-opactity, 0.5);
+      opacity: var(
+        --icon-secondary-opacity,
+        var(--icon-secondary-opactity, 0.5)
+      );
     }
   `;
 }

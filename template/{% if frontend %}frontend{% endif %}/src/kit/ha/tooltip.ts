@@ -1,13 +1,13 @@
 // Home Assistant's <ha-tooltip> for panels (from ha-integration-kit; do not edit, `mise run
 // kit:update` replaces frontend/src/kit/).
-// Copied by the kit's tools/ha_elements.py from Home Assistant frontend 20261125.7,
+// Copied by the kit's tools/ha_elements.py from Home Assistant frontend 20261230.0,
 // src/components/ha-tooltip.ts (Apache-2.0, https://github.com/home-assistant/frontend): its own
 // code, with decorators applied as calls, the kit's import paths and the integration's element
 // names.
 // It extends Web Awesome's <wa-tooltip>.
 
 import Tooltip from "@home-assistant/webawesome/dist/components/tooltip/tooltip.js";
-import type { CSSResultGroup } from "lit";
+import type { CSSResultGroup, PropertyValues } from "lit";
 import { css } from "lit";
 import { property } from "lit/decorators.js";
 import { decorate } from "./internal/decorate.js";
@@ -20,6 +20,66 @@ export class HaTooltip extends Tooltip {
 
   /** The amount of time to wait before hiding the tooltip when the user mouses out.. */
   hideDelay = 150;
+
+  protected updated(changedProps: PropertyValues): void {
+    super.updated(changedProps);
+    if (changedProps.has("open") && this.open) {
+      this._fitWidth();
+    }
+  }
+
+  /**
+   * Narrows the tooltip to its longest line. A box of wrapped text takes its
+   * maximum width, which leaves empty space next to the text.
+   */
+  private async _fitWidth(): Promise<void> {
+    // the content is laid out once the popup is shown
+    await this.popup.updateComplete;
+    const body = this.body;
+    body.style.width = "";
+    if (!this.open || !body.offsetWidth) {
+      return;
+    }
+    // only the lines of text - an element in the content can be as wide as the body
+    const range = document.createRange();
+    const walker = document.createTreeWalker(this, NodeFilter.SHOW_TEXT);
+    let left = Infinity;
+    let right = -Infinity;
+    while (walker.nextNode()) {
+      range.selectNodeContents(walker.currentNode);
+      for (const rect of range.getClientRects()) {
+        if (rect.width) {
+          left = Math.min(left, rect.left);
+          right = Math.max(right, rect.right);
+        }
+      }
+    }
+    if (right <= left) {
+      return;
+    }
+    const style = getComputedStyle(body);
+    const width = parseFloat(style.width);
+    const edges =
+      parseFloat(style.paddingLeft) +
+      parseFloat(style.paddingRight) +
+      parseFloat(style.borderLeftWidth) +
+      parseFloat(style.borderRightWidth);
+    const outerWidth = style.boxSizing === "border-box" ? width : width + edges;
+    // the show animation can scale the popup, which scales the measured lines
+    const scale = body.getBoundingClientRect().width / outerWidth;
+    const spare = Math.floor(outerWidth - edges - (right - left) / scale);
+    if (!Number.isFinite(spare) || spare < 1) {
+      return;
+    }
+    const height = body.offsetHeight;
+    body.style.width = `${width - spare}px`;
+    if (body.offsetHeight > height || body.scrollWidth > body.clientWidth) {
+      // content other than text needs the room, like an icon or a padded element
+      body.style.width = "";
+      return;
+    }
+    this.popup.reposition();
+  }
 
   static get styles(): CSSResultGroup {
     return [
@@ -61,11 +121,12 @@ export class HaTooltip extends Tooltip {
         }
 
         .tooltip::part(popup) {
-          animation-duration: var(--ha-tooltip-animation-duration, 0);
+          animation-duration: var(--ha-tooltip-animation-duration, 0s);
         }
 
         .body {
           box-shadow: var(--ha-tooltip-box-shadow, var(--ha-box-shadow-m));
+          text-wrap: balance;
         }
       `,
     ];

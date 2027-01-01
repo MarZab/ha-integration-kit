@@ -1,6 +1,6 @@
 // Home Assistant's <ha-select> for panels (from ha-integration-kit; do not edit, `mise run
 // kit:update` replaces frontend/src/kit/).
-// Copied by the kit's tools/ha_elements.py from Home Assistant frontend 20261125.7,
+// Copied by the kit's tools/ha_elements.py from Home Assistant frontend 20261230.0,
 // src/components/ha-select.ts (Apache-2.0, https://github.com/home-assistant/frontend): its own
 // code, with decorators applied as calls, the kit's import paths and the integration's element
 // names.
@@ -16,7 +16,7 @@ import type { HaDropdownSelectEvent } from "./dropdown.js";
 import "./dropdown-item.js";
 import "./input-helper-text.js";
 import "./picker-field.js";
-import type { HaPickerField } from "./picker-field.js";
+import type { HaPickerField, PickerValueRenderer } from "./picker-field.js";
 import "./svg-icon.js";
 import { decorate } from "./internal/decorate.js";
 
@@ -91,6 +91,38 @@ export class HaSelect extends LitElement {
     }
   );
 
+  private _getValueIconPath = memoizeOne(
+    (
+      options: HaSelectOption[] | string[] | number[] | undefined,
+      value: string | number | undefined
+    ) => {
+      const valueStr = value !== undefined ? String(value) : undefined;
+      if (!options || !valueStr) {
+        return undefined;
+      }
+
+      for (const option of options) {
+        if (typeof option === "object" && String(option.value) === valueStr) {
+          return option.iconPath;
+        }
+      }
+
+      return undefined;
+    }
+  );
+
+  // Rendered in the shadow root of ha-picker-field, which styles .value-with-icon
+  private _getValueRenderer = memoizeOne(
+    (iconPath: string | undefined): PickerValueRenderer | undefined =>
+      iconPath
+        ? (value) =>
+            html`<span slot="headline" class="value-with-icon"
+              ><ha-svg-icon .path=${iconPath}></ha-svg-icon
+              ><span>${value}</span></span
+            >`
+        : undefined
+  );
+
   protected override render() {
     if (this.disabled) {
       return html`${this._renderField()}${this._renderHelper()}`;
@@ -148,6 +180,7 @@ export class HaSelect extends LitElement {
 
   private _renderField() {
     const valueLabel = this._getValueLabel(this.options, this.value);
+    const valueIconPath = this._getValueIconPath(this.options, this.value);
 
     return html`
       <ha-picker-field
@@ -159,6 +192,7 @@ export class HaSelect extends LitElement {
         @clear=${this._clearValue}
         .label=${this.label}
         .value=${valueLabel}
+        .valueRenderer=${this._getValueRenderer(valueIconPath)}
         .required=${this.required}
         .disabled=${this.disabled}
         .hideClearIcon=${
@@ -210,9 +244,6 @@ export class HaSelect extends LitElement {
   static styles = css`
     :host {
       position: relative;
-    }
-    ha-picker-field.opened {
-      --mdc-text-field-idle-line-color: var(--primary-color);
     }
     ha-dropdown-item .content {
       display: flex;

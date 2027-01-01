@@ -1,6 +1,6 @@
 // Home Assistant's <ha-dropdown-item> for panels (from ha-integration-kit; do not edit, `mise run
 // kit:update` replaces frontend/src/kit/).
-// Copied by the kit's tools/ha_elements.py from Home Assistant frontend 20261125.7,
+// Copied by the kit's tools/ha_elements.py from Home Assistant frontend 20261230.0,
 // src/components/ha-dropdown-item.ts (Apache-2.0, https://github.com/home-assistant/frontend): its
 // own code, with decorators applied as calls, the kit's import paths and the integration's element
 // names.
@@ -27,7 +27,8 @@ declare const __KIT_WA_PREFIX__: string;
  * @extends {DropdownItem}
  *
  * @summary
- * A stylable dropdown item component supporting Home Assistant theming, variants, and appearances based on webawesome dropdown item.
+ * A dropdown item based on the webawesome dropdown item, with Home Assistant theming.
+ * The `danger` variant also colours the icon.
  *
  */
 export class HaDropdownItem extends DropdownItem {
@@ -107,8 +108,14 @@ export class HaDropdownItem extends DropdownItem {
         /* Long submenus, like the label list on a phone, scroll instead of
            running off the screen. */
         #submenu[popover] {
-          max-height: calc(100dvh - var(--ha-space-4));
+          max-height: calc(100vh - var(--ha-space-4));
           overflow-y: auto;
+        }
+
+        @supports (height: 1dvh) {
+          #submenu[popover] {
+            max-height: calc(100dvh - var(--ha-space-4));
+          }
         }
       `,
     ];

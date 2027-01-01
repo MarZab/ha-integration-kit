@@ -1,6 +1,6 @@
 // Home Assistant's <ha-dialog-header> for panels (from ha-integration-kit; do not edit, `mise run
 // kit:update` replaces frontend/src/kit/).
-// Copied by the kit's tools/ha_elements.py from Home Assistant frontend 20261125.7,
+// Copied by the kit's tools/ha_elements.py from Home Assistant frontend 20261230.0,
 // src/components/ha-dialog-header.ts (Apache-2.0, https://github.com/home-assistant/frontend): its
 // own code, with decorators applied as calls, the kit's import paths and the integration's element
 // names.
@@ -28,6 +28,7 @@ declare const __KIT_WA_PREFIX__: string;
  * @cssprop --ha-dialog-header-title-height - Height of the title, set to `auto` when it wraps.
  * @cssprop --ha-dialog-header-title-color - Color of the title.
  * @cssprop --ha-dialog-header-subtitle-color - Color of the subtitle.
+ * @cssprop --mdc-dialog-scroll-divider-color - Color of the border below the header. Deprecated, legacy.
  *
  * @attr {("above"|"below")} subtitle-position - Position of the subtitle relative to the title. Defaults to "below".
  * @attr {boolean} show-border - Shows a border below the header.

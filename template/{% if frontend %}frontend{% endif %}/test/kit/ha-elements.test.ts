@@ -19,7 +19,9 @@ import { HaDropdownItem } from "../../src/kit/ha/dropdown-item.js";
 import { HaIconButton } from "../../src/kit/ha/icon-button.js";
 import { HaInput } from "../../src/kit/ha/input.js";
 import { getTopModal } from "../../src/kit/ha/internal/open-modals.js";
+import type { HaResizeHandle } from "../../src/kit/ha/resize-handle.js";
 import { HaSelect } from "../../src/kit/ha/select.js";
+import type { HaSplitPanel } from "../../src/kit/ha/split-panel.js";
 import "../../src/kit/ha/split-panel.js";
 import "../../src/kit/ha/tab-group-tab.js";
 
@@ -244,6 +246,41 @@ describe("ha-adaptive-dialog", () => {
     const phone = (await on(390)).shadowRoot!;
     expect(phone.querySelector("ha-bottom-sheet")).toBeInstanceOf(HaBottomSheet);
     expect(phone.querySelector("#ha-dialog-title")!.textContent!.trim()).toBe("Title");
+  });
+});
+
+describe("ha-split-panel", () => {
+  const press = (on: Element, key: string) =>
+    on.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, composed: true, cancelable: true }));
+  const split = async () => {
+    const panel = await mount<HaSplitPanel>("ha-split-panel", (p) => {
+      p.position = 40;
+    });
+    const divider = panel.shadowRoot!.querySelector("ha-resize-handle") as HaResizeHandle;
+    await divider.updateComplete;
+    return { panel, divider, handle: divider.shadowRoot!.querySelector(".handle")! };
+  };
+
+  it("moves its divider with the arrow keys, and says where it is", async () => {
+    const { panel, divider, handle } = await split();
+    expect(handle.getAttribute("aria-valuenow")).toBe("40");
+    press(handle, "ArrowRight");
+    await panel.updateComplete;
+    await divider.updateComplete;
+    expect(panel.position).toBe(41);
+    expect(handle.getAttribute("aria-valuenow")).toBe("41");
+  });
+
+  it("opens its menu with Enter, but not from a button inside the divider", async () => {
+    const { divider, handle } = await split();
+    const menu = () => divider.shadowRoot!.querySelector("ha-dropdown");
+    const button = divider.appendChild(document.createElement("ha-button"));
+    press(button, "Enter");
+    await divider.updateComplete;
+    expect(menu()).toBeNull();
+    press(handle, "Enter");
+    await divider.updateComplete;
+    expect(menu()).not.toBeNull();
   });
 });
 
