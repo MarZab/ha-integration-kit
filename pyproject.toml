@@ -16,6 +16,7 @@ dev = ["copier==9.19.1", "pytest>=8", "pyyaml>=6", "ruff>=0.14"]
 testpaths = ["tests"]
 markers = [
   "full: generates a component and runs its setup, check and hassfest (slow, network)",
+  "beta: generates a component and runs its weekly:beta (slow, network)",
   "tooling: generates a component and runs its tasks without Home Assistant (what a component's windows step runs)",
 ]
-addopts = "-m 'not full and not tooling'"
+addopts = "-m 'not full and not tooling and not beta'"

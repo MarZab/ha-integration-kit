@@ -141,6 +141,41 @@ misreads newer data.
 
 `database_info(path)` gives diagnostics and system health the file, its size and its version.
 
+## Where the file is
+
+An integration's own files go into `.storage/<domain>/`, where Home Assistant's own integrations
+keep theirs. `data_folder(hass, DOMAIN)` in `_kit/remove.py` gives the folder:
+
+| What | Where | In backups |
+|---|---|---|
+| a database, photos and other records | `.storage/<domain>/` | yes |
+| a [Store](store.md) | `.storage/<domain>.<name>` | yes |
+| what can be made again, such as thumbnails | `.cache/<domain>/` | no |
+
+Never name a Store just `<domain>`: its file would be where the folder goes.
+
+The folder is hidden, so say in your README where the file is. If people want the files
+themselves, such as their photos, give them a download.
+
+### Moving a file from somewhere else
+
+An integration that kept its files elsewhere can move them on the first start of a new release:
+
+- Raise `VERSION` in the config flow, and add an `async_migrate_entry` that returns True for the old
+  version and leaves the entry's version as it is. Without it Home Assistant does not set the entry up.
+- Move the files in `async_setup_entry`, before the database opens. `async_migrate_entry` does not run
+  for an entry that is added again, so files kept from a deleted one would be missed.
+- With more than one entry, check and rename under one lock: Home Assistant sets them up at the same
+  time.
+- Rename the whole folder. The database's journal and its copies from before upgrades are next to it.
+- With files in both places, or when the rename fails, raise a `ConfigEntryError` and change nothing.
+  Never open a new, empty database instead.
+- Refuse an old folder that is a link (`is_symlink()`): its target may not be mounted. Otherwise it is
+  missing only when `iterdir()` raises `FileNotFoundError`; `exists()` can be False for a folder that
+  cannot be read.
+- Then raise the entry's version, so an older release refuses it and does not start with an empty
+  database.
+
 ## Reading and writing
 
 A store has two halves. The database's own calls are plain synchronous Python on one
@@ -187,7 +222,7 @@ keep network requests and other slow work out of `run`.
 The store lives as long as the config entry:
 
 ```python
-store = PlantsStore(hass, Path(hass.config.path(DOMAIN, "plants.db")))
+store = PlantsStore(hass, data_folder(hass, DOMAIN) / "plants.db")
 await store.access.run(store.db.open)
 entry.async_on_unload(lambda: store.access.close(store.db.close))   # waits for running calls
 entry.runtime_data = store
@@ -229,7 +264,15 @@ be stored.
 <!-- agents -->
 - `_kit/database.py` (`DatabaseAccess`: executor, one call at a time), `sqlite.py`
   (`open_database`: versions, upgrades), `rows.py` (tables as Python), `backup.py` (writes wait during a backup).
-- The file is `hass.config.path(DOMAIN, "<name>.db")`, also listed in `kept` of `remove.py`.
+- The file is `data_folder(hass, DOMAIN) / "<name>.db"` (`remove.py`: `.storage/<domain>/`), also
+  listed in `kept`. Other records go there too; what can be made again goes into `.cache/<domain>/`.
+- Never name a Store just `<domain>`: its file would be where the folder goes.
+- Files kept elsewhere move in `async_setup_entry`, before the database opens: rename the whole
+  folder, stop with a `ConfigEntryError` when it is a link, both places have files or the rename
+  fails, then raise the entry's version. It needs the flow's `VERSION` raised and an
+  `async_migrate_entry` that returns True for the old one and leaves it. The old folder is missing
+  only when `iterdir()` raises `FileNotFoundError`, not when `exists()` is False. With more than one
+  entry, check and rename under one lock.
 - A new component has `database.py` (one example table, the store, `database_path`), `backup.py`,
   the open and close in `__init__.py`, `kept` on removal and the file's facts in diagnostics.
 - A feature added later brings none of that: write `backup.py` yourself (no test asks for it):

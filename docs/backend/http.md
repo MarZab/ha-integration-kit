@@ -154,7 +154,9 @@ every time and mostly gets a 304.
 async def post(self, request, data):
     folder = await store.async_upload_folder(...)              # the integration's path checks
     got = await receive_file(request, "file", folder, max_bytes=200 * 1024 * 1024)
-    await hass.async_add_executor_job(os.replace, got.path, folder / safe_name(got.filename))
+    name = safe_name(got.filename)
+    await hass.async_add_executor_job(os.replace, got.path, folder / name)
+    return self.json({"name": name})
 ```
 
 `receive_file` streams the upload into a temporary file in the target folder. Move it to its

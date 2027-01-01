@@ -76,7 +76,7 @@ from the template's, and a test fails when they differ. Change a workflow in `te
 | Workflow | Runs |
 |---|---|
 | `ci.yaml` | every `ci:*` task in `tools/tasks/ci/`, each a job: `ci:lint`, `ci:test`, `ci:test-full` |
-| `weekly.yaml` | every `weekly:*` task in `tools/tasks/weekly/`: `weekly:drift` |
+| `weekly.yaml` | every `weekly:*` task in `tools/tasks/weekly/`: `weekly:drift`, and `weekly:beta`, a generated component on the newest Home Assistant beta |
 | `codeql.yaml` | code scanning of Python, TypeScript and the workflows, on pushes to `main` and weekly |
 | `dependency-review.yaml` | fails a push to `main` that adds a vulnerable dependency |
 

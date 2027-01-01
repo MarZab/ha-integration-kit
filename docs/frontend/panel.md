@@ -75,6 +75,33 @@ again when they come back. After a dropped connection Home Assistant subscribes 
 itself, and the panel calls `reconnected()`, which runs `firstHass()` again unless you override
 it. Subscribing twice to the same message keeps one subscription. A refusal shows as an error.
 
+## Its address
+
+A panel with pages of its own gives each one an address, so the browser's back button and links
+work. `navigate()` goes to one, and `addressChanged()` shows it:
+
+```ts
+this.navigate(`/shelf/${shelf.id}?sort=name`);  // a new step in the browser's history
+this.navigate(`/shelf/${shelf.id}`, true);      // in place of the current one, such as a redirect
+
+protected addressChanged(address: string) {     // "/shelf/jams?sort=name"
+  const { pathname, searchParams } = new URL(address, location.origin);
+  this.shelfId = decodeURIComponent(pathname.split("/")[2] ?? "");
+  this.sort = searchParams.get("sort");
+}
+```
+
+| You use | What it is |
+|---|---|
+| `navigate(path, replace?)` | goes to an address in the panel. It does nothing once the user has left the panel, such as when an answer comes late. It does not close an open Home Assistant dialog, such as more-info |
+| `addressChanged(address)` | called with the address the panel is opened at, and with each new one: from `navigate()`, a link, the browser's back button |
+| `address` | where in the panel the browser is, as its address bar has it: `""` for the panel itself, names encoded. `null` when the user is on another page |
+
+Home Assistant's own `route` property says nothing when only the query changes.
+
+Do not call `history.pushState()` yourself. An answer that arrives after the user has left would
+turn the next page's address into the panel's.
+
 ## The toolbar
 
 The toolbar has a hook for each of its parts. Fill in the ones the panel needs:
@@ -185,8 +212,8 @@ static styles = [KitPanel.styles, css`:host([narrow]) { --kit-toast-bottom: 84px
 `--kit-toast-top` puts them at the top instead, that far from the edge, for example over a camera
 view whose controls are at the bottom.
 
-While an `ha-dialog` is open the toast is inside it, because the browser makes everything outside
-a modal inert. Any other modal element, such as a `wa-drawer`, has to say when it is open, or the
+While an `ha-dialog` or a bottom sheet is open the toast is inside it, because the browser makes
+everything outside a modal inert. Any other modal element, such as a `wa-drawer`, has to say when it is open, or the
 toast's button does not respond:
 
 ```ts
@@ -222,7 +249,7 @@ frontend/src/pantry/shelf.ts:12: wa-input as a CSS selector in a plain string ..
 
 Select by class instead, or move the rule into a `css` block.
 
-## Dark mode and phones
+## Dark mode
 
 Use Home Assistant's theme variables, such as `var(--primary-text-color)`, and the panel follows
 the user's theme. The kit's `cardStyles` is built on them. The kit fills in the variables an older
@@ -238,6 +265,8 @@ class PantryList extends LitElement {
 
 ![The same panel in dark mode](../assets/panel-dark.png){ .shot style="--ratio: 1.58" }
 ![On a phone](../assets/panel-phone.png){ .shot style="--ratio: 0.51" }
+
+On a phone a panel can fill the screen, and has sheets, swipes and long presses: [Phones](phones.md).
 
 ## Trying it
 
@@ -259,7 +288,8 @@ Smaller helpers, such as dates and texts, are in the [frontend utilities](utilit
 - `__init__.py` defines `PANEL = Panel(domain=DOMAIN, element=..., title=..., icon=...)`;
   `async_setup_entry` runs `async_serve_frontend(hass, PANEL)`, then `async_register_panel`.
 - The panel stays registered across a reload: `async_remove_panel` goes in `async_remove_entry`
-  (or where the panel is turned off), not in `async_unload_entry`.
+  (or where the panel is turned off), not in `async_unload_entry`. Disabling the integration
+  removes it without any code: `async_register_panel` watches for it.
 - `Panel.url_path` changes the panel's URL (default: the domain); `PANEL_PATH` in `mise.toml`
   then tells `mise run dev:panel` the same path.
 - `Panel.config` reaches the element as `this.panel.config`, next to the `version` the kit adds.
@@ -275,6 +305,9 @@ Smaller helpers, such as dates and texts, are in the [frontend utilities](utilit
   caught and shown with `this.showError(err)`.
 - Live updates use `this.subscribe<T>(msg, onData)` in `firstHass()`, not
   `hass.connection.subscribeMessage`: it follows the panel on and off the page, one per message.
+- The address changes only through `this.navigate(path, replace?)`. What it says is shown from
+  `addressChanged(address)`, called at the start and on each change; not from `route`, which does
+  not change with the query. `this.address` is `null` on another page's address.
 - Styles are `` static styles = [KitPanel.styles, css`...`] ``. Dates and texts take `this.loc`
   and `this.language`.
 - Home Assistant's `ha-*` elements other than the kit's are loaded only where its own pages need

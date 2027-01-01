@@ -17,7 +17,8 @@ What changes on the way, and only that:
 - element names in strings (`"ha-svg-icon"`, `localName === "ha-icon-button"`, the selectors
   given to @query) become the integration's own names where the kit carries that element; in
   templates and css the kit's Web Awesome build renames them (pantry-ha-button), as it does
-  Web Awesome's. Other ha-* elements stay Home Assistant's own (LEFT_TO_HOME_ASSISTANT).
+  Web Awesome's. Other ha-* elements stay Home Assistant's own (LEFT_TO_HOME_ASSISTANT);
+- mistakes of Home Assistant's that a panel would run into are corrected (FIXES).
 
 Every import must be resolved through the tables below: an element the kit carries
 (ELEMENTS), a Home Assistant file copied as it is (VENDORED), a kit file with the same
@@ -54,6 +55,8 @@ WA = "@home-assistant/webawesome/dist/"
 # ha-<name>. The first group is what panels use; the rest are what those are built from
 # (registered too, under the integration's names, so the build renames them).
 ELEMENTS = [
+    "src/components/ha-adaptive-dialog.ts",
+    "src/components/ha-bottom-sheet.ts",
     "src/components/ha-button.ts",
     "src/components/ha-checkbox.ts",
     "src/components/ha-dialog.ts",
@@ -86,9 +89,12 @@ VENDORED = [
     "src/common/decorators/consume.ts",
     "src/common/dom/fire_event.ts",
     "src/common/dom/get_main_window.ts",
+    "src/common/dom/is-swipe-locked.ts",
+    "src/common/dom/media_query.ts",
     "src/common/dom/open-modals.ts",
     "src/common/dom/stop_propagation.ts",
     "src/common/feature-detect/support-native-element-internals.ts",
+    "src/common/util/swipe-gesture-recognizer.ts",
     "src/common/util/view-transition.ts",
     "src/components/input/wa-input-mixin.ts",
     "src/data/haptics.ts",
@@ -129,6 +135,7 @@ LEFT_TO_HOME_ASSISTANT = {
 # Files the template's type checker rejects though Home Assistant's accepts them (its tsconfig
 # differs): not type-checked here (`// @ts-nocheck`); their types still serve the panel's code.
 UNCHECKED = {
+    "src/common/dom/media_query.ts": "a parameter without a type",
     "src/common/dom/stop_propagation.ts": "a parameter without a type",
     "src/components/ha-select.ts": "options as strings or objects, read without narrowing",
 }
@@ -708,6 +715,36 @@ def insert_after_imports(text: str, addition: str) -> str:
 # The kit's files
 
 
+# Fixes to Home Assistant's own code: what is right now, the text, its replacement. When the text is
+# gone this fails: check whether the fix is still needed.
+FIXES: dict[str, list[tuple[str, str, str]]] = {
+    "src/components/ha-bottom-sheet.ts": [
+        (
+            "a sheet closed by a swipe opens in its place the next time",
+            '      fireEvent(this, "closed");\n',
+            "      // the kit's: the swipe that closed it\n"
+            '      this.style.removeProperty("--dialog-transform");\n'
+            '      fireEvent(this, "closed");\n',
+        ),
+        (
+            "prevent-scrim-close also stops an Escape while the focus is outside the sheet",
+            "    if (this.preventScrimClose && this._escapePressed && sourceIsDrawer) {\n",
+            "    // the kit's: _drawerOpen, still true unless the sheet itself closes\n"
+            "    const asked = this._escapePressed || this._drawerOpen;\n"
+            "    if (this.preventScrimClose && asked && sourceIsDrawer) {\n",
+        ),
+    ],
+}
+
+
+def fixed(ha_path: str, text: str) -> str:
+    for what, wrong, right in FIXES.get(ha_path, []):
+        if text.count(wrong) != 1:
+            raise ElementError(f"{ha_path}: a fix no longer fits, is it still needed? ({what})")
+        text = text.replace(wrong, right)
+    return text
+
+
 def extended(text: str) -> str | None:
     """The Web Awesome element a Home Assistant element extends (button), if it does."""
     imports = {
@@ -733,6 +770,8 @@ def header(ha_path: str, tag: str, text: str) -> str:
         "decorators applied as calls, the kit's import paths and the integration's element "
         "names.",
     ]
+    if ha_path in FIXES:
+        lines.append(f"Corrected: {'; '.join(what for what, _, _ in FIXES[ha_path])}.")
     if base := extended(text):
         lines.append(f"It extends Web Awesome's <wa-{base}>.")
     return "".join(f"// {line}\n" for line in wrap(lines)) + "\n"
@@ -793,7 +832,7 @@ def files() -> dict[str, str]:
             raise ElementError(f"{path} is not in Home Assistant frontend {tag}")
         text = fetch(RAW.format(tag=tag, path=path), f"{tag}/{path}")
         conv = Converter(path, text, tree, have)
-        converted = conv.convert()
+        converted = fixed(path, conv.convert())
         check_properties(path, text, converted)
         if path in UNCHECKED:
             converted = f"// @ts-nocheck: {UNCHECKED[path]}\n" + converted

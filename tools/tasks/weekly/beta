@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Weekly: a generated component on the newest HA beta"
+set -euo pipefail
+exec uv run pytest -m beta -s "$@"

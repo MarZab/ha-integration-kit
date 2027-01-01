@@ -114,7 +114,7 @@ async def async_remove_entry(hass, entry):
         hass,
         entry,
         entry_stores=[f"{DOMAIN}.{entry.entry_id}"],      # this entry's own Store
-        kept=[hass.config.path(DOMAIN, "pantry.db")],      # the person's records
+        kept=[data_folder(hass, DOMAIN) / "pantry.db"],    # the person's records
     )
 ```
 
@@ -134,7 +134,8 @@ Removed through that object, the save still waiting is dropped. Given as a key, 
 the file again after it was removed. So does Home Assistant's final write at shutdown.
 
 Only `.storage/<domain>.*` and `.cache/<domain>/` can be removed. Anything else raises
-`ValueError`, and so does a key with `..` in it.
+`ValueError`, also [the integration's own folder](database.md#where-the-file-is),
+`.storage/<domain>/`, and so does a key with `..` in it.
 
 Adding the integration again is a new install: `access.stored` is False again.
 
@@ -149,7 +150,8 @@ Adding the integration again is a new install: `access.stored` is False again.
   entry_folders=..., stores=..., kept=...)`.
 - An entry's own Store keys and `.cache/<domain>/` folders go with it; `.cache/<domain>/`, `stores`
   and the grants go with the last entry (ignored discoveries do not count).
-- A database of people's records is `kept`: never removed, even inside `.cache/<domain>/`.
+- A database of people's records is in `data_folder(hass, DOMAIN)` (`.storage/<domain>/`) and `kept`:
+  never removed.
 - Pass a Store saved with `async_delay_save` as the object, not its key, or its pending save writes
   the file again.
 - Nothing outside `.storage/<domain>.*` and `.cache/<domain>/` is removed; anything else, and a

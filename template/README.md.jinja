@@ -23,7 +23,7 @@ mise run dev:up                  # dev Home Assistant on http://localhost:{{ dev
 mise run dev:install             # load the integration there and add it
 {%- endif %}
 {%- if releases %}
-mise run release 0.1.0           # the first release; then patch, minor, ... (CHANGELOG section = notes)
+mise run release 0.1.0           # release a version (CHANGELOG section = notes)
 {%- endif %}
 mise run kit:update              # pull the template's changes
 ```

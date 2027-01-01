@@ -38,7 +38,7 @@ Source: [frontend/src/kit/theme-controller.ts][], [frontend/src/kit/ha-theme.ts]
 [frontend/test/kit/theme-controller.test.ts][]
 
 `ThemeController` sets on an element the theme variables the page lacks, as `KitPanel` does:
-[dark mode and phones](panel.md#dark-mode-and-phones). `fillTheme()` does it once for any
+[dark mode](panel.md#dark-mode). `fillTheme()` does it once for any
 element, without the per-page cache.
 
 ## Dates and times
@@ -75,6 +75,32 @@ const t = translator(TEXTS, language(this.hass));
 t("clicks", { count: 3 });
 ```
 
+## Uploads
+
+Source: [frontend/src/kit/upload.ts][] · tests: [frontend/test/kit/upload.test.ts][]
+
+`upload()` sends a file to a [view](../backend/http.md#uploads) of the integration and gives the
+JSON it answers, or `undefined` when it answers nothing:
+
+```ts
+try {
+  const { id } = await upload<{ id: string }>(this.hass!, `/api/pantry/photo?jam=${jam}`, file);
+} catch (err) {
+  this.showError(err);   // in the user's language, or Home Assistant's own reason
+}
+```
+
+Give it the file itself, or a `FormData` with the file and other fields. It fails with an
+`UploadError`, whose `why` says what happened:
+
+| `why` | What happened | `message` |
+|---|---|---|
+| `lost` | no answer came. The file may have arrived, so sending it again must be harmless | the kit's |
+| `refused` | Home Assistant said no | the view's, with the error's `code` and `placeholders` |
+| `blocked` | something else answered, such as a proxy with a size limit of its own | the kit's, with the `status` |
+
+It does not try again and shows no progress: the browser's `fetch()` reports none.
+
 ## Styles
 
 Source: [frontend/src/kit/styles.ts][]
@@ -101,7 +127,8 @@ Frontend tests run in Vitest with happy-dom, in `frontend/test/`:
 
 <!-- agents -->
 - The kit's `ha-*` elements: `button`, `icon-button`, `switch`, `checkbox`, `slider`, `input`,
-  `select`, `dropdown(-item)`, `tab-group(-tab)`, `dialog(-footer)`, `split-panel`, `tooltip`.
+  `select`, `dropdown(-item)`, `tab-group(-tab)`, `dialog(-footer)`,
+  `adaptive-dialog`, `bottom-sheet`, `split-panel`, `tooltip`.
 - A kit `ha-*` element is imported from `./kit/ha/<name>.js` without `ha-`: `<ha-button>` from
   `./kit/ha/button.js`. Use it where the kit has one.
 - Every other element is Web Awesome's (`<wa-select>`), imported one by one from
@@ -135,6 +162,8 @@ Frontend tests run in Vitest with happy-dom, in `frontend/test/`:
   `firstDay` for `weekStart`, the order for `formatDateNumeric`).
 - Texts go through `translator()` from `i18n.ts`: English is the fallback for each key, and plural
   forms are keys (`clicks_one`, `clicks_few`, ...).
+- A file is sent with `upload(hass, path, fileOrForm)` from `upload.ts`, not `fetchWithAuth`: its
+  `UploadError` has a `message` to show and `why` (`lost`, `refused`, `blocked`).
 - An empty `wa-input`'s `value` is `null`: read field events with `valueOf(ev)` (gives `""`) and
   `checkedOf(ev)` from `fields.ts`.
 - Each `frontend/src/*.ts` is built into a module of its own: shared code goes in a subfolder

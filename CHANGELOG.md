@@ -1,5 +1,54 @@
 # Changelog
 
+## 2026.12.4
+
+Built and tested with Home Assistant 2026.12.4.
+
+### Moving a component
+
+- Run `mise run kit:lock` once after `mise run kit:update`, which still runs with the old scripts this
+  time. A kit test fails without it. Move a `constraint-dependencies` list of your own into the `test`
+  group first.
+- Remove your own `async_remove_panel()` for a disabled entry from `async_unload_entry`.
+- Name a video preset in every `transcode_tier` call. The nearest to `preview` is `540p`, to `full`
+  `720p`. The old names are refused, also in a URL.
+- Optional: [move your database](https://marzab.github.io/ha-integration-kit/backend/database/#moving-a-file-from-somewhere-else)
+  to `.storage/<domain>/`.
+
+### Added
+
+- [Phones](https://marzab.github.io/ha-integration-kit/frontend/phones/): full-screen panels
+  (`static fill`, `renderBottom()`), `<ha-adaptive-dialog>`, `<ha-bottom-sheet>`, `swipeRow()`,
+  `hold()`. The phone's keyboard no longer covers a `KitPanel`'s dialogs, sheets and bars; other
+  elements use `KeyboardController`.
+- [Panel](https://marzab.github.io/ha-integration-kit/frontend/panel/): `navigate()`, `address` and
+  `addressChanged()`. Use them instead of `history.pushState()`.
+- [`upload()`](https://marzab.github.io/ha-integration-kit/frontend/utilities/): sends a file, and says
+  why it failed.
+- `mise run kit:lock`: locks the package versions Home Assistant fixes. `kit:update` and `kit:ha` do it
+  too.
+- `entry_version(DOMAIN)` for tests: the config flow's version. Home Assistant 2027.1 refuses the
+  options of an older entry until it is set up. `config_entry` has it already.
+
+### Changed
+
+- `hassfest` uses the Home Assistant the tests run on, not the newest. `weekly:stable` and
+  `weekly:beta` run it on newer ones, when `checks` has it.
+- New components keep their files in `.storage/<domain>/` (`data_folder()`).
+- Video presets are `540p`, `720p` and `1080p`, with a bitrate cap.
+- `mise run release` takes a version, such as `1.2.0` or `1.2.0.1`, no longer `patch`, `minor`, `major`,
+  `beta`, `rc` or `final`.
+- Removed from `_kit/imaging.py`: `shown_point`, `stored_point`, `rotated`, `is_exif`, `EXIF_HEADER`
+  and the error `rotate_by_90`.
+- The kit's agent instructions no longer say how to write a component's tests.
+- `jdx/mise-action` 5.7.1 in every workflow (was 5.6.2). In a workflow of your own, change it yourself.
+
+### Fixed
+
+- A disabled integration's panel stayed in the sidebar until a restart.
+- The release workflow refused versions with four numbers.
+- Without `hacs.json`, the oldest supported Home Assistant was not checked.
+
 ## 2026.12.3.1
 
 - **Toasts with an action, such as Undo**: `this.showToast({ text, action, error })` on a

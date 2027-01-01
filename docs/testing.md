@@ -38,7 +38,9 @@ Assistant release shows what broke before your users see it:
 ```bash
 mise run kit:ha -- 2027.1.0                  # tests and the dev HA on another release
 mise run kit:ha -- 2027.1.0 --min 2026.12.0  # and the oldest supported (hacs.json)
+mise run kit:lock -- --upgrade               # newer packages, as far as Home Assistant allows
 mise run kit:ha -- beta --trial              # only run the tests on the newest beta
+HASSFEST_VERSION=beta mise run hassfest      # its hassfest (without: that of the tests' version)
 ```
 
 ## Writing a test
@@ -48,7 +50,7 @@ These fixtures are ready in every test:
 | Fixture | What it is |
 |---|---|
 | `domain` | the integration's domain |
-| `config_entry` | a config entry of the domain, added but not set up |
+| `config_entry` | a config entry of the domain at the config flow's version, added but not set up |
 | `setup_entry` | that entry, set up, failing the test when setup fails |
 
 Override `entry_data`, `entry_options` or `entry_subentries` to change the entry. A subentry
@@ -60,10 +62,15 @@ from homeassistant.config_entries import ConfigSubentryData
 
 from tests.kit.plugin import subentry
 
+
 @pytest.fixture
 def entry_subentries() -> list[ConfigSubentryData]:
     return [subentry("inbox", "Family", {"address": "family@example.com"})]
 ```
+
+An entry a test makes itself needs the config flow's version too: `entry_version(DOMAIN)`, from the
+same module, returns `(version, minor_version)`. Until an entry with an older version is set up, Home
+Assistant 2027.1 and newer refuse its options, reconfigure and subentry flows.
 
 A test that runs over 30 seconds fails. A blocking call in the event loop is reported: move it
 into `hass.async_add_executor_job` rather than silence it.
@@ -83,15 +90,13 @@ into `hass.async_add_executor_job` rather than silence it.
   `translations/en.json` (`check_flow_translations`, autouse), or the test fails.
 - `hass_config_dir` is a temporary folder per test: what the integration writes with
   `hass.config.path()` stays out of the repository.
-- Tests cover behaviour at public boundaries (the config flow, entities, actions, WebSocket
-  commands, views), not internals.
-- Near-identical tests are one parametrized table. No test exists just for coverage.
-- Only external I/O is mocked. Tests use no network and no sleeping.
-- A bug fix starts with a failing test.
 - A test that runs over 30 seconds fails (pytest-timeout).
 - pytest runs asyncio in debug mode: a blocking call or a slow callback in the event loop is
   reported. The fix is `hass.async_add_executor_job`, not silencing it.
 - Kit tests check brand images, translations (same keys and placeholders in every language),
   translated exceptions and repair issues, actions in `services.yaml` and `hacs.json`'s minimum.
+- `uv.lock` has the package versions Home Assistant fixes: `mise run kit:lock` writes them into
+  `pyproject.toml` (`constraint-dependencies`, not edited by hand) and locks. After adding a
+  requirement run it instead of `uv lock`; `-- --upgrade` takes newer versions of the others.
 - `mise run kit:ha -- <version> [--min <version>]` moves the tests and the dev Home Assistant.
 <!-- /agents -->

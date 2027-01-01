@@ -52,6 +52,7 @@ nav:
       - backend/utilities.md
   - Frontend:
       - frontend/panel.md
+      - frontend/phones.md
       - frontend/cards.md
       - frontend/elements.md
       - frontend/layout.md

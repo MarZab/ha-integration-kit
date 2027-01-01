@@ -21,6 +21,9 @@
     },
     "store_too_new": {
       "message": "{name} was saved by a newer release of the integration (version {version}): install that release again, or restore a backup."
+    },
+    "database_closed": {
+      "message": "{name} is closed; reload the integration."
     }
   },
   "services": {
