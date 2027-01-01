@@ -39,6 +39,7 @@
 - Removed from `_kit/imaging.py`: `shown_point`, `stored_point`, `rotated`, `is_exif`, `EXIF_HEADER`
   and the error `rotate_by_90`.
 - The kit's agent instructions no longer say how to write a component's tests.
+- `jdx/mise-action` 5.7.1 in every workflow (was 5.6.2). In a workflow of your own, change it yourself.
 
 ### Fixed
 
