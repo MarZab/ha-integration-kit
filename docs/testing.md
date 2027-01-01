@@ -37,11 +37,15 @@ Assistant release shows what broke before your users see it:
 
 ```bash
 mise run kit:ha -- 2027.1.0                  # tests and the dev HA on another release
-mise run kit:ha -- 2027.1.0 --min 2026.12.0  # and the oldest supported (hacs.json)
+mise run kit:ha -- 2027.2.0 --min 2027.1.0  # and the oldest supported (hacs.json)
 mise run kit:lock -- --upgrade               # newer packages, as far as Home Assistant allows
 mise run kit:ha -- beta --trial              # only run the tests on the newest beta
 HASSFEST_VERSION=beta mise run hassfest      # its hassfest (without: that of the tests' version)
 ```
+
+hassfest's copy of Home Assistant is about 1 GB for each version. All your components share it, in
+your cache folder (`KIT_HASSFEST_CACHE` names another one). A version nobody used for two weeks is
+deleted.
 
 ## Writing a test
 

@@ -1,6 +1,6 @@
 // Home Assistant's <ha-switch> for panels (from ha-integration-kit; do not edit, `mise run
 // kit:update` replaces frontend/src/kit/).
-// Copied by the kit's tools/ha_elements.py from Home Assistant frontend 20261125.7,
+// Copied by the kit's tools/ha_elements.py from Home Assistant frontend 20261230.0,
 // src/components/ha-switch.ts (Apache-2.0, https://github.com/home-assistant/frontend): its own
 // code, with decorators applied as calls, the kit's import paths and the integration's element
 // names.
@@ -43,7 +43,7 @@ declare const __KIT_WA_PREFIX__: string;
  * @cssprop --ha-switch-checked-border-color-hover - Border color of the checked track on hover.
  * @cssprop --ha-switch-checked-thumb-border-color-hover - Border color of the checked thumb on hover.
  * @cssprop --ha-switch-thumb-box-shadow - The box shadow of the thumb. Defaults to `var(--ha-box-shadow-s)`.
- * @cssprop --ha-switch-disabled-opacity - Opacity of the switch when disabled. Defaults to `0.2`.
+ * @cssprop --ha-switch-disabled-opacity - Opacity of the switch when disabled. Defaults to `0.3`.
  * @cssprop --ha-switch-min-touch-size - Minimum touch target size around the switch. Defaults to `40px`.
  * @cssprop --ha-switch-required-marker - The marker shown after the label for required fields. Defaults to `"*"`.
  * @cssprop --ha-switch-required-marker-offset - Offset of the required marker. Defaults to `0.1rem`.

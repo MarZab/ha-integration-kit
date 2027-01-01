@@ -49,6 +49,11 @@ the steps after its version, in order, and saves the result.
 | older | copied to `.storage/<key>.v<major>.<minor>.<time>`, then upgraded and saved |
 | a newer minor version | loads as it is; save it with `keep_unknown(loaded, data)` so the keys it added stay |
 | a newer major version | `StoreTooNew`: the integration does not start, and names the version that saved the file |
+| older, and the copy or the result cannot be written (a full disk) | `HomeAssistantError`: the integration does not start, and the file stays as it was |
+
+`async_save` raises `HomeAssistantError` when the file cannot be written. In an action the user sees
+it. `async_delay_save` only logs it, as nobody waits for it. With `owner=entry` a delayed save is
+written when the entry unloads, not lost.
 
 An older release saves a newer minor file back with its own minor version. The newer release
 then runs its steps again on data already in their shape: a step must leave such data unchanged,
@@ -65,6 +70,9 @@ minor version, which finds a step that is not safe to run twice.
 <!-- agents -->
 - `_kit/store.py`: `VersionedStore[T]` is Home Assistant's `Store` with `VERSION`,
   `MINOR_VERSION` and `UPGRADES = {(major, minor): step}`, constructed with `(hass, key)`.
+- `async_save` raises (`WriteError`, `SerializationError`: both `HomeAssistantError`), also out of
+  `async_load` after an upgrade; `async_delay_save` logs. `owner=entry` writes a delayed save when the
+  entry unloads; without it the file names the integration.
 - A minor version only adds; never bump the major for an addition: older releases refuse the file
   with `StoreTooNew` (needs `store_too_new` under `exceptions`).
 - `UPGRADES` is checked when the class is declared (`TypeError`): steps start at 1.2 or 2.1, none

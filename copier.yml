@@ -196,14 +196,14 @@ iot_class:
 min_ha_version:
   type: str
   help: Oldest Home Assistant the integration supports (hacs.json)
-  default: "2026.12.0"
+  default: "2027.1.0b0"
 
 ha_version:
   type: str
   help: >-
     Home Assistant the tests run on (pytest-homeassistant of the same version pins it; the dev
     HA runs it too). A release at or after min_ha_version.
-  default: "2026.12.4"
+  default: "2027.1.0b0"
 
 starter:
   type: bool
@@ -283,7 +283,7 @@ frontend_version:
   help: >-
     home-assistant-frontend that ha_version's frontend integration requires (the panel's and the
     cards' tests load it); keep the default. `mise run kit:ha -- <version>` sets both, a kit test checks them.
-  default: "20261125.7"
+  default: "20261230.0"
 
 _skip_if_exists:
   - "kit.toml"

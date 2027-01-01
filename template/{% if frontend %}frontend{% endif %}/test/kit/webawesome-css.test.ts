@@ -42,6 +42,7 @@ describe("element names in plain CSS strings", () => {
       'const u = "wa-select is a field: pick one";',
       'import "../kit/wa-input.js";',
       'const url = "/local/wa-select.png";',
+      "const q = query(`${__KIT_WA_PREFIX__}ha-button.main`);",
     ].join("\n");
     expect(find(code)).toEqual([]);
   });

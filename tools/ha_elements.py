@@ -77,6 +77,7 @@ ELEMENTS = [
     "src/components/ha-dialog-header.ts",
     "src/components/ha-input-helper-text.ts",
     "src/components/ha-picker-field.ts",
+    "src/components/ha-resize-handle.ts",
     "src/components/ha-ripple.ts",
     "src/components/item/ha-row-item.ts",
     "src/components/ha-svg-icon.ts",
@@ -87,6 +88,8 @@ ELEMENTS = [
 VENDORED = [
     "src/common/controllers/drag-scroll-controller.ts",
     "src/common/decorators/consume.ts",
+    "src/common/dom/deep-active-element.ts",
+    "src/common/dom/find-autofocus-element.ts",
     "src/common/dom/fire_event.ts",
     "src/common/dom/get_main_window.ts",
     "src/common/dom/is-swipe-locked.ts",
@@ -110,7 +113,7 @@ VENDORED = [
 # package.json must have them (types: only needed by the type checker).
 NPM = {
     "lit": "3.3.3",
-    "@home-assistant/webawesome": "3.14.0-ha.2",
+    "@home-assistant/webawesome": "3.15.0-ha.1",
     "@mdi/js": "7.4.47",
     "@lit/context": "1.1.6",
     "@lit-labs/observers": "2.1.0",
@@ -194,6 +197,13 @@ export const internationalizationContext =
   createContext<HomeAssistantInternationalization>("hassInternationalization");
 
 export const configContext = createContext<HomeAssistantConfig>("hassConfig");
+""",
+    ),
+    "src/common/translations/localize.ts": (
+        "localize.ts",
+        "the type of Home Assistant's translation function, without its list of keys",
+        """\
+export type LocalizeFunc = (key: string, ...args: any[]) => string;
 """,
     ),
     "src/resources/sortable.ts": (
@@ -718,6 +728,22 @@ def insert_after_imports(text: str, addition: str) -> str:
 # Fixes to Home Assistant's own code: what is right now, the text, its replacement. When the text is
 # gone this fails: check whether the fix is still needed.
 FIXES: dict[str, list[tuple[str, str, str]]] = {
+    "src/components/ha-split-panel.ts": [
+        (
+            "the halves are side by side without --ha-split-panel-min: a 0 in clamp() needs a unit",
+            "--min: var(--ha-split-panel-min, 0);",
+            "--min: var(--ha-split-panel-min, 0px);",
+        ),
+    ],
+    "src/components/ha-resize-handle.ts": [
+        (
+            "a button in the handle is a button also under the integration's element names",
+            '[role="button"], ha-icon-button, ha-button\';\n',
+            '[role="button"]\' +\n'
+            "  // the kit's: the names its buttons have here\n"
+            "  `, ${__KIT_WA_PREFIX__}ha-icon-button, ${__KIT_WA_PREFIX__}ha-button`;\n",
+        ),
+    ],
     "src/components/ha-bottom-sheet.ts": [
         (
             "a sheet closed by a swipe opens in its place the next time",

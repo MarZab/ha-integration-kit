@@ -1,6 +1,6 @@
 // Home Assistant's <ha-bottom-sheet> for panels (from ha-integration-kit; do not edit, `mise run
 // kit:update` replaces frontend/src/kit/).
-// Copied by the kit's tools/ha_elements.py from Home Assistant frontend 20261125.7,
+// Copied by the kit's tools/ha_elements.py from Home Assistant frontend 20261230.0,
 // src/components/ha-bottom-sheet.ts (Apache-2.0, https://github.com/home-assistant/frontend): its
 // own code, with decorators applied as calls, the kit's import paths and the integration's element
 // names.
@@ -13,6 +13,7 @@ import type { ContextType } from "@lit/context";
 import { css, html, LitElement, type PropertyValues } from "lit";
 import { property, query, state } from "lit/decorators.js";
 import { consume } from "./internal/consume.js";
+import { findAutofocusElement } from "./internal/find-autofocus-element.js";
 import type { HASSDomEvent } from "./internal/fire_event.js";
 import { fireEvent } from "./internal/fire_event.js";
 import { isSwipeLocked } from "./internal/is-swipe-locked.js";
@@ -42,12 +43,18 @@ export const BOTTOM_SHEET_ANIMATION_DURATION_MS = 300;
  * @cssprop --ha-bottom-sheet-surface-backdrop-filter - Bottom sheet surface backdrop filter.
  * @cssprop --ha-bottom-sheet-scrim-backdrop-filter - Bottom sheet scrim backdrop filter.
  * @cssprop --ha-bottom-sheet-scrim-color - Bottom sheet scrim color.
+ * @cssprop --ha-bottom-sheet-padding - Padding of the bottom sheet surface.
+ * @cssprop --ha-bottom-sheet-content-padding - Padding of the bottom sheet content. Defaults to `0`; with `flexcontent`, falls back to `--ha-bottom-sheet-padding`, then to safe-area padding.
+ * @cssprop --ha-bottom-sheet-handle-color - Color of the drag handle. Defaults to `var(--divider-color)`.
  *
  * @cssprop --ha-dialog-surface-background - Bottom sheet background color fallback.
  * @cssprop --ha-dialog-surface-backdrop-filter - Bottom sheet surface backdrop filter fallback.
  * @cssprop --ha-dialog-scrim-backdrop-filter - Bottom sheet scrim backdrop filter fallback.
  * @cssprop --dialog-backdrop-filter - Bottom sheet scrim backdrop filter legacy fallback.
  * @cssprop --mdc-dialog-scrim-color - Bottom sheet scrim color legacy fallback.
+ * @cssprop --ha-dialog-border-radius - Top border radius fallback.
+ * @cssprop --dialog-transform - Transform of the bottom sheet.
+ * @cssprop --dialog-transition - Transition of the bottom sheet.
  */
 export class HaBottomSheet extends ScrollableFadeMixin(LitElement) {
   public ariaLabelledBy?: string;
@@ -72,8 +79,6 @@ export class HaBottomSheet extends ScrollableFadeMixin(LitElement) {
 
   private _bodyElement!: HTMLDivElement;
 
-  private _autofocusElement?: HTMLElement;
-
   protected get scrollableElement(): HTMLElement | null {
     return this._bodyElement;
   }
@@ -85,17 +90,19 @@ export class HaBottomSheet extends ScrollableFadeMixin(LitElement) {
   private _escapePressed = false;
 
   private _handleShow = async (ev: Event) => {
+    // Ignore bubbled wa-show events from nested elements (e.g., a dropdown)
+    if (ev.eventPhase !== Event.AT_TARGET) {
+      return;
+    }
     this._drawerOpen = true;
     this.open = true;
-    if (ev.eventPhase === Event.AT_TARGET) {
-      setModalOpen(this._drawer, true);
-    }
+    setModalOpen(this._drawer, true);
     fireEvent(this, "opened");
 
     await this.updateComplete;
 
     requestAnimationFrame(() => {
-      const element = this._autofocusElement;
+      const element = findAutofocusElement(this);
       if (
         this._hassConfig?.auth.external &&
         isIosApp(this._hassConfig.auth.external)
@@ -417,12 +424,16 @@ export class HaBottomSheet extends ScrollableFadeMixin(LitElement) {
         }
         wa-drawer::part(dialog) {
           max-height: min(
-            var(--ha-bottom-sheet-max-height, 90vh),
-            calc(100vh - max(var(--safe-area-inset-top), 48px))
-          );
-          max-height: min(
-            var(--ha-bottom-sheet-max-height, 90dvh),
-            calc(100dvh - max(var(--safe-area-inset-top), 48px))
+            var(
+              --ha-bottom-sheet-max-height,
+              calc(0.9 * var(--ha-dynamic-viewport-height))
+            ),
+            calc(
+              var(--ha-dynamic-viewport-height) - max(
+                  var(--safe-area-inset-top),
+                  48px
+                )
+            )
           );
           align-items: center;
           transform: var(--dialog-transform);
@@ -571,7 +582,6 @@ decorate([state()], HaBottomSheet.prototype, "_sliderInteractionActive");
 decorate([state(), consume({ context: configContext, subscribe: true })], HaBottomSheet.prototype, "_hassConfig");
 decorate([query("#drawer")], HaBottomSheet.prototype, "_drawer");
 decorate([query("#body")], HaBottomSheet.prototype, "_bodyElement");
-decorate([query("[autofocus]")], HaBottomSheet.prototype, "_autofocusElement");
 if (!customElements.get(`${__KIT_WA_PREFIX__}ha-bottom-sheet`)) customElements.define(`${__KIT_WA_PREFIX__}ha-bottom-sheet`, HaBottomSheet);
 
 declare global {

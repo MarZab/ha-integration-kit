@@ -451,6 +451,9 @@ More: https://marzab.github.io/ha-integration-kit/backend/options/
 
 - `_kit/store.py`: `VersionedStore[T]` is Home Assistant's `Store` with `VERSION`,
   `MINOR_VERSION` and `UPGRADES = {(major, minor): step}`, constructed with `(hass, key)`.
+- `async_save` raises (`WriteError`, `SerializationError`: both `HomeAssistantError`), also out of
+  `async_load` after an upgrade; `async_delay_save` logs. `owner=entry` writes a delayed save when the
+  entry unloads; without it the file names the integration.
 - A minor version only adds; never bump the major for an addition: older releases refuse the file
   with `StoreTooNew` (needs `store_too_new` under `exceptions`).
 - `UPGRADES` is checked when the class is declared (`TypeError`): steps start at 1.2 or 2.1, none

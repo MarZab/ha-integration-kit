@@ -1,6 +1,6 @@
 // Home Assistant's <ha-button> for panels (from ha-integration-kit; do not edit, `mise run
 // kit:update` replaces frontend/src/kit/).
-// Copied by the kit's tools/ha_elements.py from Home Assistant frontend 20261125.7,
+// Copied by the kit's tools/ha_elements.py from Home Assistant frontend 20261230.0,
 // src/components/ha-button.ts (Apache-2.0, https://github.com/home-assistant/frontend): its own
 // code, with decorators applied as calls, the kit's import paths and the integration's element
 // names.
@@ -32,14 +32,17 @@ export type Appearance = "accent" | "filled" | "outlined" | "plain";
  * @csspart start - The container that wraps the prefix.
  * @csspart label - The button's label.
  * @csspart end - The container that wraps the suffix.
- * @csspart caret - The button's caret icon, an `<sl-icon>` element.
+ * @csspart caret - The button's caret icon, a `<wa-icon>` element.
  * @csspart spinner - The spinner that shows when the button is in the loading state.
  *
  * @cssprop --ha-button-height - The height of the button.
  * @cssprop --ha-button-border-radius - The border radius of the button. defaults to `var(--ha-border-radius-pill)`.
+ * @cssprop --ha-button-box-shadow - The box shadow of the button.
+ * @cssprop --ha-button-label-overflow - Overflow of the label. Defaults to `hidden`.
+ * @cssprop --button-height - The height of the button. Deprecated, use `--ha-button-height`.
  *
- * @attr {("xs"|"s"|"m"|"l"|"xl")} size - Sets the button size.
- * @attr {("brand"|"neutral"|"danger"|"warning"|"success")} variant - Sets the button color variant. "primary" is default.
+ * @attr {("xs"|"s"|"m"|"l")} size - Sets the button size.
+ * @attr {("brand"|"neutral"|"danger"|"warning"|"success")} variant - Sets the button color variant. Defaults to "brand".
  * @attr {("accent"|"filled"|"outlined"|"plain")} appearance - Sets the button appearance.
  * @attr {boolean} loading - shows a loading indicator instead of the buttons label and disable buttons click.
  * @attr {boolean} disabled - Disables the button and prevents user interaction.
@@ -277,7 +280,9 @@ export class HaButton extends Button {
           pointer-events: none;
         }
 
-        .button.disabled {
+        /* The disabled tokens above set the look, so undo Web Awesome's
+           dimming of the disabled host. */
+        :host([disabled]) {
           opacity: 1;
         }
 

@@ -1524,17 +1524,16 @@ def test_npm_installs_when_the_lock_is_behind_package_json(
 def test_hassfest_makes_its_environment_again_when_its_python_is_dead(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A folder used on a Mac and in a sandbox: the cached environment is complete, but its
-    python links to an interpreter the other machine has."""
+    """The cached environment is complete, but the interpreter its python links to is gone."""
     kit = kit_module()
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("HASSFEST_VERSION", "2026.12.3")
     monkeypatch.setenv("DOMAIN", "demo_thing")
+    monkeypatch.setenv("KIT_HASSFEST_CACHE", str(tmp_path / "cache"))
     monkeypatch.setattr(kit, "python_runs", lambda path: path.exists())
-    cache = tmp_path / ".cache" / "hassfest"
-    (cache / "core-2026.12.3").mkdir(parents=True)
-    venv = cache / "venv-2026.12.3"
-    python = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    home = tmp_path / "cache" / "2026.12.3"
+    (home / "core").mkdir(parents=True)
+    python = kit.venv_python(home / "venv")
     calls: list[str] = []
 
     def run(*command: object, **_: object) -> None:
@@ -1576,12 +1575,14 @@ def test_hassfest_is_of_the_home_assistant_the_tests_run_on(
 
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("DOMAIN", "demo_thing")
+    monkeypatch.setenv("KIT_HASSFEST_CACHE", str(tmp_path / "cache"))
     monkeypatch.delenv("HASSFEST_VERSION", raising=False)
     if asked:
         monkeypatch.setenv("HASSFEST_VERSION", asked)
     monkeypatch.setattr(ha_upgrade, "newest", lambda channel: {"beta": "2027.5.0b1"}[channel])
+    monkeypatch.setattr(kit, "python_runs", lambda path: True)
     (tmp_path / "pyproject.toml").write_text('test = ["pytest-homeassistant[x]==2026.12.3"]')
-    core = tmp_path / ".cache" / "hassfest" / f"core-{version}"
+    core = tmp_path / "cache" / version / "core"
     core.mkdir(parents=True)
     if python != "3.14":
         (core / ".python-version").write_text(f"{python}.2\n")
@@ -1589,7 +1590,7 @@ def test_hassfest_is_of_the_home_assistant_the_tests_run_on(
 
     def run(*command: object, **_: object) -> None:
         calls.append([str(part) for part in command])
-        core.with_name(f"venv-{version}").mkdir(exist_ok=True)
+        core.with_name("venv").mkdir(exist_ok=True)
 
     monkeypatch.setattr(kit, "run", run)
     assert kit.hassfest([]) == 0
@@ -1597,6 +1598,63 @@ def test_hassfest_is_of_the_home_assistant_the_tests_run_on(
     assert venv[venv.index("--python") + 1] == python
     assert f"homeassistant=={version}" in install
     assert "--no-config" in install
+
+
+def hassfest_cache_module():  # type: ignore[no-untyped-def]
+    kit_module()  # makes the scripts importable
+    import hassfest_cache
+
+    return hassfest_cache
+
+
+def test_two_components_make_the_hassfest_environment_once(tmp_path: Path) -> None:
+    """At the same time, when neither has it yet: two processes, as two components are."""
+    code = f"""
+import sys, time
+from pathlib import Path
+sys.path.insert(0, {str(ROOT / "template" / "tools" / "kit" / "scripts")!r})
+import hassfest_cache
+def make(home):
+    with open({str(tmp_path / "made")!r}, "a") as log: log.write("x")
+    time.sleep(0.5)
+    (home / "done").touch()
+with hassfest_cache.version("2027.1.0", lambda home: (home / "done").is_file(), make) as home:
+    assert (home / "done").is_file()
+"""
+    env = os.environ | {"KIT_HASSFEST_CACHE": str(tmp_path / "cache")}
+    runs = [subprocess.Popen([sys.executable, "-c", code], env=env) for _ in range(2)]
+    assert [run.wait(timeout=30) for run in runs] == [0, 0]
+    assert (tmp_path / "made").read_text() == "x"
+
+
+def test_hassfest_deletes_old_versions_but_none_in_use(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cache = hassfest_cache_module()
+    monkeypatch.setenv("KIT_HASSFEST_CACHE", str(tmp_path))
+    for name in ("2026.11.1", "2026.12.3", "2026.12.4", "2027.1.0b0", "2027.1.0", "2026-notes"):
+        (tmp_path / name).mkdir()
+        lock = tmp_path / f"{name}.lock"
+        lock.touch()
+        os.utime(lock, (1, 1))
+    os.utime(tmp_path / "2026.12.4.lock")  # used today
+    with cache.locked(tmp_path / "2026.12.3.lock", shared=True):  # another run uses it
+        assert cache.delete_unused("2027.1.0") == ["2026.11.1", "2027.1.0b0"]
+    left = sorted(p.name for p in tmp_path.iterdir() if p.is_dir())
+    assert left == ["2026-notes", "2026.12.3", "2026.12.4", "2027.1.0"]
+
+
+def test_the_hassfest_cache_is_outside_the_component_and_per_system(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cache = hassfest_cache_module()
+    monkeypatch.delenv("KIT_HASSFEST_CACHE", raising=False)
+    monkeypatch.chdir(tmp_path)
+    here = cache.folder()
+    assert here.is_absolute()
+    assert not here.is_relative_to(tmp_path)
+    monkeypatch.setattr(cache.platform, "machine", lambda: "other")
+    assert cache.folder() != here
 
 
 def test_hassfest_without_a_pinned_home_assistant_says_so(
@@ -2473,10 +2531,10 @@ def test_the_docs_script_shows_panel_code_from_the_page() -> None:
 def test_the_docs_build_installs_exact_versions_without_scripts() -> None:
     import webawesome_docs
 
-    package = webawesome_docs.docs_package("3.14.0-ha.2", "7.4.47")
+    package = webawesome_docs.docs_package("3.15.0-ha.1", "7.4.47")
     versions = package["dependencies"].values()
     assert all(re.fullmatch(r"\d+\.\d+\.\d+(-[\w.]+)?", v) for v in versions), versions
-    assert package["dependencies"]["@home-assistant/webawesome"] == "3.14.0-ha.2"
+    assert package["dependencies"]["@home-assistant/webawesome"] == "3.15.0-ha.1"
     assert "--ignore-scripts" in webawesome_docs.NPM_INSTALL
 
 

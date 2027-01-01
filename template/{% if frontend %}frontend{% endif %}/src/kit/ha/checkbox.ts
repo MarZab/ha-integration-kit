@@ -1,6 +1,6 @@
 // Home Assistant's <ha-checkbox> for panels (from ha-integration-kit; do not edit, `mise run
 // kit:update` replaces frontend/src/kit/).
-// Copied by the kit's tools/ha_elements.py from Home Assistant frontend 20261125.7,
+// Copied by the kit's tools/ha_elements.py from Home Assistant frontend 20261230.0,
 // src/components/ha-checkbox.ts (Apache-2.0, https://github.com/home-assistant/frontend): its own
 // code, with decorators applied as calls, the kit's import paths and the integration's element
 // names.
@@ -35,7 +35,7 @@ declare const __KIT_WA_PREFIX__: string;
  * @cssprop --ha-checkbox-size - The checkbox size. Defaults to `20px`.
  * @cssprop --ha-checkbox-border-color - The border color of the checkbox control. Defaults to `--ha-color-border-neutral-normal`.
  * @cssprop --ha-checkbox-border-color-hover - The border color of the checkbox control on hover. Defaults to `--ha-checkbox-border-color`, then `--ha-color-border-neutral-loud`.
- * @cssprop --ha-checkbox-background-color - The background color of the checkbox control. Defaults to `--wa-form-control-background-color`.
+ * @cssprop --ha-checkbox-background-color - The background color of the checkbox control. Defaults to `--wa-color-surface-raised`.
  * @cssprop --ha-checkbox-background-color-hover - The background color of the checkbox control on hover. Defaults to `--ha-color-form-background-hover`.
  * @cssprop --ha-checkbox-checked-background-color - The background color when checked or indeterminate. Defaults to `--ha-color-fill-primary-loud-resting`.
  * @cssprop --ha-checkbox-checked-background-color-hover - The background color when checked or indeterminate on hover. Defaults to `--ha-color-fill-primary-loud-hover`.
@@ -87,7 +87,7 @@ export class HaCheckbox extends WaCheckbox {
           );
           --wa-form-control-background-color: var(
             --ha-checkbox-background-color,
-            var(--wa-form-control-background-color)
+            var(--wa-color-surface-raised)
           );
           --checked-icon-color: var(
             --ha-checkbox-checked-icon-color,

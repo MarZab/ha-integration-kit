@@ -1,6 +1,6 @@
 // Home Assistant's common/controllers/drag-scroll-controller.ts, which the kit's elements use (from
 // ha-integration-kit; do not edit, `mise run kit:update` replaces frontend/src/kit/).
-// Copied by the kit's tools/ha_elements.py from Home Assistant frontend 20261125.7,
+// Copied by the kit's tools/ha_elements.py from Home Assistant frontend 20261230.0,
 // src/common/controllers/drag-scroll-controller.ts (Apache-2.0,
 // https://github.com/home-assistant/frontend): its own code, with decorators applied as calls, the
 // kit's import paths and the integration's element names.
@@ -65,6 +65,13 @@ export class DragScrollController implements ReactiveController {
     host.addController(this);
   }
 
+  hostConnected() {
+    if (!this.enabled || this._scrollContainer) {
+      return;
+    }
+    this._attach();
+  }
+
   hostUpdated() {
     if (!this.enabled || this._scrollContainer) {
       return;
@@ -86,6 +93,7 @@ export class DragScrollController implements ReactiveController {
   }
 
   private _detach() {
+    const wasScrolling = this.scrolling;
     window.removeEventListener("mousemove", this._mouseMove);
     window.removeEventListener("mouseup", this._mouseUp);
     if (this._scrollContainer) {
@@ -97,6 +105,9 @@ export class DragScrollController implements ReactiveController {
     this.mouseIsDown = false;
     this.scrollStartX = 0;
     this.scrollLeft = 0;
+    if (wasScrolling) {
+      this._host.requestUpdate();
+    }
   }
 
   private _mouseDown = (event: MouseEvent) => {

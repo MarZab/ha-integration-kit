@@ -1,6 +1,6 @@
 // Home Assistant's <ha-icon-button> for panels (from ha-integration-kit; do not edit, `mise run
 // kit:update` replaces frontend/src/kit/).
-// Copied by the kit's tools/ha_elements.py from Home Assistant frontend 20261125.7,
+// Copied by the kit's tools/ha_elements.py from Home Assistant frontend 20261230.0,
 // src/components/ha-icon-button.ts (Apache-2.0, https://github.com/home-assistant/frontend): its
 // own code, with decorators applied as calls, the kit's import paths and the integration's element
 // names.
@@ -91,7 +91,7 @@ export class HaIconButton extends LitElement {
       isolation: isolate;
       --wa-form-control-padding-inline: var(
         --ha-icon-button-padding-inline,
-        --ha-space-2
+        var(--ha-space-2)
       );
       --wa-color-on-normal: currentColor;
       --wa-color-fill-quiet: transparent;
