@@ -15,6 +15,7 @@ from typing import Any, ClassVar
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.storage import Store
+from homeassistant.util.file import WriteError
 import pytest
 
 from .plugin import ROOT, component_domain
@@ -116,6 +117,47 @@ async def test_an_upgrade_waits_for_its_copy(
     with pytest.raises(HomeAssistantError, match="its copy"):
         await Notes(hass, KEY).async_load()
     assert hass_storage[KEY]["version"] == 1
+
+
+@pytest.mark.parametrize(
+    ("unwritable", "message"),
+    [
+        (f"{KEY}.v1.1.", f"{KEY} was not upgraded: its copy .* was not saved: disk full"),
+        (KEY, "^disk full$"),
+    ],
+    ids=["copy", "result"],
+)
+async def test_an_upgrade_that_cannot_be_written_leaves_the_file(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    unwritable: str,
+    message: str,
+) -> None:
+    _saved(hass_storage, (1, 1), {"notes": [{"id": "a"}]})
+    before = json.dumps(hass_storage[KEY])
+    original = Store._async_write_data
+
+    async def write(self: Store[Any], data: dict[str, Any]) -> None:
+        if self.key == unwritable or (unwritable != KEY and self.key.startswith(unwritable)):
+            raise WriteError("disk full")
+        await original(self, data)
+
+    monkeypatch.setattr(Store, "_async_write_data", write)
+    with pytest.raises(HomeAssistantError, match=message):
+        await Notes(hass, KEY).async_load()
+    assert json.dumps(hass_storage[KEY]) == before
+
+    monkeypatch.setattr(Store, "_async_write_data", original)  # there is room again
+    assert await Notes(hass, KEY).async_load() is not None
+    assert hass_storage[KEY]["version"] == 2
+
+
+async def test_a_store_names_its_integration(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    await Notes(hass, KEY).async_save({"by_id": {}})
+    assert hass_storage[KEY]["owner"] == {"domain": DOMAIN}
 
 
 def test_versions_are_checked_when_a_store_is_declared() -> None:

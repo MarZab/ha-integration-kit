@@ -24,6 +24,7 @@ import logging
 from pathlib import Path
 from typing import Any, ClassVar
 
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.exceptions import (
     ConfigEntryError,
     HomeAssistantError,
@@ -77,6 +78,7 @@ class VersionedStore[T: Mapping[str, Any] | Sequence[Any]](Store[T]):
         private: bool = False,
         atomic_writes: bool = False,
         copy_before_upgrade: bool = True,
+        owner: str | ConfigEntry | None = DOMAIN,
     ) -> None:
         super().__init__(
             hass,
@@ -85,6 +87,7 @@ class VersionedStore[T: Mapping[str, Any] | Sequence[Any]](Store[T]):
             minor_version=self.MINOR_VERSION,
             private=private,
             atomic_writes=atomic_writes,
+            owner=owner,
         )
         self.private = private
         self.copy_before_upgrade = copy_before_upgrade
@@ -121,11 +124,17 @@ class VersionedStore[T: Mapping[str, Any] | Sequence[Any]](Store[T]):
         an upgrade goes ahead only when the copy is there."""
         stamp = dt_util.utcnow().strftime("%Y%m%dT%H%M%S")
         key = f"{self.key}.v{old[0]}.{old[1]}.{stamp}"
-        copy: Store[Any] = Store(self.hass, old[0], key, minor_version=old[1], private=self.private)
-        await copy.async_save(data)
+        copy: Store[Any] = Store(
+            self.hass, old[0], key, minor_version=old[1], private=self.private, owner=DOMAIN
+        )
+        problem = f"{self.key} was not upgraded: its copy {key} was not saved"
+        try:
+            await copy.async_save(data)
+        except HomeAssistantError as err:  # the disk is full, or the folder cannot be written
+            raise HomeAssistantError(f"{problem}: {err}") from err
         reread: Store[Any] = Store(self.hass, old[0], key, minor_version=old[1])
         if await reread.async_load() != data:
-            raise HomeAssistantError(f"{self.key} was not upgraded: its copy {key} was not saved")
+            raise HomeAssistantError(problem)
         _LOGGER.info("Copied %s to %s before upgrading it", self.key, key)
         return key
 

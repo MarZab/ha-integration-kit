@@ -8,9 +8,13 @@ Built and tested with Home Assistant 2027.1.0b0, which is also the oldest it sup
 
 - Your users need Home Assistant 2027.1 before they install the next release of your component.
 - `mise run kit:ha -- 2027.1.0b0 --min 2027.1.0b0` moves it, and the oldest version in `hacs.json`.
+- A file saved by a `VersionedStore` now names its `owner`, next to `version`. A test that compares the
+  whole file needs it: `{"owner": {"domain": DOMAIN}}`.
 
 ### Changed
 
+- `VersionedStore`: a file that cannot be written stops an upgrade with the old file as it was, as
+  `async_save` now raises. New: `owner`, which is the integration unless you give the entry.
 - The elements, the theme and Web Awesome (3.15.0-ha.1) are those of Home Assistant 2027.1.
   `<ha-split-panel>` has Home Assistant's new divider: a menu to resize with, arrow keys, and
   `default-position` for a double click.
